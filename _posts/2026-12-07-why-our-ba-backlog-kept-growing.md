@@ -7,8 +7,7 @@ tags:
   - Agile
   - Product ownership
 image: /assets/images/posts/why-our-ba-backlog-kept-growing.png
-# After you share this post on LinkedIn, paste the post's link here so readers can join the discussion:
-# linkedin_url: https://www.linkedin.com/posts/...
+linkedin_url: https://www.linkedin.com/feed/update/urn:li:share:7535746378740797441/
 ---
 
 Every sprint, the list of stories waiting on business analysis got a little longer. The obvious reading was that the analysts were the bottleneck: too much work, not enough people, maybe not moving fast enough.
