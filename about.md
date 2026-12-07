@@ -7,19 +7,19 @@ permalink: /about/
 
 I turn complicated business operations into software that teams can build and people actually use. Lately, I do it with AI in the loop.
 
-For more than twelve years I've worked between business stakeholders and engineering teams. Today I'm an Associate Team Lead at Rishabh Software, leading business analysis on a multi-year ERP and e-commerce modernization program for a US apparel and merchandise company. Before that I spent nearly six years at Meditab Software on US healthcare products across provider and payer workflows, working as a business analyst, product owner and subject matter expert. I started my career at GlobalLogic.
+For more than twelve years I've worked between business stakeholders and engineering teams. Today I'm an Associate Team Lead at Rishabh Software, leading business analysis for ERP and e-commerce modernization. Before that I spent nearly six years at Meditab Software on US healthcare products across provider and payer workflows, working as a business analyst, product owner and subject matter expert. I started my career at GlobalLogic.
 
-## What I work on
+## Areas I work in
 
-- Legacy modernization: moving desktop database apps and reports into a modern web ERP
-- Order management, pricing rules and payment controls
-- E-commerce and integrations: Shopify, EDI, CRM sync, shipping and customs documents
-- Production planning, capacity and inventory accuracy
+- Legacy and ERP modernization
+- Order management and pricing
+- E-commerce and system integrations, including Shopify, EDI and CRM
+- Production planning and inventory
 - AI features inside everyday business tools
 
 ## What I write about here
 
-Requirements and user stories, product ownership, legacy modernization, and the practical side of using AI in delivery work. Everything here comes from real projects, with client names and confidential details left out. The views are my own, not my employer's or my clients'.
+Requirements and user stories, product ownership, legacy modernization, and the practical side of using AI in delivery work. The articles focus on ideas and methods, backed by public research and widely seen patterns. They don't describe any client's or employer's projects, and the views are my own.
 
 ## Get in touch
 
