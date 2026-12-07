@@ -1,0 +1,42 @@
+---
+layout: default
+---
+<section class="story" aria-labelledby="story-title">
+  <h1 class="story__head" id="story-title">
+    Avinash Palakurthy
+    <span class="story__role">Lead Business Analyst and Product Owner</span>
+  </h1>
+  <div class="story__body">
+    <p><span class="story__key">As a</span> business analyst who has spent twelve years between business teams and engineers,</p>
+    <p><span class="story__key">I want</span> to write down what actually works in day-to-day delivery,</p>
+    <p><span class="story__key">so that</span> your next requirement, backlog or rollout goes a little better.</p>
+  </div>
+</section>
+
+<p class="intro">
+  I lead business analysis on an ERP and e-commerce modernization program, and I
+  spent the first part of my career building US healthcare software. Here I write
+  about requirements, product ownership, legacy modernization and using AI in
+  everyday delivery work. <a href="{{ '/about/' | relative_url }}">More about me</a>,
+  or <a href="{{ site.linkedin }}">connect on LinkedIn</a>.
+</p>
+
+<section aria-labelledby="writing">
+  <h2 class="section-title" id="writing">Writing</h2>
+  {% if site.posts.size > 0 %}
+  <ul class="post-list">
+    {% for post in site.posts %}
+    <li>
+      <a class="post-list__title" href="{{ post.url | relative_url }}">{{ post.title | smartify }}</a>
+      <p class="meta">
+        <time datetime="{{ post.date | date_to_xmlschema }}">{{ post.date | date: "%-d %B %Y" }}</time>,
+        {% include reading-time.html content=post.content %}
+      </p>
+      <p class="excerpt">{{ post.description | default: post.excerpt | strip_html | truncatewords: 32 | smartify }}</p>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="empty">The first post is on its way.</p>
+  {% endif %}
+</section>

@@ -1,0 +1,29 @@
+---
+layout: default
+---
+<article class="post">
+  <header class="post-header">
+    <h1>{{ page.title | smartify }}</h1>
+    <p class="meta">
+      <time datetime="{{ page.date | date_to_xmlschema }}">{{ page.date | date: "%-d %B %Y" }}</time>,
+      {% include reading-time.html content=content %}
+    </p>
+  </header>
+
+  <div class="prose">
+{{ content }}
+  </div>
+
+  <footer class="post-footer">
+    <p>
+      I'm Avinash Palakurthy. I lead business analysis on ERP and e-commerce
+      modernization, after several years building US healthcare software.
+      {% if page.linkedin_url %}
+      <a href="{{ page.linkedin_url }}">Join the discussion on LinkedIn</a>
+      {% else %}
+      <a href="{{ site.linkedin }}">Connect with me on LinkedIn</a>
+      {% endif %}
+      or <a href="{{ '/' | relative_url }}">read more posts</a>.
+    </p>
+  </footer>
+</article>

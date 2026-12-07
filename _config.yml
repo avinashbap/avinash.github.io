@@ -1,0 +1,54 @@
+# Site settings
+title: Avinash Palakurthy
+description: >-
+  Notes on business analysis, product ownership, ERP modernization and using AI
+  in delivery work, from twelve years between business teams and engineers.
+lang: en_US
+timezone: Asia/Kolkata
+
+# Web address. While the site lives on GitHub this is the github.io address.
+# When you connect your own domain, change url to it (for example
+# https://blog.avinashpalakurthy.com) and keep baseurl empty.
+url: "https://avinashbap.github.io"
+baseurl: ""
+
+author:
+  name: Avinash Palakurthy
+  url: https://www.linkedin.com/in/avinash-palakurthy/
+
+linkedin: https://www.linkedin.com/in/avinash-palakurthy/
+
+social:
+  name: Avinash Palakurthy
+  links:
+    - https://www.linkedin.com/in/avinash-palakurthy/
+
+# Post addresses use only the post's slug, with no dates or platform-specific
+# parts, so they can stay the same if the blog ever moves.
+permalink: /:title/
+
+markdown: kramdown
+kramdown:
+  input: GFM
+
+# All three plugins are supported by GitHub Pages out of the box.
+plugins:
+  - jekyll-feed
+  - jekyll-seo-tag
+  - jekyll-sitemap
+
+feed:
+  path: feed.xml
+
+defaults:
+  - scope:
+      path: ""
+      type: posts
+    values:
+      layout: post
+
+exclude:
+  - README.md
+  - Gemfile
+  - Gemfile.lock
+  - vendor
