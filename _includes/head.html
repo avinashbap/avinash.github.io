@@ -3,6 +3,15 @@
 <link rel="preload" href="{{ '/assets/fonts/literata-latin-normal.woff2' | relative_url }}" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="{{ '/assets/css/main.css' | relative_url }}">
 <link rel="icon" href="{{ '/assets/favicon.svg' | relative_url }}" type="image/svg+xml">
+<link rel="icon" href="{{ '/assets/images/favicon-32.png' | relative_url }}" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="{{ '/assets/images/apple-touch-icon.png' | relative_url }}">
+<link rel="manifest" href="{{ '/site.webmanifest' | relative_url }}">
 <meta name="theme-color" content="#FDFDFB">
+<meta name="author" content="{{ site.author.name }}">
+{%- if page.tags and page.tags.size > 0 %}
+<meta name="keywords" content="{{ page.tags | join: ', ' }}">
+{%- endif %}
+<link rel="alternate" type="text/plain" title="Site summary for AI assistants" href="{{ '/llms.txt' | relative_url }}">
 {% feed_meta %}
 {% seo %}
+{% include integrations-head.html %}

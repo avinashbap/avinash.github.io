@@ -1,5 +1,8 @@
-# Site settings
+# ---------------------------------------------------------------------------
+# Site
+# ---------------------------------------------------------------------------
 title: Avinash Palakurthy
+tagline: Lead Business Analyst and Product Owner
 description: >-
   Notes on business analysis, product ownership, ERP modernization and using AI
   in delivery work, from twelve years between business teams and engineers.
@@ -11,16 +14,67 @@ timezone: Asia/Kolkata
 url: "https://avinashba.com"
 baseurl: ""
 
+# Who writes the site. Used by search engines for author information.
 author:
   name: Avinash Palakurthy
   url: https://www.linkedin.com/in/avinash-palakurthy/
+  job_title: Lead Business Analyst and Product Owner
 
 linkedin: https://www.linkedin.com/in/avinash-palakurthy/
 
+# Profiles that belong to you. Search engines use these to connect them to this site.
 social:
   name: Avinash Palakurthy
   links:
     - https://www.linkedin.com/in/avinash-palakurthy/
+
+# Optional: an X (Twitter) username without the @, for link previews there.
+# twitter:
+#   username: yourhandle
+#   card: summary_large_image
+
+# The picture shown when a page is shared on LinkedIn and elsewhere.
+# A post can use its own picture by adding `image: /assets/images/...` to its top section.
+social_image: /assets/images/social-card.png
+
+# Optional: a newsletter or subscribe page. A "Subscribe" link appears in the
+# footer as soon as this is filled in.
+subscribe_url: ""
+
+# ---------------------------------------------------------------------------
+# Search engines, analytics and ads
+#
+# Everything here is off until you paste in an ID. Nothing loads on the site
+# for a service whose value is empty, and the Privacy page updates itself to
+# list whichever services are switched on.
+# ---------------------------------------------------------------------------
+
+# Proving to search engines that you own the site. From each service's
+# "HTML tag" verification option, paste only the content="..." value.
+verification:
+  google: ""      # Google Search Console
+  bing: ""        # Bing Webmaster Tools (also covers DuckDuckGo and Yahoo)
+  yandex: ""      # Yandex Webmaster
+  pinterest: ""   # Pinterest
+
+# Visitor statistics. Use one or more.
+analytics:
+  google: ""             # Google Analytics 4 measurement ID, like G-ABC123XYZ
+  goatcounter: ""        # GoatCounter code (free, no cookies), like avinashba
+  cloudflare: ""         # Cloudflare Web Analytics token (free, no cookies)
+  plausible: ""          # Plausible site name (paid, no cookies), like avinashba.com
+  microsoft_clarity: ""  # Microsoft Clarity project ID (heatmaps and recordings)
+
+# Advertising. Google AdSense needs its own approval first, and it asks for a
+# privacy policy page, which this site already has at /privacy/.
+ads:
+  adsense_client: ""     # AdSense publisher ID, like ca-pub-1234567890123456
+  article_slot: ""       # Optional: an AdSense ad unit ID to show one ad after each article
+  ads_txt_extra: []      # Optional: more lines for ads.txt from other ad networks
+
+# ---------------------------------------------------------------------------
+# Build settings (no need to change these)
+# ---------------------------------------------------------------------------
 
 # Post addresses use only the post's slug, with no dates or platform-specific
 # parts, so they can stay the same if the blog ever moves.
@@ -40,6 +94,10 @@ feed:
   path: feed.xml
 
 defaults:
+  - scope:
+      path: ""
+    values:
+      image: /assets/images/social-card.png
   - scope:
       path: ""
       type: posts

@@ -1,0 +1,7 @@
+{%- assign a = site.analytics -%}
+{%- if a.goatcounter and a.goatcounter != "" %}
+<script data-goatcounter="https://{{ a.goatcounter }}.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
+{%- endif -%}
+{%- if a.cloudflare and a.cloudflare != "" %}
+<script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "{{ a.cloudflare }}"}'></script>
+{%- endif %}

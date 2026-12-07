@@ -1,0 +1,24 @@
+---
+layout: page
+title: Topics
+description: Posts by Avinash Palakurthy grouped by subject, from business analysis and product ownership to ERP modernization and AI.
+permalink: /topics/
+---
+{%- assign topics = site.tags | sort -%}
+{% if topics.size > 0 %}
+{% for topic in topics %}
+<section class="topic" id="{{ topic[0] | slugify }}">
+  <h2>{{ topic[0] }}</h2>
+  <ul class="post-list">
+    {% for post in topic[1] %}
+    <li>
+      <a class="post-list__title" href="{{ post.url | relative_url }}">{{ post.title | smartify }}</a>
+      <p class="meta"><time datetime="{{ post.date | date_to_xmlschema }}">{{ post.date | date: "%-d %B %Y" }}</time></p>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endfor %}
+{% else %}
+<p class="empty">Topics appear here once posts are tagged.</p>
+{% endif %}

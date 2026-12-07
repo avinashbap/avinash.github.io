@@ -1,0 +1,45 @@
+{%- comment -%}
+  Loads search-engine verification, analytics and ads only for services that
+  have an ID in _config.yml. Empty values add nothing to the page.
+{%- endcomment -%}
+{%- assign v = site.verification -%}
+{%- if v.google and v.google != "" %}
+<meta name="google-site-verification" content="{{ v.google }}">
+{%- endif -%}
+{%- if v.bing and v.bing != "" %}
+<meta name="msvalidate.01" content="{{ v.bing }}">
+{%- endif -%}
+{%- if v.yandex and v.yandex != "" %}
+<meta name="yandex-verification" content="{{ v.yandex }}">
+{%- endif -%}
+{%- if v.pinterest and v.pinterest != "" %}
+<meta name="p:domain_verify" content="{{ v.pinterest }}">
+{%- endif -%}
+
+{%- assign a = site.analytics -%}
+{%- if a.google and a.google != "" %}
+<script async src="https://www.googletagmanager.com/gtag/js?id={{ a.google }}"></script>
+<script>
+  window.dataLayer = window.dataLayer || [];
+  function gtag(){dataLayer.push(arguments);}
+  gtag('js', new Date());
+  gtag('config', '{{ a.google }}');
+</script>
+{%- endif -%}
+{%- if a.plausible and a.plausible != "" %}
+<script defer data-domain="{{ a.plausible }}" src="https://plausible.io/js/script.js"></script>
+{%- endif -%}
+{%- if a.microsoft_clarity and a.microsoft_clarity != "" %}
+<script>
+  (function(c,l,a,r,i,t,y){c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
+  t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;
+  y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);
+  })(window, document, "clarity", "script", "{{ a.microsoft_clarity }}");
+</script>
+{%- endif -%}
+
+{%- assign ads = site.ads -%}
+{%- if ads.adsense_client and ads.adsense_client != "" %}
+<meta name="google-adsense-account" content="{{ ads.adsense_client }}">
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client={{ ads.adsense_client }}" crossorigin="anonymous"></script>
+{%- endif %}

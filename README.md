@@ -1,17 +1,18 @@
 # Avinash Palakurthy's blog
 
-The source for my blog. GitHub Pages builds and publishes it automatically every time something changes on the `main` branch.
+The source for [avinashba.com](https://avinashba.com). GitHub Pages builds and publishes it automatically every time something changes on the `main` branch.
 
 ## How it's organized
 
 | Folder or file | What it holds |
 | --- | --- |
 | `_posts/` | Every blog post, one Markdown file each |
-| `about.md` | The About page |
+| `about.md`, `privacy.md`, `topics.html` | The About, Privacy and Topics pages |
 | `index.html` | The home page and list of posts |
 | `_layouts/`, `_includes/` | Page templates |
 | `assets/css/main.css` | The design |
-| `_config.yml`, `CNAME` | Site title, description, web address (avinashba.com) and LinkedIn link |
+| `assets/images/` | Link-preview pictures and site icons |
+| `_config.yml`, `CNAME` | Site settings, web address (avinashba.com), and the search, analytics and ads settings |
 
 ## Adding a post
 
@@ -22,22 +23,61 @@ Create a file in `_posts/` named `YYYY-MM-DD-short-title.md`, for example `2026-
 title: "The post's title"
 description: "One or two sentences that appear in search results and link previews."
 date: 2026-12-15 10:00:00 +0530
+tags:
+  - Business analysis
+  - Product ownership
 ---
 
 The post's text, written in Markdown.
 ```
 
-The post's web address comes from the short title in the file name, for example `/user-stories-that-developers-read/`. After sharing the post on LinkedIn, add `linkedin_url: <link to the LinkedIn post>` to the top section so readers can join the discussion there.
+The post's web address comes from the short title in the file name, for example `/user-stories-that-developers-read/`.
+
+Optional lines for the top section:
+
+| Line | What it does |
+| --- | --- |
+| `image: /assets/images/posts/short-title.png` | The picture shown when the post is shared. Without it, the site's default picture is used. |
+| `linkedin_url: https://www.linkedin.com/posts/...` | Adds a "Join the discussion on LinkedIn" link to the end of the post. |
+| `last_modified_at: 2027-01-10 10:00:00 +0530` | Tells readers and search engines the post was updated. |
+| `canonical_url: https://avinashba.com/short-title/` | Use when copying a post to Medium, Hashnode or LinkedIn articles, so search engines credit this site as the original. |
+
+## Settings you can switch on
+
+Everything below lives in `_config.yml` and is off until you paste in an ID. Nothing loads on the site for a service whose value is empty, and the Privacy page lists only the services that are switched on.
+
+| Setting | What it's for | Where to get the value |
+| --- | --- | --- |
+| `verification.google` | Proves you own the site in Google Search Console, so you can see search traffic and submit the sitemap | Search Console, "HTML tag" method, the `content` value |
+| `verification.bing` | Same for Bing Webmaster Tools (also feeds DuckDuckGo and Yahoo) | Bing Webmaster Tools, "HTML Meta Tag" method |
+| `verification.yandex`, `verification.pinterest` | Same for Yandex and Pinterest | Each service's meta-tag method |
+| `analytics.google` | Google Analytics 4 visitor statistics (uses cookies) | GA4 measurement ID, like `G-ABC123XYZ` |
+| `analytics.goatcounter` | Simple, free statistics with no cookies | Your GoatCounter code |
+| `analytics.cloudflare` | Free statistics with no cookies | Cloudflare Web Analytics token |
+| `analytics.plausible` | Paid statistics with no cookies | Your site name in Plausible |
+| `analytics.microsoft_clarity` | Heatmaps and session recordings | Clarity project ID |
+| `ads.adsense_client` | Google AdSense ads (Auto ads) and the `ads.txt` file AdSense requires | AdSense publisher ID, like `ca-pub-1234567890123456` |
+| `ads.article_slot` | One ad after each article, in addition to Auto ads | An AdSense ad unit ID |
+| `ads.ads_txt_extra` | Extra `ads.txt` lines from other ad networks | The network's instructions |
+| `subscribe_url` | Adds a "Subscribe" link to the footer | Your newsletter page |
+
+If you turn on Google Analytics, Clarity or AdSense and get visitors from Europe or the UK, those services expect a cookie-consent message. AdSense provides one in its Privacy & messaging settings.
+
+## Built in already
+
+- Search and sharing details on every page: titles, descriptions, canonical addresses, Open Graph and X link previews, and structured data describing each article and its author
+- `sitemap.xml` for search engines and `robots.txt` pointing to it
+- `feed.xml`, an RSS feed for readers and other platforms
+- `llms.txt`, a plain-text summary of the site for AI assistants
+- Link-preview pictures, app icons and a web app manifest
+- Topic pages built from each post's `tags`
 
 ## Keeping the writing safe and portable
 
 - Every post is a plain Markdown file. Hashnode, Ghost, WordPress, Substack and most other platforms can import Markdown, so the writing can move anywhere.
 - Keep a copy of this repository on your own computer and in a cloud drive. With GitHub, your computer and a cloud drive, the posts survive the loss of any one account.
-- Post addresses contain only the short title, with no dates or platform-specific parts. When the blog moves to your own domain or a new platform, keep the same addresses, or add redirects from the old ones, so links shared on LinkedIn keep working.
+- Post addresses contain only the short title, with no dates or platform-specific parts. If the blog moves to a new platform, keep the same addresses on avinashba.com, so links shared on LinkedIn keep working.
 
-## Connecting your own domain
+## The domain
 
-1. Buy the domain from a registrar and turn on auto-renew.
-2. In this repository, go to **Settings > Pages > Custom domain**, enter the domain and save.
-3. Add the DNS records GitHub shows you at your registrar, then turn on **Enforce HTTPS** once it's available.
-4. Change `url` in `_config.yml` and the domain in the `CNAME` file to the new address.
+avinashba.com is registered at Porkbun. Keep auto-renew on there, because losing the domain would break every shared link. Its DNS points to GitHub Pages: four A records (185.199.108.153 to 185.199.111.153), four AAAA records (2606:50c0:8000::153 to 2606:50c0:8003::153), and `www` pointing to `avinashbap.github.io`. If the domain ever changes, update `url` in `_config.yml`, the `CNAME` file, and **Settings > Pages > Custom domain**.

@@ -2,6 +2,11 @@
 title: "Why our BA backlog kept growing (and it wasn't the analysts)"
 description: "Our business analysis backlog grew every sprint. The constraint wasn't analyst capacity but how long decisions took. Here are the three changes we made."
 date: 2026-12-07 10:00:00 +0530
+tags:
+  - Business analysis
+  - Agile
+  - Product ownership
+image: /assets/images/posts/why-our-ba-backlog-kept-growing.png
 # After you share this post on LinkedIn, paste the post's link here so readers can join the discussion:
 # linkedin_url: https://www.linkedin.com/posts/...
 ---

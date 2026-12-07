@@ -7,12 +7,24 @@ layout: default
     <p class="meta">
       <time datetime="{{ page.date | date_to_xmlschema }}">{{ page.date | date: "%-d %B %Y" }}</time>,
       {% include reading-time.html content=content %}
+      {%- if page.last_modified_at %}, updated <time datetime="{{ page.last_modified_at | date_to_xmlschema }}">{{ page.last_modified_at | date: "%-d %B %Y" }}</time>{% endif %}
     </p>
   </header>
 
   <div class="prose">
 {{ content }}
   </div>
+
+  {%- if page.tags and page.tags.size > 0 %}
+  <p class="post-topics">
+    Topics:
+    {% for tag in page.tags -%}
+    <a href="{{ '/topics/' | relative_url }}#{{ tag | slugify }}">{{ tag }}</a>{% unless forloop.last %}, {% endunless %}
+    {%- endfor %}
+  </p>
+  {%- endif %}
+
+  {% include ad-article.html %}
 
   <footer class="post-footer">
     <p>

@@ -1,0 +1,12 @@
+{%- assign ads = site.ads -%}
+{%- if ads.adsense_client and ads.adsense_client != "" and ads.article_slot and ads.article_slot != "" %}
+<aside class="ad-slot" aria-label="Advertisement">
+  <ins class="adsbygoogle"
+       style="display:block"
+       data-ad-client="{{ ads.adsense_client }}"
+       data-ad-slot="{{ ads.article_slot }}"
+       data-ad-format="auto"
+       data-full-width-responsive="true"></ins>
+  <script>(adsbygoogle = window.adsbygoogle || []).push({});</script>
+</aside>
+{%- endif %}

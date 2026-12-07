@@ -1,0 +1,17 @@
+---
+layout: null
+sitemap: false
+---
+{
+  "name": {{ site.title | jsonify }},
+  "short_name": {{ site.title | jsonify }},
+  "description": {{ site.description | strip_newlines | jsonify }},
+  "start_url": "{{ '/' | relative_url }}",
+  "display": "browser",
+  "background_color": "#FDFDFB",
+  "theme_color": "#FDFDFB",
+  "icons": [
+    { "src": "{{ '/assets/images/apple-touch-icon.png' | relative_url }}", "sizes": "180x180", "type": "image/png" },
+    { "src": "{{ '/assets/images/icon-512.png' | relative_url }}", "sizes": "512x512", "type": "image/png" }
+  ]
+}

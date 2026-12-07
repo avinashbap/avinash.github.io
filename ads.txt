@@ -1,0 +1,12 @@
+---
+layout: null
+sitemap: false
+permalink: /ads.txt
+---
+{%- assign client = site.ads.adsense_client | default: "" | remove: "ca-" -%}
+{%- if client != "" %}
+google.com, {{ client }}, DIRECT, f08c47fec0942fa0
+{%- endif -%}
+{%- for line in site.ads.ads_txt_extra %}
+{{ line }}
+{%- endfor %}

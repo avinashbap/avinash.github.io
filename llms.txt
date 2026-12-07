@@ -1,0 +1,21 @@
+---
+layout: null
+sitemap: false
+permalink: /llms.txt
+---
+# {{ site.title }}
+
+> {{ site.description | strip_newlines }}
+
+Written by {{ site.author.name }}, {{ site.author.job_title }}. Profile: {{ site.author.url }}
+
+## Posts
+
+{% for post in site.posts -%}
+- [{{ post.title }}]({{ post.url | absolute_url }}): {{ post.description | strip_newlines }}
+{% endfor %}
+## Pages
+
+- [About]({{ "/about/" | absolute_url }}): Background, experience and what this site covers
+- [Topics]({{ "/topics/" | absolute_url }}): Posts grouped by subject
+- [RSS feed]({{ "/feed.xml" | absolute_url }})
