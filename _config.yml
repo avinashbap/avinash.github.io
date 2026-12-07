@@ -6,10 +6,9 @@ description: >-
 lang: en_US
 timezone: Asia/Kolkata
 
-# Web address. While the site lives on GitHub this is the github.io address.
-# When you connect your own domain, change url to it (for example
-# https://blog.avinashpalakurthy.com) and keep baseurl empty.
-url: "https://avinashbap.github.io"
+# Web address. The site runs on your own domain (also set in the CNAME file).
+# If the domain ever changes, update it here and in CNAME, and keep baseurl empty.
+url: "https://avinashba.com"
 baseurl: ""
 
 author:

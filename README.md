@@ -11,7 +11,7 @@ The source for my blog. GitHub Pages builds and publishes it automatically every
 | `index.html` | The home page and list of posts |
 | `_layouts/`, `_includes/` | Page templates |
 | `assets/css/main.css` | The design |
-| `_config.yml` | Site title, description, web address and LinkedIn link |
+| `_config.yml`, `CNAME` | Site title, description, web address (avinashba.com) and LinkedIn link |
 
 ## Adding a post
 
@@ -40,4 +40,4 @@ The post's web address comes from the short title in the file name, for example 
 1. Buy the domain from a registrar and turn on auto-renew.
 2. In this repository, go to **Settings > Pages > Custom domain**, enter the domain and save.
 3. Add the DNS records GitHub shows you at your registrar, then turn on **Enforce HTTPS** once it's available.
-4. Change `url` in `_config.yml` to the new address.
+4. Change `url` in `_config.yml` and the domain in the `CNAME` file to the new address.
