@@ -7,6 +7,7 @@ tags:
   - AI in delivery
   - Business analysis
 image: /assets/images/posts/legacy-modernization-usage-review.png
+linkedin_url: https://www.linkedin.com/feed/update/urn:li:activity:7535924241637126145/
 ---
 
 AI is changing legacy modernization quickly. Agents can now read old code, map how data moves through it, convert it to a modern language and draft tests along the way, taking over some of the slowest, most tedious parts of the job.
