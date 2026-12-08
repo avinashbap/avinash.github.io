@@ -1,0 +1,27 @@
+# Tells Bing and other IndexNow search engines about the site's pages after
+# every GitHub Pages build, so new and updated articles are crawled quickly.
+# The key file (4e9c3fcfc450f25e7ee3a2e68be3f555.txt) at the site root proves the site is ours.
+name: Notify search engines (IndexNow)
+
+on:
+  page_build:
+  workflow_dispatch:
+
+jobs:
+  indexnow:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Wait for the new version of the site to go live
+        run: sleep 90
+
+      - name: Send the sitemap's pages to IndexNow
+        env:
+          KEY: "4e9c3fcfc450f25e7ee3a2e68be3f555"
+          HOST: avinashba.com
+        run: |
+          urls=$(curl -fsSL "https://$HOST/sitemap.xml" | grep -o '<loc>[^<]*</loc>' | sed -e 's#<loc>##' -e 's#</loc>##' | python3 -c 'import sys, json; print(json.dumps([l.strip() for l in sys.stdin if l.strip()]))')
+          echo "Submitting: $urls"
+          body=$(printf '{"host":"%s","key":"%s","keyLocation":"https://%s/%s.txt","urlList":%s}' "$HOST" "$KEY" "$HOST" "$KEY" "$urls")
+          status=$(curl -sS -o /dev/null -w '%{http_code}' -X POST "https://api.indexnow.org/indexnow" -H 'Content-Type: application/json; charset=utf-8' -d "$body")
+          echo "IndexNow responded with HTTP $status"
+          case "$status" in 200|202) ;; *) exit 1 ;; esac
