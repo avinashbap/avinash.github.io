@@ -66,25 +66,46 @@ for (const post of site.posts) {
   for (const tag of post.tags || []) (site.tags[tag] ||= []).push(post);
 }
 
+// Glossary collection (_glossary/*.md, served at /glossary/<name>/)
+site.glossary = [];
+const glossaryDir = join(root, "_glossary");
+if (existsSync(glossaryDir)) {
+  for (const name of readdirSync(glossaryDir).filter((n) => n.endsWith(".md"))) {
+    const { data, content } = matter(readFileSync(join(glossaryDir, name), "utf8"));
+    site.glossary.push({ ...data, layout: data.layout || "term", url: `/glossary/${basename(name, ".md")}/`, source: content });
+  }
+  for (const term of site.glossary) term.content = marked.parse(await engine.parseAndRender(term.source, { site, page: term }));
+}
+
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 cpSync(join(root, "assets"), join(out, "assets"), { recursive: true });
 
 for (const post of site.posts) await writePage(post, post.content);
-for (const file of ["index.html", "about.md", "topics.html", "privacy.md", "404.html"]) {
-  const path = join(root, file);
-  if (!existsSync(path)) continue;
-  const { data, content } = matter(readFileSync(path, "utf8"));
-  const page = { ...data, layout: data.layout || "default", url: data.permalink || (file === "index.html" ? "/" : `/${basename(file, extname(file))}/`) };
+for (const term of site.glossary) await writePage(term, term.content);
+
+// Pages: every top-level .md or .html file with front matter, plus templates/*.md
+const pageFiles = readdirSync(root).filter((n) => /\.(md|html)$/.test(n) && n !== "README.md");
+if (existsSync(join(root, "templates"))) {
+  pageFiles.push(...readdirSync(join(root, "templates")).filter((n) => n.endsWith(".md")).map((n) => `templates/${n}`));
+}
+let pageCount = 0;
+for (const file of pageFiles) {
+  const raw = readFileSync(join(root, file), "utf8");
+  if (!raw.startsWith("---")) continue; // Jekyll only processes files with front matter
+  const { data, content } = matter(raw);
+  const url = data.permalink || (file === "index.html" ? "/" : `/${file.replace(/\.(md|html)$/, "")}/`);
+  const page = { ...data, layout: data.layout || "default", url };
   try {
     let body = await engine.parseAndRender(content, { site, page });
     if (file.endsWith(".md")) body = marked.parse(body);
     await writePage(page, body);
+    pageCount++;
   } catch (e) {
     console.warn(`Skipped ${file}: ${e.message}`);
   }
 }
-console.log(`Preview built in ${out} (${site.posts.length} posts${includeFuture ? ", including future ones" : ""})`);
+console.log(`Preview built in ${out} (${site.posts.length} posts${includeFuture ? ", including future ones" : ""}, ${site.glossary.length} glossary terms, ${pageCount} pages)`);
 
 if (port) {
   const types = { ".html": "text/html; charset=utf-8", ".css": "text/css", ".png": "image/png", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".jpg": "image/jpeg", ".webmanifest": "application/manifest+json" };

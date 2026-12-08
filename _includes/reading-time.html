@@ -1,4 +1,4 @@
 {%- assign words = include.content | strip_html | number_of_words -%}
 {%- assign minutes = words | divided_by: 200.0 | ceil -%}
 {%- if minutes < 1 -%}{%- assign minutes = 1 -%}{%- endif -%}
-{{ minutes }} min read
+{{ minutes }} min read{%- comment -%} Whitespace control here drops the trailing newline, so there is no stray space in "5 min read, updated". {%- endcomment -%}

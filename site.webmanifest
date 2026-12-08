@@ -8,8 +8,8 @@ sitemap: false
   "description": {{ site.description | strip_newlines | jsonify }},
   "start_url": "{{ '/' | relative_url }}",
   "display": "browser",
-  "background_color": "#FDFDFB",
-  "theme_color": "#FDFDFB",
+  "background_color": "#F5F7FB",
+  "theme_color": "#F5F7FB",
   "icons": [
     { "src": "{{ '/assets/images/apple-touch-icon.png' | relative_url }}", "sizes": "180x180", "type": "image/png" },
     { "src": "{{ '/assets/images/icon-512.png' | relative_url }}", "sizes": "512x512", "type": "image/png" }
