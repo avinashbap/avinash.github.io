@@ -7,6 +7,11 @@
   that draw in once, and small mono labels. Article text stays calm so the
   writing leads. Motion switches off for readers who ask for reduced motion.
 
+  The bolder pass: the home card is hero-sized with two cards fanned out
+  behind it like a backlog stack, article titles sit on a full-width colour
+  band, the footer is a dark band, and the header carries a LinkedIn button.
+  Header and footer use a wider frame (--frame); text stays at 44rem.
+
   Fonts are stored with the site (SIL Open Font License, see assets/fonts),
   so the blog doesn't depend on an outside font service.
 */
@@ -69,6 +74,8 @@
   --mono: ui-monospace, "Cascadia Code", "SF Mono", Menlo, Consolas, monospace;
 
   --measure: 38rem;
+  --frame: 64rem; /* header and footer width */
+  --night: #141B2D; /* footer band */
 }
 
 *,
@@ -86,8 +93,9 @@ html {
 body {
   margin: 0;
   background:
-    radial-gradient(42rem 26rem at 8% -6%, rgba(224, 87, 75, 0.12), transparent 62%),
-    radial-gradient(46rem 28rem at 92% -4%, rgba(53, 103, 184, 0.16), transparent 60%),
+    radial-gradient(48rem 30rem at 4% -8%, rgba(224, 87, 75, 0.26), transparent 62%),
+    radial-gradient(40rem 24rem at 50% -14%, rgba(180, 74, 154, 0.14), transparent 66%),
+    radial-gradient(54rem 32rem at 96% -6%, rgba(53, 103, 184, 0.3), transparent 60%),
     var(--paper);
   background-repeat: no-repeat;
   color: var(--ink);
@@ -106,11 +114,11 @@ body::before {
   z-index: -1;
   pointer-events: none;
   background-image:
-    linear-gradient(rgba(35, 80, 138, 0.06) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(35, 80, 138, 0.06) 1px, transparent 1px);
+    linear-gradient(rgba(35, 80, 138, 0.08) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(35, 80, 138, 0.08) 1px, transparent 1px);
   background-size: 32px 32px;
-  -webkit-mask-image: radial-gradient(ellipse 70% 50% at 50% 0%, #000 15%, transparent 72%);
-  mask-image: radial-gradient(ellipse 70% 50% at 50% 0%, #000 15%, transparent 72%);
+  -webkit-mask-image: radial-gradient(ellipse 85% 60% at 50% 0%, #000 20%, transparent 75%);
+  mask-image: radial-gradient(ellipse 85% 60% at 50% 0%, #000 20%, transparent 75%);
 }
 
 ::selection {
@@ -168,7 +176,7 @@ a:hover {
   gap: 0.5rem 1.5rem;
   max-width: none;
   padding-block: 1rem;
-  padding-inline: max(1.25rem, calc((100% - 44rem) / 2 + 1.25rem));
+  padding-inline: max(1.25rem, calc((100% - var(--frame)) / 2 + 1.25rem));
   background: rgba(245, 247, 251, 0.78);
   -webkit-backdrop-filter: blur(14px) saturate(150%);
   backdrop-filter: blur(14px) saturate(150%);
@@ -182,7 +190,7 @@ a:hover {
   gap: 0.55rem;
   color: var(--ink);
   font-weight: 700;
-  font-size: 1.0625rem;
+  font-size: 1.125rem;
   text-decoration: none;
 }
 
@@ -190,8 +198,8 @@ a:hover {
 .site-name::before {
   content: "";
   flex: none;
-  width: 1.15rem;
-  height: 0.8rem;
+  width: 1.4rem;
+  height: 1rem;
   border-radius: 2px;
   background:
     linear-gradient(var(--heading-rule), var(--heading-rule)) 0 0.2rem / 100% 1.5px no-repeat,
@@ -203,6 +211,7 @@ a:hover {
 .site-nav {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 0.4rem 1.25rem;
 }
 
@@ -220,35 +229,83 @@ a:hover {
   box-shadow: inset 0 -2px 0 var(--heading-rule);
 }
 
+/* "Follow on LinkedIn", the one action every page asks for */
+.site-nav .site-nav__cta {
+  margin-left: 0.25rem;
+  padding: 0.4rem 0.95rem;
+  border-radius: 999px;
+  background: var(--action);
+  color: #fff;
+  font-weight: 700;
+  box-shadow: 0 10px 22px -12px rgba(53, 103, 184, 0.8);
+}
+
+.site-nav .site-nav__cta:hover {
+  color: #fff;
+  background: var(--ink);
+  box-shadow: 0 10px 22px -12px rgba(29, 36, 51, 0.8);
+}
+
 /* The story card on the home page */
 
+/* Hero-sized, wider than the text column on big screens */
 .story {
-  --lh: 2.4rem;
-  --pad: 2rem;
+  --lh: 2.9rem;
+  --pad: 2.5rem;
   position: relative;
-  margin: 3.25rem 0 2.75rem;
-  padding: 0 var(--pad) 0.9rem;
-  border: 1px solid transparent;
-  border-radius: 16px;
+  margin: 4.5rem -4rem 4rem;
+  padding: 0 var(--pad) 1.1rem;
+  border: 1.5px solid transparent;
+  border-radius: 20px;
   /* White card with a soft red-to-blue edge */
   background:
     linear-gradient(var(--card), var(--card)) padding-box,
     linear-gradient(140deg, rgba(224, 87, 75, 0.55), rgba(255, 255, 255, 0.9) 40%, rgba(53, 103, 184, 0.55)) border-box;
   box-shadow:
-    0 1px 0 rgba(29, 36, 51, 0.04),
-    0 30px 60px -32px rgba(53, 103, 184, 0.45),
-    0 18px 36px -28px rgba(224, 87, 75, 0.4);
+    0 2px 0 rgba(29, 36, 51, 0.04),
+    0 50px 90px -45px rgba(53, 103, 184, 0.6),
+    0 30px 60px -40px rgba(224, 87, 75, 0.55);
+}
+
+/* Two cards fan out behind it, like a stack of stories in a backlog.
+   They sit at z-index -1, so .story must not get a transform, opacity,
+   filter or isolation: any of those would lift them above the card. */
+.story::before,
+.story::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border: 1px solid var(--line);
+  border-radius: inherit;
+  box-shadow: 0 24px 40px -30px rgba(29, 36, 51, 0.4);
+  animation: fan-out 0.9s 0.15s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+.story::before {
+  --to: rotate(-3.2deg) translate(-16px, 20px);
+  background: #FBFCFE;
+}
+
+.story::after {
+  --to: rotate(2.4deg) translate(18px, 28px);
+  background: #F4F7FC;
+}
+
+@keyframes fan-out {
+  from { transform: none; }
+  to { transform: var(--to); }
 }
 
 .story__head {
   position: relative;
   margin: 0 calc(var(--pad) * -1);
-  padding: 1.1rem var(--pad) 0.75rem;
-  background: var(--story) left bottom / 100% 2px no-repeat;
-  font-size: 1.5rem;
+  padding: 1.5rem var(--pad) 1rem;
+  background: var(--story) left bottom / 100% 3px no-repeat;
+  font-size: 2.25rem;
   font-weight: 650;
   line-height: 1.4;
-  letter-spacing: -0.015em;
+  letter-spacing: -0.025em;
 }
 
 /* A story ID, like a ticket on a board. Hidden from screen readers. */
@@ -256,14 +313,14 @@ a:hover {
   content: "US-001 \00B7  Ready";
   content: "US-001 \00B7  Ready" / "";
   position: absolute;
-  top: 1.35rem;
+  top: 1.9rem;
   right: var(--pad);
-  padding: 0.25rem 0.55rem;
+  padding: 0.3rem 0.7rem;
   border-radius: 999px;
   background: var(--tag);
   color: var(--link);
   font-family: var(--mono);
-  font-size: 0.6875rem;
+  font-size: 0.75rem;
   font-weight: 400;
   line-height: 1.4;
   letter-spacing: 0.08em;
@@ -271,9 +328,9 @@ a:hover {
 
 .story__role {
   display: block;
-  margin-top: 0.15rem;
+  margin-top: 0.3rem;
   font-family: var(--sans);
-  font-size: 0.9375rem;
+  font-size: 1.0625rem;
   font-weight: 400;
   color: var(--muted);
   letter-spacing: 0;
@@ -282,6 +339,7 @@ a:hover {
 .story__body {
   /* Ruled lines sit under each line of text, with one empty line at the end.
      They draw in from the left once when the page opens. */
+  padding-top: 0.35rem;
   padding-bottom: var(--lh);
   background-image: repeating-linear-gradient(
     to bottom,
@@ -293,8 +351,9 @@ a:hover {
   background-size: 100% 100%;
   background-repeat: no-repeat;
   animation: draw-lines 1.1s cubic-bezier(0.2, 0.7, 0.2, 1) both;
-  font-size: 1.5rem;
+  font-size: 1.75rem;
   line-height: var(--lh);
+  letter-spacing: -0.005em;
 }
 
 @keyframes draw-lines {
@@ -308,7 +367,7 @@ a:hover {
 
 .story__key {
   font-family: var(--mono);
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   line-height: 1; /* keeps every line exactly one ruled line tall */
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -319,30 +378,31 @@ a:hover {
 .intro {
   max-width: var(--measure);
   margin: 0 0 3rem;
+  font-size: 1.1875rem;
 }
 
 /* Post list */
 
-/* Small mono label with a hairline running to the right */
+/* Serif heading with a faint gradient line running to the right */
 .section-title {
   display: flex;
   align-items: center;
   gap: 0.75rem;
-  margin: 0 0 1rem;
-  font-family: var(--mono);
-  font-size: 0.75rem;
-  font-weight: 400;
+  margin: 0 0 1.25rem;
+  font-family: var(--serif);
+  font-size: 1.75rem;
+  font-weight: 650;
   line-height: 1.3;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  color: var(--muted);
+  letter-spacing: -0.015em;
+  color: var(--ink);
 }
 
 .section-title::after {
   content: "";
   flex: 1;
-  height: 1px;
-  background: var(--line);
+  height: 2px;
+  background: var(--story);
+  opacity: 0.45;
 }
 
 /* Posts as small index cards. The whole card is clickable. */
@@ -362,25 +422,54 @@ a:hover {
 
 .post-list li {
   position: relative;
-  margin-bottom: 1rem;
-  padding: 1.35rem 1.5rem 1.4rem;
+  margin-bottom: 1.25rem;
+  padding: 1.6rem 1.85rem 1.7rem;
   border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--story) left top / 100% 3px no-repeat, var(--card);
+  border-radius: 16px;
+  background: var(--story) left top / 100% 4px no-repeat, var(--card);
   box-shadow: 0 1px 0 rgba(29, 36, 51, 0.03);
   transition: transform 0.25s ease, box-shadow 0.25s ease;
 }
 
+/* On hover the card lifts and gets a gradient edge */
 .post-list li:hover {
   transform: translateY(-3px) rotate(-0.25deg);
-  box-shadow: 0 22px 40px -26px rgba(53, 103, 184, 0.55);
+  border-color: transparent;
+  background:
+    var(--story) left top / 100% 4px no-repeat padding-box,
+    linear-gradient(var(--card), var(--card)) padding-box,
+    linear-gradient(140deg, rgba(224, 87, 75, 0.65), rgba(53, 103, 184, 0.65)) border-box;
+  box-shadow: 0 30px 50px -30px rgba(53, 103, 184, 0.6);
+}
+
+/* "Read →" slides in at the bottom right. Screen readers skip it. */
+.post-list li::after {
+  content: "Read \2192";
+  content: "Read \2192" / "";
+  position: absolute;
+  right: 1.85rem;
+  bottom: 0.8rem;
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  line-height: 1; /* stays inside the bottom padding, clear of the excerpt */
+  letter-spacing: 0.08em;
+  color: var(--link);
+  opacity: 0;
+  transform: translateX(-6px);
+  transition: opacity 0.25s ease, transform 0.25s ease;
+}
+
+.post-list li:hover::after {
+  opacity: 1;
+  transform: none;
 }
 
 .post-list__title {
   color: var(--ink);
-  font-size: 1.3125rem;
+  font-size: 1.5rem;
   font-weight: 600;
-  line-height: 1.35;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
   text-decoration: none;
 }
 
@@ -423,19 +512,53 @@ a:hover {
 
 /* Articles and pages */
 
+/* The title sits on a colour band that runs to both edges of the screen */
 .post-header {
+  position: relative;
+  isolation: isolate;
   max-width: var(--measure);
-  margin: 3rem 0 2.5rem;
+  margin: 0 0 3rem;
+  padding: 3.75rem 0 2.5rem;
+}
+
+/* The band reaches the screen edges through border-image-outset, which
+   paints outside the box without making the page scroll sideways (a 100vw
+   width would, by the width of the scrollbar).
+   --l: gap from the screen edge to the text column; --w: the header's width. */
+.post-header::before,
+.post-header::after {
+  --l: max(1.25rem, (100vw - 44rem) / 2 + 1.25rem);
+  --w: min(var(--measure), 100vw - 2.5rem);
+  content: "";
+  position: absolute;
+  z-index: -1;
+  left: 0;
+  right: 0;
+  border-image-slice: 0 fill;
+  border-image-outset: 0 calc(100vw - var(--l) - var(--w)) 0 var(--l);
+}
+
+.post-header::before {
+  top: 0;
+  bottom: 0;
+  border-image-source: linear-gradient(115deg, rgba(224, 87, 75, 0.13), rgba(180, 74, 154, 0.09) 45%, rgba(53, 103, 184, 0.17));
+}
+
+/* A gradient line along the bottom of the band */
+.post-header::after {
+  bottom: 0;
+  height: 2px;
+  border-image-source: var(--story);
 }
 
 .post-header h1 {
   margin: 0;
-  padding-bottom: 1.1rem;
-  background: var(--story) left bottom / 4rem 3px no-repeat;
-  font-size: clamp(2.125rem, 5vw, 3rem);
+  padding-bottom: 1.25rem;
+  background: var(--story) left bottom / 6rem 4px no-repeat;
+  font-size: clamp(2.5rem, 6vw, 3.75rem);
   font-weight: 650;
-  line-height: 1.15;
-  letter-spacing: -0.02em;
+  line-height: 1.08;
+  letter-spacing: -0.03em;
   text-wrap: balance;
 }
 
@@ -606,8 +729,8 @@ a:hover {
   margin-top: 3rem;
   padding: 1.5rem;
   border: 1px solid var(--line);
-  border-radius: 14px;
-  background: var(--story) left top / 100% 3px no-repeat, var(--card);
+  border-radius: 18px;
+  background: var(--story) left top / 100% 4px no-repeat, var(--card);
   box-shadow: 0 24px 48px -36px rgba(53, 103, 184, 0.5);
   font-family: var(--sans);
   font-size: 1rem;
@@ -636,15 +759,19 @@ a:hover {
   border: 1px solid var(--line);
 }
 
+/* Initials in a gradient ring */
 .author-card__photo--initials {
   display: grid;
   place-items: center;
-  background: var(--card);
+  border: 3px solid transparent;
+  background:
+    linear-gradient(var(--card), var(--card)) padding-box,
+    var(--story) border-box;
   color: var(--ink);
   font-family: var(--serif);
   font-size: 1.5rem;
   font-weight: 700;
-  box-shadow: inset 0 -3px 0 var(--heading-rule);
+  box-shadow: 0 10px 20px -12px rgba(53, 103, 184, 0.7);
 }
 
 .author-card__name {
@@ -689,21 +816,20 @@ a:hover {
   border-color: var(--ink);
 }
 
-/* Footer */
+/* Footer: a dark band with the gradient line on top */
 
 .site-footer {
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
   gap: 0.75rem 1.5rem;
-  margin-top: 5rem;
-  padding-top: 1.75rem;
-  padding-bottom: 3rem;
-  /* A top line the same width as the text column */
-  background: linear-gradient(var(--line), var(--line)) center top / calc(100% - 2.5rem) 1px no-repeat;
+  max-width: none;
+  margin-top: 6rem;
+  padding: 2.75rem max(1.25rem, calc((100% - var(--frame)) / 2 + 1.25rem)) 3.25rem;
+  background: var(--story) left top / 100% 3px no-repeat, var(--night);
   font-family: var(--sans);
   font-size: 0.9375rem;
-  color: var(--muted);
+  color: #B9C2D3;
 }
 
 .site-footer p {
@@ -720,11 +846,24 @@ a:hover {
 }
 
 .footer-links a {
-  color: var(--muted);
+  color: #DCE3F0;
+  text-decoration-color: rgba(220, 227, 240, 0.4);
 }
 
 .footer-links a:hover {
-  color: var(--ink);
+  color: #fff;
+}
+
+/* Footer links are light on dark, so the focus ring is too */
+.site-footer :focus-visible {
+  outline-color: #DCE3F0;
+}
+
+/* Below this width the home card fits the column */
+@media (max-width: 58rem) {
+  .story {
+    margin-inline: 0;
+  }
 }
 
 /* Small screens */
@@ -748,14 +887,28 @@ a:hover {
     font-size: 0.9375rem;
   }
 
+  .site-nav .site-nav__cta {
+    margin-left: 0;
+  }
+
   .story {
-    --lh: 2rem;
-    --pad: 1.1rem;
-    margin-top: 1.5rem;
+    --lh: 2.25rem;
+    --pad: 1.25rem;
+    margin-top: 2rem;
+  }
+
+  /* A tighter fan, so the stack stays on screen */
+  .story::before {
+    --to: rotate(-2deg) translate(-4px, 10px);
+  }
+
+  .story::after {
+    --to: rotate(1.5deg) translate(5px, 14px);
   }
 
   .story__head {
-    font-size: 1.375rem;
+    padding-top: 1.1rem;
+    font-size: 1.625rem;
   }
 
   .story__head::after {
@@ -765,16 +918,24 @@ a:hover {
   }
 
   .story__body {
-    font-size: 1.25rem;
+    font-size: 1.375rem;
   }
 
   .story__key {
     font-size: 0.6875rem;
   }
 
+  .post-header {
+    padding-top: 2.5rem;
+  }
+
   .post-list li,
   .post-footer {
-    padding-inline: 1.15rem;
+    padding-inline: 1.25rem;
+  }
+
+  .post-list li::after {
+    right: 1.25rem;
   }
 }
 
@@ -787,7 +948,15 @@ a:hover {
     animation: none;
   }
 
-  .post-list li {
+  /* The stack shows already fanned out */
+  .story::before,
+  .story::after {
+    animation: none;
+    transform: var(--to);
+  }
+
+  .post-list li,
+  .post-list li::after {
     transition: none;
   }
 

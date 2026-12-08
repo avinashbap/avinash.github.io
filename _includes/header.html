@@ -7,5 +7,6 @@
     <a href="{{ '/glossary/' | relative_url }}"{% if page.url == '/glossary/' or page.layout == 'term' %} aria-current="page"{% endif %}>Glossary</a>
     <a href="{{ '/templates/' | relative_url }}"{% if page.url contains '/templates/' %} aria-current="page"{% endif %}>Templates</a>
     <a href="{{ '/about/' | relative_url }}"{% if page.url == '/about/' %} aria-current="page"{% endif %}>About</a>
+    <a class="site-nav__cta" href="{{ site.linkedin }}">Follow on LinkedIn</a>
   </nav>
 </header>
