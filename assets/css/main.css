@@ -563,6 +563,19 @@ a:hover {
   border-bottom: 2px solid var(--ink);
 }
 
+/* On phones, let up to four columns fit before the table has to scroll */
+@media (max-width: 30rem) {
+  .prose table {
+    font-size: 0.875rem;
+  }
+
+  .prose th,
+  .prose td {
+    min-width: 4.5rem;
+    padding-right: 0.6rem;
+  }
+}
+
 .post-topics {
   max-width: var(--measure);
   margin: 2.25rem 0 0;
