@@ -26,8 +26,9 @@
   src: url("../../assets/fonts/atkinson-hyperlegible-next-latin-700.woff2") format("woff2");
 }
 
+/* "Story card 2.0", the same look as the site (assets/css/main.css). */
 :root {
-  --desk: #EDF0F5;
+  --desk: #F5F7FB;
   --card: #FFFFFF;
   --ink: #1D2433;
   --muted: #596173;
@@ -36,8 +37,11 @@
   --link: #23508A;
   --line: #E1E5EB;
   --mark: #FFF1A8;
+  --tag: #EEF3FB;
+  --story: linear-gradient(90deg, #E0574B, #B44A9A 50%, #3567B8);
   --serif: "Literata", Georgia, serif;
   --sans: "Atkinson Hyperlegible Next", "Segoe UI", sans-serif;
+  --mono: ui-monospace, "Cascadia Code", "SF Mono", Menlo, Consolas, monospace;
 }
 
 * {
@@ -54,22 +58,52 @@ body {
   print-color-adjust: exact;
 }
 
-.card {
+/* The background behind a card: soft red and blue light at the top and a
+   faint blueprint grid, as on the site. */
+.desk {
   position: relative;
-  display: flex;
-  flex-direction: column;
-  background: var(--card);
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  box-shadow: 0 2px 0 var(--line), 0 30px 48px -34px rgba(29, 36, 51, 0.55);
+  background:
+    radial-gradient(60% 45% at 6% -4%, rgba(224, 87, 75, 0.16), transparent 70%),
+    radial-gradient(65% 50% at 96% -2%, rgba(53, 103, 184, 0.2), transparent 68%),
+    var(--desk);
 }
 
+.desk::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(rgba(35, 80, 138, 0.07) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(35, 80, 138, 0.07) 1px, transparent 1px);
+  background-size: 40px 40px;
+  -webkit-mask-image: radial-gradient(ellipse 85% 60% at 50% 0%, #000 20%, transparent 75%);
+  mask-image: radial-gradient(ellipse 85% 60% at 50% 0%, #000 20%, transparent 75%);
+}
+
+/* White card with a soft red-to-blue edge and a coloured glow underneath */
+.card {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  border: 1.5px solid transparent;
+  border-radius: 18px;
+  background:
+    linear-gradient(var(--card), var(--card)) padding-box,
+    linear-gradient(140deg, rgba(224, 87, 75, 0.6), rgba(255, 255, 255, 0.9) 40%, rgba(53, 103, 184, 0.6)) border-box;
+  box-shadow:
+    0 2px 0 rgba(29, 36, 51, 0.04),
+    0 40px 70px -40px rgba(53, 103, 184, 0.55),
+    0 24px 44px -34px rgba(224, 87, 75, 0.45);
+}
+
+/* The rule under the name is the red-to-blue gradient */
 .card__head {
   display: flex;
   justify-content: space-between;
-  align-items: baseline;
+  align-items: center;
   gap: 1em;
-  border-bottom: 3px solid var(--heading-rule);
+  background: var(--story) left bottom / 100% 3px no-repeat;
 }
 
 .card__name {
@@ -78,7 +112,17 @@ body {
   letter-spacing: -0.005em;
 }
 
-.card__aside,
+/* Small mono tag in the corner, like the site's "US-001" tag */
+.card__aside {
+  padding: 0.3em 0.75em;
+  border-radius: 999px;
+  background: var(--tag);
+  color: var(--link);
+  font-family: var(--mono);
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+}
+
 .card__foot {
   font-family: var(--sans);
   color: var(--muted);

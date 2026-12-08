@@ -80,9 +80,9 @@ function page(title) {
 <style>
   html, body { width: ${W}px; height: ${H}px; overflow: hidden; }
   .card { position: absolute; left: 80px; top: 65px; width: 1040px; height: 500px; padding: 0 57px; }
-  .card__head { margin: 0 -57px; padding: 32px 57px 14px; }
+  .card__head { margin: 0 -57px; padding: 28px 57px 16px; }
   .card__name { font-size: 36px; }
-  .card__aside { font-size: 21px; }
+  .card__aside { font-size: 18px; }
   .title {
     --lh: 64px;
     flex: 1; overflow: hidden;
@@ -90,17 +90,17 @@ function page(title) {
     font-family: var(--serif); font-weight: 700; letter-spacing: -0.01em;
     font-size: calc(var(--lh) * 0.78);
   }
-  .card__foot { padding: 14px 0 28px; text-align: right; font-size: 21px; color: var(--link); }
+  .card__foot { padding: 14px 0 28px; text-align: right; font-size: 21px; font-weight: 700; color: var(--link); }
 </style>
 </head>
-<body>
+<body class="desk">
   <div class="card">
     <header class="card__head">
       <span class="card__name">${escapeHtml(site.author)}</span>
       <span class="card__aside">${escapeHtml(site.host)}</span>
     </header>
     <h1 class="title ruled">${escapeHtml(title)}</h1>
-    <footer class="card__foot">Read the full article</footer>
+    <footer class="card__foot">Read the full article &rarr;</footer>
   </div>
 <script>
   // Shrink long titles a step at a time until they fit on the card.

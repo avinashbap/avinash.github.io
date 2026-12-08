@@ -119,7 +119,7 @@ function closingSlide(data) {
 }
 
 function frame(slide, n, total, last) {
-  return `<section class="slide slide--${slide.kind}" data-slide="${n}">
+  return `<section class="slide desk slide--${slide.kind}" data-slide="${n}">
   <div class="card">
     <header class="card__head">
       <span class="card__name">${escapeHtml(site.author)}</span>
@@ -152,10 +152,10 @@ function page(title, slides) {
   }
   .slide:last-child { break-after: auto; }
   body[data-only] .slide { display: none; }
-  .card { height: 100%; padding: 0 72px; }
-  .card__head { margin: 0 -72px; padding: 40px 72px 22px; }
+  .card { height: 100%; padding: 0 72px; border-width: 2px; border-radius: 24px; }
+  .card__head { margin: 0 -72px; padding: 36px 72px 24px; }
   .card__name { font-size: 40px; }
-  .card__aside { font-size: 30px; }
+  .card__aside { font-size: 24px; }
   .slide__body {
     --lh: 80px;
     flex: 1; overflow: hidden;
