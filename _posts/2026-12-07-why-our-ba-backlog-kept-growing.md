@@ -2,7 +2,7 @@
 title: "Why BA backlogs keep growing (and it's usually not the analysts)"
 description: "When the backlog of stories waiting on business analysis grows every sprint, the constraint is rarely analyst capacity. It's how long decisions take. Here's how to spot it and three changes that help."
 date: 2026-12-07 10:00:00 +0530
-last_modified_at: 2026-12-07 23:00:00 +0530
+last_modified_at: 2026-12-08 23:10:00 +0530
 tags:
   - Business analysis
   - Agile
@@ -32,6 +32,24 @@ Before changing anything, measure where stories spend their time. Track each sto
 - If most of the time is spent **in analysis**, capacity or skills may genuinely be the constraint.
 - If most of the time is spent **waiting for review**, more analysts will only produce more stories waiting for the same people. Queues grow when work arrives faster than it can be finished, and here the slow step is the decision, not the analysis.
 
+### A quick check with Little's Law
+
+[Little's Law](/glossary/littles-law/), proved by John Little in 1961, links how many items are waiting, how fast they leave and how long each one waits. For a backlog:
+
+> **Average wait ≈ stories waiting ÷ stories signed off per week**
+
+Say 30 stories are waiting for review and the business signs off about 10 a week. A story that joins the queue today waits roughly three weeks for its decision. Here's what happens over the next four weeks with two different fixes:
+
+| Change | Stories per week | After 4 weeks |
+|---|---|---|
+| Today | 10 in, 10 signed off | 30 waiting, about 3 weeks' wait |
+| Hire another analyst | 12 in, 10 signed off | 38 waiting, almost 4 weeks' wait |
+| Decide in a working session | 10 in, 15 signed off | 10 waiting, under a week's wait |
+
+Another analyst gets stories to review faster, but sign-off doesn't speed up, so the queue grows by two stories a week and the wait gets longer. Faster decisions are what shorten it.
+
+Try it with your own numbers: count the stories waiting for review today, and divide the number signed off in the last four weeks by four. It's an average, not a promise for any one story, but it's usually enough to change the conversation with stakeholders.
+
 ## Three changes that help
 
 ### 1. Give every story one visible path
@@ -48,7 +66,7 @@ Most teams already have a regular meeting with their business owners. Setting as
 
 ### 3. Fully baked, or it waits
 
-This is the hard one. A story doesn't enter a sprint until it's signed off, even when the team has capacity and the story looks almost ready. Many teams write this down as a definition of ready.
+This is the hard one. A story doesn't enter a sprint until it's signed off, even when the team has capacity and the story looks almost ready. Many teams write this down as a definition of ready. If you don't have one yet, here's a [free one-page Definition of Ready checklist](/templates/definition-of-ready/).
 
 An idle developer feels worse than a delayed feature, and that feeling is exactly what pushes half-ready stories into sprints. But a half-defined story almost always costs more than waiting: the developer builds on assumptions, the questions come back anyway, and the fix lands late, when it's most expensive.
 
@@ -75,3 +93,4 @@ Where does your team's backlog actually get stuck: definition, review or develop
 
 - PMI, [Requirements Management: A Core Competency for Project and Program Success](https://www.pmi.org/learning/thought-leadership/pulse/core-competency-project-program-success) (Pulse of the Profession)
 - IIBA, [Top 6 business analysis trends to monitor in 2026](https://www.iiba.org/business-analysis-blogs/top-6-business-analysis-trends-to-monitor-in-2026/), citing the 2025 Global State of Business Analysis report
+- John D. C. Little, [A Proof for the Queuing Formula: L = λW](https://doi.org/10.1287/opre.9.3.383), Operations Research 9(3), 1961
