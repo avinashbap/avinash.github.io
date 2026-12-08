@@ -56,9 +56,9 @@ newsletter:
 # Off until the two IDs are filled in. Get them from https://giscus.app
 comments:
   giscus_repo: "avinashbap/avinash.github.io"
-  giscus_repo_id: ""
-  giscus_category: "Comments"
-  giscus_category_id: ""
+  giscus_repo_id: "R_kgDOWKXEgw"
+  giscus_category: "Announcements"   # only you and giscus can start discussions here
+  giscus_category_id: "DIC_kwDOWKXEg84DM-4F"
 
 # ---------------------------------------------------------------------------
 # Search engines, analytics and ads
