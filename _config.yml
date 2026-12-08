@@ -44,13 +44,13 @@ social_image: /assets/images/social-card.png
 
 # Optional: a newsletter or subscribe page. A "Subscribe" link appears in the
 # footer as soon as this is filled in.
-subscribe_url: ""
+subscribe_url: "https://avinashba.substack.com/"
 
 # Newsletter signup form, shown after each article and on the Start here page.
 # Off until both values are filled in.
 newsletter:
-  provider: ""   # "buttondown" or "substack"
-  username: ""   # Buttondown username, or the Substack name in name.substack.com
+  provider: "substack"   # "buttondown" or "substack"
+  username: "avinashba"   # Buttondown username, or the Substack name in name.substack.com
 
 # Comments under each article, through giscus (stored as GitHub Discussions).
 # Off until the two IDs are filled in. Get them from https://giscus.app
