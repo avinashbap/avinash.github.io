@@ -27,16 +27,31 @@ layout: default
   {% include ad-article.html %}
 
   <footer class="post-footer">
-    <p>
-      I'm Avinash Palakurthy. I lead business analysis on ERP and e-commerce
-      modernization, after several years building US healthcare software.
-      {% if page.linkedin_url %}
-      <a href="{{ page.linkedin_url }}">Join the discussion on LinkedIn</a>
-      {% else %}
-      <a href="{{ site.linkedin }}">Connect with me on LinkedIn</a>
-      {% endif %}
-      or <a href="{{ '/' | relative_url }}">read more posts</a>.
-    </p>
+    <div class="author-card">
+      {%- if site.author_photo and site.author_photo != "" %}
+      <img class="author-card__photo" src="{{ site.author_photo | relative_url }}" alt="" width="72" height="72" loading="lazy">
+      {%- else %}
+      <span class="author-card__photo author-card__photo--initials" aria-hidden="true">AP</span>
+      {%- endif %}
+      <div>
+        <p class="author-card__name">Avinash Palakurthy</p>
+        <p class="author-card__bio">
+          I lead business analysis on ERP and e-commerce modernization, after
+          several years building US healthcare software. I write about
+          requirements, product ownership and using AI in delivery work.
+        </p>
+      </div>
+    </div>
+
+    <ul class="post-actions">
+      {%- if page.linkedin_url %}
+      <li><a class="post-actions__main" href="{{ page.linkedin_url }}">Join the discussion on LinkedIn</a></li>
+      <li><a href="{{ site.linkedin }}">Follow me on LinkedIn</a></li>
+      {%- else %}
+      <li><a class="post-actions__main" href="{{ site.linkedin }}">Follow me on LinkedIn</a></li>
+      {%- endif %}
+      <li><a href="https://www.linkedin.com/sharing/share-offsite/?url={{ page.url | absolute_url | url_encode }}">Share on LinkedIn</a></li>
+    </ul>
   </footer>
 
   {% include subscribe.html %}

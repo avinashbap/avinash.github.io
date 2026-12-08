@@ -18,6 +18,9 @@ The source for [avinashba.com](https://avinashba.com). GitHub Pages builds and p
 | `assets/css/main.css` | The design |
 | `assets/images/` | Link-preview pictures and site icons |
 | `_config.yml`, `CNAME` | Site settings, web address (avinashba.com), and the search, analytics and ads settings |
+| `_carousels/` | LinkedIn carousel sources (not published on the site) |
+| `tools/` | Helpers that run on your computer: carousels, share cards, local preview (not published) |
+| `.github/` | The workflow that publishes scheduled posts on time |
 
 ## Adding a post
 
@@ -61,6 +64,25 @@ see_also: [other-term, another-term]
 
 A few short paragraphs explaining the term.
 ```
+
+## Publishing on a set date and time
+
+Give the post its real publish date and time, for example `date: 2026-12-10 10:00:00 +0530`, and push it whenever it's ready. Jekyll leaves out posts whose date is still in the future, so the post stays hidden until then.
+
+The **Publish scheduled posts** workflow (`.github/workflows/publish-scheduled-posts.yml`) checks every 15 minutes. Once a post's time has passed and the post isn't live yet, it asks GitHub Pages to rebuild the site and checks that the page loads. If the page still isn't live 15 minutes later, the run fails and GitHub emails you. When nothing is due, it does nothing. Expect a post to appear within about 15 to 30 minutes of its time, because GitHub sometimes starts scheduled runs late.
+
+To publish right away, open **Actions > Publish scheduled posts > Run workflow**.
+
+## Tools for LinkedIn
+
+These run on your own computer and need [Node.js](https://nodejs.org) and Chrome or Edge. Run `npm install` once in the `tools` folder.
+
+| Command, run in `tools/` | What it makes |
+| --- | --- |
+| `node carousel.mjs ../_carousels/<name>.md --png` | A LinkedIn carousel: a PDF of 1080 × 1350 index-card slides, in `_carousels/out/`. Upload it to LinkedIn as a document post. See `_carousels/README.md` for the format. |
+| `node share-card.mjs` | The 1200 × 630 link-preview picture for every post that doesn't have one yet, in `assets/images/posts/`, and the matching `image:` line in the post. Add `--force` to remake them all, or `--title "Any title" --out card.png` for a one-off card. |
+
+Every article ends with an author box and three LinkedIn buttons: **Join the discussion** (when the post has a `linkedin_url`), **Follow me** and **Share**. Add a photo to the author box by setting `author_photo` in `_config.yml`.
 
 ## Settings you can switch on
 

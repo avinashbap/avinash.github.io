@@ -1,0 +1,46 @@
+name: Publish scheduled posts
+
+# Jekyll skips posts dated in the future, so a post pushed before its date only
+# appears after the next build. Every 15 minutes this checks for posts whose
+# date has passed but that aren't live yet. If it finds one, it asks GitHub
+# Pages to rebuild, then confirms the post is live. When nothing is due, it
+# stops after a few seconds and changes nothing.
+#
+# If a post still isn't live after 15 minutes, the run fails and GitHub emails
+# you. You can also run it by hand: Actions > Publish scheduled posts > Run workflow.
+
+on:
+  schedule:
+    # Minutes 2, 17, 32 and 47 avoid the busy top of the hour, when GitHub
+    # often delays scheduled runs.
+    - cron: "2,17,32,47 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+
+concurrency:
+  group: publish-scheduled-posts
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Find posts that are due but not live
+        id: due
+        run: node .github/scripts/due-posts.mjs
+
+      - name: Ask GitHub Pages to rebuild the site
+        if: steps.due.outputs.count != '0'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api --method POST "repos/${{ github.repository }}/pages/builds"
+
+      - name: Confirm the posts are live
+        if: steps.due.outputs.count != '0'
+        run: node .github/scripts/due-posts.mjs --wait 900

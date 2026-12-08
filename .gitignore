@@ -5,3 +5,9 @@ _site/
 Gemfile.lock
 vendor/
 .DS_Store
+
+# Local tools and their output
+tools/node_modules/
+_carousels/out/
+tools/.preview/
+.claude/

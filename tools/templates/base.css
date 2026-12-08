@@ -1,0 +1,113 @@
+/* Shared by the carousel and share-card templates. Same fonts and colors as the site. */
+
+@font-face {
+  font-family: "Literata";
+  font-style: normal;
+  font-weight: 200 900;
+  src: url("../../assets/fonts/literata-latin-normal.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Literata";
+  font-style: italic;
+  font-weight: 200 900;
+  src: url("../../assets/fonts/literata-latin-italic.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Atkinson Hyperlegible Next";
+  font-weight: 400;
+  src: url("../../assets/fonts/atkinson-hyperlegible-next-latin-400.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Atkinson Hyperlegible Next";
+  font-weight: 700;
+  src: url("../../assets/fonts/atkinson-hyperlegible-next-latin-700.woff2") format("woff2");
+}
+
+:root {
+  --desk: #EDF0F5;
+  --card: #FFFFFF;
+  --ink: #1D2433;
+  --muted: #596173;
+  --rule: #BFD0E6;
+  --heading-rule: #CF4F45;
+  --link: #23508A;
+  --line: #E1E5EB;
+  --mark: #FFF1A8;
+  --serif: "Literata", Georgia, serif;
+  --sans: "Atkinson Hyperlegible Next", "Segoe UI", sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background: var(--desk);
+  color: var(--ink);
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+.card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  box-shadow: 0 2px 0 var(--line), 0 30px 48px -34px rgba(29, 36, 51, 0.55);
+}
+
+.card__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 1em;
+  border-bottom: 3px solid var(--heading-rule);
+}
+
+.card__name {
+  font-family: var(--serif);
+  font-weight: 700;
+  letter-spacing: -0.005em;
+}
+
+.card__aside,
+.card__foot {
+  font-family: var(--sans);
+  color: var(--muted);
+}
+
+.card__foot a,
+.card__link {
+  color: var(--link);
+  text-decoration: none;
+}
+
+/* Text sits on light blue ruled lines, like an index card. Children use the
+   same line height (--lh) and margins in whole lines so text stays on the rules. */
+.ruled {
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0,
+    transparent calc(var(--lh) - 2px),
+    var(--rule) calc(var(--lh) - 2px),
+    var(--rule) var(--lh)
+  );
+  line-height: var(--lh);
+}
+
+.ruled > * {
+  margin: 0;
+}
+
+strong {
+  font-weight: 700;
+  background: linear-gradient(transparent 55%, var(--mark) 55%, var(--mark) 92%, transparent 92%);
+}
