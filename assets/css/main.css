@@ -359,6 +359,51 @@ a:hover {
   height: auto;
 }
 
+.prose figure {
+  margin: 1.75rem 0 2rem;
+}
+
+.prose figure img {
+  display: block;
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+  background: #fff;
+}
+
+.prose figcaption {
+  margin-top: 0.6rem;
+  font-family: var(--sans);
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+/* Tables scroll sideways on narrow screens instead of squeezing the text */
+.prose table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  margin: 0 0 1.5rem;
+  border-collapse: collapse;
+  font-family: var(--sans);
+  font-size: 0.9375rem;
+  line-height: 1.45;
+}
+
+.prose th,
+.prose td {
+  min-width: 7.5rem;
+  padding: 0.55rem 0.9rem 0.55rem 0;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--rule);
+}
+
+.prose th {
+  font-weight: 700;
+  border-bottom: 2px solid var(--ink);
+}
+
 .post-topics {
   max-width: var(--measure);
   margin: 2.25rem 0 0;
