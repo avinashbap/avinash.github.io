@@ -145,13 +145,15 @@ a:hover {
 
 .site-nav {
   display: flex;
-  gap: 1.5rem;
+  flex-wrap: wrap;
+  gap: 0.4rem 1.25rem;
 }
 
 .site-nav a {
   color: var(--muted);
   font-size: 1rem;
   text-decoration: none;
+  white-space: nowrap;
 }
 
 .site-nav a:hover,
@@ -506,4 +508,233 @@ a:hover {
   * {
     scroll-behavior: auto !important;
   }
+}
+
+/* Guide, glossary and template pages */
+
+.lede {
+  max-width: var(--measure);
+  font-size: 1.125rem;
+  color: var(--ink);
+}
+
+.breadcrumb {
+  margin: 0 0 0.75rem;
+  font-family: var(--sans);
+  font-size: 0.9375rem;
+}
+
+.breadcrumb a {
+  color: var(--muted);
+}
+
+.term__summary {
+  max-width: var(--measure);
+  margin: 0.9rem 0 0;
+  font-size: 1.125rem;
+  color: var(--muted);
+}
+
+.term__back {
+  margin-top: 2.5rem;
+  font-family: var(--sans);
+  font-size: 0.9375rem;
+}
+
+.theme {
+  max-width: var(--measure);
+  margin-top: 2.75rem;
+}
+
+.theme h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1.5rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.tool-list,
+.template-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.tool-list li {
+  padding: 0.85rem 0;
+  border-top: 1px solid var(--rule);
+}
+
+.tool-list li:last-child {
+  border-bottom: 1px solid var(--rule);
+}
+
+.tool-list a {
+  font-weight: 600;
+}
+
+.tool-list span {
+  display: block;
+  margin-top: 0.2rem;
+  color: var(--muted);
+}
+
+.template-list li {
+  max-width: var(--measure);
+  padding: 1.25rem 0;
+  border-top: 1px solid var(--rule);
+}
+
+.template-list li:last-child {
+  border-bottom: 1px solid var(--rule);
+}
+
+.template-list h2 {
+  margin: 0 0 0.35rem;
+  font-size: 1.3125rem;
+  font-weight: 600;
+}
+
+.template-list p {
+  margin: 0;
+}
+
+.template-list__format {
+  margin-top: 0.35rem !important;
+  font-family: var(--sans);
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+
+.glossary {
+  max-width: var(--measure);
+  margin: 2rem 0 0;
+}
+
+.glossary__item {
+  padding: 0.9rem 0;
+  border-top: 1px solid var(--rule);
+}
+
+.glossary__item:last-child {
+  border-bottom: 1px solid var(--rule);
+}
+
+.glossary dt {
+  font-weight: 600;
+  font-size: 1.0625rem;
+}
+
+.glossary dd {
+  margin: 0.25rem 0 0;
+  color: var(--muted);
+}
+
+.linked {
+  max-width: var(--measure);
+  margin-top: 2.25rem;
+}
+
+.linked__title,
+.related__title,
+.subscribe__title {
+  margin: 0 0 0.6rem;
+  font-family: var(--sans);
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.linked ul {
+  margin: 0;
+  padding-left: 1.2rem;
+}
+
+.linked li + li {
+  margin-top: 0.35rem;
+}
+
+.term-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.25rem;
+  list-style: none;
+  padding-left: 0 !important;
+}
+
+.term-links li + li {
+  margin-top: 0;
+}
+
+/* End of article: comments, related posts, newsletter */
+
+.related,
+.comments,
+.subscribe {
+  max-width: var(--measure);
+  margin-top: 3rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--rule);
+}
+
+.comments__note,
+.subscribe__note {
+  margin: 0 0 1rem;
+  font-family: var(--sans);
+  font-size: 0.9375rem;
+  color: var(--muted);
+}
+
+.subscribe__label {
+  display: block;
+  margin-bottom: 0.35rem;
+  font-family: var(--sans);
+  font-size: 0.9375rem;
+}
+
+.subscribe__row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.subscribe__row input {
+  flex: 1 1 14rem;
+  min-width: 0;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--muted);
+  border-radius: 4px;
+  font: inherit;
+  font-family: var(--sans);
+  background: #fff;
+  color: var(--ink);
+}
+
+.subscribe__embed {
+  width: 100%;
+  height: 320px;
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+  background: #fff;
+}
+
+.button,
+.subscribe__row button {
+  display: inline-block;
+  padding: 0.6rem 1.1rem;
+  border: 0;
+  border-radius: 4px;
+  background: var(--link);
+  color: #fff;
+  font-family: var(--sans);
+  font-size: 0.9375rem;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.button:hover,
+.subscribe__row button:hover {
+  background: var(--ink);
+  color: #fff;
 }

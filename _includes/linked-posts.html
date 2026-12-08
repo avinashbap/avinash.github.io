@@ -1,0 +1,25 @@
+{%- comment -%}
+  Lists the published posts named in a page's `related` list (post slugs).
+  Posts that aren't published yet are skipped, so a slug can be added before
+  its post goes live. Pass a heading with include.title.
+{%- endcomment -%}
+{%- assign shown = 0 -%}
+{%- capture linked_items -%}
+{%- for slug in page.related -%}
+  {%- assign wanted = '/' | append: slug | append: '/' -%}
+  {%- for post in site.posts -%}
+    {%- if post.url == wanted -%}
+    <li><a href="{{ post.url | relative_url }}">{{ post.title | smartify }}</a></li>
+    {%- assign shown = shown | plus: 1 -%}
+    {%- endif -%}
+  {%- endfor -%}
+{%- endfor -%}
+{%- endcapture -%}
+{%- if shown > 0 %}
+<section class="linked">
+  <h2 class="linked__title">{{ include.title | default: "Related articles" }}</h2>
+  <ul>
+    {{ linked_items }}
+  </ul>
+</section>
+{%- endif -%}

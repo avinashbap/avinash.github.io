@@ -2,7 +2,10 @@
 <header class="site-header wrap">
   <a class="site-name" href="{{ '/' | relative_url }}">Avinash Palakurthy</a>
   <nav class="site-nav" aria-label="Main">
+    <a href="{{ '/start-here/' | relative_url }}"{% if page.url == '/start-here/' %} aria-current="page"{% endif %}>Start here</a>
     <a href="{{ '/' | relative_url }}"{% if page.url == '/' or page.layout == 'post' %} aria-current="page"{% endif %}>Writing</a>
+    <a href="{{ '/glossary/' | relative_url }}"{% if page.url == '/glossary/' or page.layout == 'term' %} aria-current="page"{% endif %}>Glossary</a>
+    <a href="{{ '/templates/' | relative_url }}"{% if page.url contains '/templates/' %} aria-current="page"{% endif %}>Templates</a>
     <a href="{{ '/about/' | relative_url }}"{% if page.url == '/about/' %} aria-current="page"{% endif %}>About</a>
   </nav>
 </header>

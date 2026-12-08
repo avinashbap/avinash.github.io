@@ -12,14 +12,20 @@ permalink: /privacy/
 {%- assign uses_plausible = false -%}{%- if a.plausible and a.plausible != "" -%}{%- assign uses_plausible = true -%}{%- endif -%}
 {%- assign uses_clarity = false -%}{%- if a.microsoft_clarity and a.microsoft_clarity != "" -%}{%- assign uses_clarity = true -%}{%- endif -%}
 {%- assign uses_adsense = false -%}{%- if site.ads.adsense_client and site.ads.adsense_client != "" -%}{%- assign uses_adsense = true -%}{%- endif -%}
+{%- assign uses_comments = false -%}{%- if site.comments.giscus_repo_id and site.comments.giscus_repo_id != "" and site.comments.giscus_category_id and site.comments.giscus_category_id != "" -%}{%- assign uses_comments = true -%}{%- endif -%}
+{%- assign uses_newsletter = false -%}{%- if site.newsletter.provider and site.newsletter.provider != "" and site.newsletter.username and site.newsletter.username != "" -%}{%- assign uses_newsletter = true -%}{%- endif -%}
 {%- assign uses_any = false -%}
-{%- if uses_google_analytics or uses_goatcounter or uses_cloudflare or uses_plausible or uses_clarity or uses_adsense -%}{%- assign uses_any = true -%}{%- endif %}
+{%- if uses_google_analytics or uses_goatcounter or uses_cloudflare or uses_plausible or uses_clarity or uses_adsense or uses_comments or uses_newsletter -%}{%- assign uses_any = true -%}{%- endif %}
 
 This is a personal blog by {{ site.author.name }}. This page explains what happens to information when you visit it.
 
 ## What the site collects
 
+{% if uses_comments or uses_newsletter -%}
+The site doesn't have its own accounts. It only asks for personal details if you choose to{% if uses_newsletter %} subscribe to the newsletter (your email address){% endif %}{% if uses_comments and uses_newsletter %} or{% endif %}{% if uses_comments %} leave a comment (through your GitHub account){% endif %}. Those are handled by the services listed below.
+{%- else -%}
 There are no accounts, forms or comments on this site, so it never asks for your name, email address or any other personal details.
+{%- endif %}
 
 The site is hosted on GitHub Pages. Like most web hosts, GitHub keeps technical server logs, such as IP addresses, for security. See [GitHub's privacy statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement).
 
@@ -40,6 +46,15 @@ The site is hosted on GitHub Pages. Like most web hosts, GitHub keeps technical 
 {% endif -%}
 {% if uses_clarity -%}
 - **Microsoft Clarity** records how pages are used, such as clicks and scrolling, to improve the site. It uses cookies. [Microsoft's privacy statement](https://privacy.microsoft.com/privacystatement)
+{% endif -%}
+{% if uses_comments -%}
+- **giscus** shows comments, which are stored as GitHub Discussions. To comment you sign in with GitHub, and your comment is public on GitHub. [GitHub's privacy statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement)
+{% endif -%}
+{% if uses_newsletter and site.newsletter.provider == "buttondown" -%}
+- **Buttondown** stores the email addresses of newsletter subscribers and sends the emails. You can unsubscribe from any email. [Buttondown's privacy policy](https://buttondown.com/legal/privacy)
+{% endif -%}
+{% if uses_newsletter and site.newsletter.provider == "substack" -%}
+- **Substack** stores the email addresses of newsletter subscribers and sends the emails. You can unsubscribe from any email. [Substack's privacy policy](https://substack.com/privacy)
 {% endif -%}
 {% if uses_adsense -%}
 - **Google AdSense** shows ads. Google and its partners may use cookies to show ads based on your visits to this and other websites. You can turn off personalized ads in [Google's Ad Settings](https://adssettings.google.com). [How Google uses information from sites that use its services](https://policies.google.com/technologies/partner-sites)

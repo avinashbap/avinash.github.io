@@ -16,6 +16,16 @@ Written by {{ site.author.name }}, {{ site.author.job_title }}. Profile: {{ site
 {% endfor %}
 ## Pages
 
+- [Start here]({{ "/start-here/" | absolute_url }}): A guide to the articles, grouped by theme
+- [Glossary]({{ "/glossary/" | absolute_url }}): Short definitions of business analysis terms used on this site
+- [Templates]({{ "/templates/" | absolute_url }}): Free templates: Definition of Ready checklist, decision table, usage review sheet
 - [About]({{ "/about/" | absolute_url }}): Background, experience and what this site covers
 - [Topics]({{ "/topics/" | absolute_url }}): Posts grouped by subject
 - [RSS feed]({{ "/feed.xml" | absolute_url }})
+
+## Glossary
+
+{% assign terms = site.glossary | sort: "title" -%}
+{% for term in terms -%}
+- [{{ term.title }}]({{ term.url | absolute_url }}): {{ term.description | strip_newlines }}
+{% endfor %}

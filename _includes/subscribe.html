@@ -1,0 +1,23 @@
+{%- comment -%}
+  Newsletter signup. Off until newsletter.provider and newsletter.username are
+  set in _config.yml. Supports Buttondown (a simple email form) and Substack
+  (Substack's own embedded form).
+{%- endcomment -%}
+{%- assign n = site.newsletter -%}
+{%- if n and n.provider and n.provider != "" and n.username and n.username != "" %}
+<section class="subscribe" aria-labelledby="subscribe-title">
+  <h2 class="subscribe__title" id="subscribe-title">Get new articles by email</h2>
+  <p class="subscribe__note">One email when a new article is published. No spam, and you can unsubscribe anytime.</p>
+  {%- if n.provider == "buttondown" %}
+  <form class="subscribe__form" action="https://buttondown.com/api/emails/embed-subscribe/{{ n.username }}" method="post" target="_blank">
+    <label class="subscribe__label" for="subscribe-email">Email address</label>
+    <div class="subscribe__row">
+      <input type="email" name="email" id="subscribe-email" autocomplete="email" required>
+      <button type="submit">Subscribe</button>
+    </div>
+  </form>
+  {%- elsif n.provider == "substack" %}
+  <iframe class="subscribe__embed" src="https://{{ n.username }}.substack.com/embed" title="Subscribe by email" loading="lazy"></iframe>
+  {%- endif %}
+</section>
+{%- endif -%}

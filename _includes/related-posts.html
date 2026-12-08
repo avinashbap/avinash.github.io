@@ -1,0 +1,32 @@
+{%- comment -%}
+  Lists up to three other posts, the ones sharing the most topics with this
+  one first, then the newest. Used at the end of every article.
+{%- endcomment -%}
+{%- assign max_shared = page.tags | size -%}
+{%- assign shown = 0 -%}
+{%- capture related_items -%}
+{%- for score in (0..max_shared) reversed -%}
+  {%- for post in site.posts -%}
+    {%- if post.url == page.url or shown >= 3 -%}{%- continue -%}{%- endif -%}
+    {%- assign shared = 0 -%}
+    {%- for tag in post.tags -%}
+      {%- if page.tags contains tag -%}{%- assign shared = shared | plus: 1 -%}{%- endif -%}
+    {%- endfor -%}
+    {%- if shared == score -%}
+    <li>
+      <a class="post-list__title" href="{{ post.url | relative_url }}">{{ post.title | smartify }}</a>
+      <p class="excerpt">{{ post.description | default: post.excerpt | strip_html | truncatewords: 24 | smartify }}</p>
+    </li>
+    {%- assign shown = shown | plus: 1 -%}
+    {%- endif -%}
+  {%- endfor -%}
+{%- endfor -%}
+{%- endcapture -%}
+{%- if shown > 0 %}
+<section class="related" aria-labelledby="related-title">
+  <h2 class="related__title" id="related-title">Read next</h2>
+  <ul class="post-list">
+    {{ related_items }}
+  </ul>
+</section>
+{%- endif -%}

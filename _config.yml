@@ -41,6 +41,20 @@ social_image: /assets/images/social-card.png
 # footer as soon as this is filled in.
 subscribe_url: ""
 
+# Newsletter signup form, shown after each article and on the Start here page.
+# Off until both values are filled in.
+newsletter:
+  provider: ""   # "buttondown" or "substack"
+  username: ""   # Buttondown username, or the Substack name in name.substack.com
+
+# Comments under each article, through giscus (stored as GitHub Discussions).
+# Off until the two IDs are filled in. Get them from https://giscus.app
+comments:
+  giscus_repo: "avinashbap/avinash.github.io"
+  giscus_repo_id: ""
+  giscus_category: "Comments"
+  giscus_category_id: ""
+
 # ---------------------------------------------------------------------------
 # Search engines, analytics and ads
 #
@@ -93,6 +107,12 @@ plugins:
 feed:
   path: feed.xml
 
+# The glossary: one short page per term, at /glossary/term-name/.
+collections:
+  glossary:
+    output: true
+    permalink: /glossary/:name/
+
 defaults:
   - scope:
       path: ""
@@ -103,6 +123,11 @@ defaults:
       type: posts
     values:
       layout: post
+  - scope:
+      path: ""
+      type: glossary
+    values:
+      layout: term
 
 exclude:
   - README.md

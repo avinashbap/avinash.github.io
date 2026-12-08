@@ -1,0 +1,27 @@
+{%- comment -%}
+  Comments through giscus, stored as GitHub Discussions on the blog's repository.
+  Off until comments.giscus_repo_id and comments.giscus_category_id are set in
+  _config.yml. A post can turn them off with `comments: false`.
+{%- endcomment -%}
+{%- assign c = site.comments -%}
+{%- if c and c.giscus_repo_id and c.giscus_repo_id != "" and c.giscus_category_id and c.giscus_category_id != "" and page.comments != false %}
+<section class="comments" aria-labelledby="comments-title">
+  <h2 class="related__title" id="comments-title">Comments</h2>
+  <p class="comments__note">Sign in with GitHub to comment, or <a href="{{ page.linkedin_url | default: site.linkedin }}">join the discussion on LinkedIn</a>.</p>
+  <script src="https://giscus.app/client.js"
+    data-repo="{{ c.giscus_repo }}"
+    data-repo-id="{{ c.giscus_repo_id }}"
+    data-category="{{ c.giscus_category }}"
+    data-category-id="{{ c.giscus_category_id }}"
+    data-mapping="pathname"
+    data-strict="1"
+    data-reactions-enabled="1"
+    data-emit-metadata="0"
+    data-input-position="top"
+    data-theme="light"
+    data-lang="en"
+    data-loading="lazy"
+    crossorigin="anonymous"
+    async></script>
+</section>
+{%- endif -%}

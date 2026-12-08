@@ -1,0 +1,49 @@
+---
+layout: default
+---
+<article class="post term">
+  <header class="post-header">
+    <nav class="breadcrumb" aria-label="Breadcrumb"><a href="{{ '/glossary/' | relative_url }}">Glossary</a></nav>
+    <h1>{{ page.title }}</h1>
+    <p class="term__summary">{{ page.description }}</p>
+  </header>
+
+  <div class="prose">
+{{ content }}
+  </div>
+
+  {% include linked-posts.html title="Where this comes up" %}
+
+  {%- if page.see_also and page.see_also.size > 0 %}
+  <section class="linked">
+    <h2 class="linked__title">Related terms</h2>
+    <ul class="term-links">
+      {%- for name in page.see_also -%}
+        {%- assign wanted = '/glossary/' | append: name | append: '/' -%}
+        {%- for term in site.glossary -%}
+          {%- if term.url == wanted %}
+      <li><a href="{{ term.url | relative_url }}">{{ term.title }}</a></li>
+          {%- endif -%}
+        {%- endfor -%}
+      {%- endfor %}
+    </ul>
+  </section>
+  {%- endif %}
+
+  <p class="term__back"><a href="{{ '/glossary/' | relative_url }}">All glossary terms</a></p>
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "DefinedTerm",
+    "name": {{ page.title | jsonify }},
+    "description": {{ page.description | jsonify }},
+    "url": {{ page.url | absolute_url | jsonify }},
+    "inDefinedTermSet": {
+      "@type": "DefinedTermSet",
+      "name": "Business analysis glossary",
+      "url": {{ '/glossary/' | absolute_url | jsonify }}
+    }
+  }
+  </script>
+</article>

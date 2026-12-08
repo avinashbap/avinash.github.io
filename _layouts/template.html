@@ -1,0 +1,37 @@
+---
+layout: default
+---
+<article class="post template">
+  <header class="post-header">
+    <nav class="breadcrumb" aria-label="Breadcrumb"><a href="{{ '/templates/' | relative_url }}">Templates</a></nav>
+    <h1>{{ page.title }}</h1>
+    <p class="term__summary">{{ page.description }}</p>
+    <p><a class="button" href="{{ page.download | relative_url }}" download>{{ page.download_label }}</a></p>
+  </header>
+
+  <div class="prose">
+{{ content }}
+  </div>
+
+  <p><a class="button" href="{{ page.download | relative_url }}" download>{{ page.download_label }}</a></p>
+
+  {% include linked-posts.html title="Read the article behind it" %}
+
+  {%- if page.terms and page.terms.size > 0 %}
+  <section class="linked">
+    <h2 class="linked__title">Terms used here</h2>
+    <ul class="term-links">
+      {%- for name in page.terms -%}
+        {%- assign wanted = '/glossary/' | append: name | append: '/' -%}
+        {%- for term in site.glossary -%}
+          {%- if term.url == wanted %}
+      <li><a href="{{ term.url | relative_url }}">{{ term.title }}</a></li>
+          {%- endif -%}
+        {%- endfor -%}
+      {%- endfor %}
+    </ul>
+  </section>
+  {%- endif %}
+
+  <p class="term__back"><a href="{{ '/templates/' | relative_url }}">All templates</a></p>
+</article>

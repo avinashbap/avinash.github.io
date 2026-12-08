@@ -8,6 +8,11 @@ The source for [avinashba.com](https://avinashba.com). GitHub Pages builds and p
 | --- | --- |
 | `_posts/` | Every blog post, one Markdown file each |
 | `about.md`, `privacy.md`, `topics.html` | The About, Privacy and Topics pages |
+| `start-here.html` | The Start here guide: articles grouped by theme (each post's first tag), plus links to the tools |
+| `_glossary/` | One Markdown file per glossary term, published at `/glossary/term-name/` |
+| `glossary.html` | The glossary index |
+| `templates.md`, `templates/` | The free templates pages. The files themselves are in `assets/downloads/` |
+| `.github/workflows/indexnow.yml` | Tells Bing and other IndexNow search engines about the site's pages after every publish |
 | `index.html` | The home page and list of posts |
 | `_layouts/`, `_includes/` | Page templates |
 | `assets/css/main.css` | The design |
@@ -33,7 +38,7 @@ The post's text, written in Markdown.
 
 The post's web address comes from the short title in the file name, for example `/user-stories-that-developers-read/`.
 
-Optional lines for the top section:
+Optional lines for the top section (the first tag decides which section of the Start here page the post appears in):
 
 | Line | What it does |
 | --- | --- |
@@ -41,6 +46,21 @@ Optional lines for the top section:
 | `linkedin_url: https://www.linkedin.com/posts/...` | Adds a "Join the discussion on LinkedIn" link to the end of the post. |
 | `last_modified_at: 2027-01-10 10:00:00 +0530` | Tells readers and search engines the post was updated. |
 | `canonical_url: https://avinashba.com/short-title/` | Use when copying a post to Medium, Hashnode or LinkedIn articles, so search engines credit this site as the original. |
+
+## Adding a glossary term
+
+Create `_glossary/term-name.md`:
+
+```markdown
+---
+title: "Term name"
+description: "One sentence that defines it."
+related: [post-slug, another-post-slug]
+see_also: [other-term, another-term]
+---
+
+A few short paragraphs explaining the term.
+```
 
 ## Settings you can switch on
 
@@ -60,10 +80,16 @@ Everything below lives in `_config.yml` and is off until you paste in an ID. Not
 | `ads.article_slot` | One ad after each article, in addition to Auto ads | An AdSense ad unit ID |
 | `ads.ads_txt_extra` | Extra `ads.txt` lines from other ad networks | The network's instructions |
 | `subscribe_url` | Adds a "Subscribe" link to the footer | Your newsletter page |
+| `newsletter.provider`, `newsletter.username` | Shows an email signup form after each article and on Start here | `buttondown` or `substack`, and your username there |
+| `comments.giscus_repo_id`, `comments.giscus_category_id` | Comments under each article, stored as GitHub Discussions | https://giscus.app, after turning on Discussions and installing the giscus app |
 
 If you turn on Google Analytics, Clarity or AdSense and get visitors from Europe or the UK, those services expect a cookie-consent message. AdSense provides one in its Privacy & messaging settings.
 
 ## Built in already
+
+- A "Read next" list at the end of every article, picking the posts that share the most topics
+- A glossary, where each term can list the articles it appears in (`related:` with post slugs) and related terms (`see_also:`)
+- Free templates with download pages
 
 - Search and sharing details on every page: titles, descriptions, canonical addresses, Open Graph and X link previews, and structured data describing each article and its author
 - `sitemap.xml` for search engines and `robots.txt` pointing to it

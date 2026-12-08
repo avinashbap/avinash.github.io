@@ -1,0 +1,40 @@
+---
+layout: page
+title: Glossary
+description: Plain-language definitions of business analysis and product ownership terms, from acceptance criteria and decision tables to UML diagrams and Little's Law.
+permalink: /glossary/
+---
+{%- assign terms = site.glossary | sort: "title" -%}
+<p class="lede">
+  Short, plain-language definitions of the terms that come up in business
+  analysis and product ownership, each with links to the articles where it
+  matters.
+</p>
+
+<dl class="glossary">
+  {%- for term in terms %}
+  <div class="glossary__item">
+    <dt><a href="{{ term.url | relative_url }}">{{ term.title }}</a></dt>
+    <dd>{{ term.description }}</dd>
+  </div>
+  {%- endfor %}
+</dl>
+
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "DefinedTermSet",
+  "name": "Business analysis glossary",
+  "url": {{ page.url | absolute_url | jsonify }},
+  "hasDefinedTerm": [
+    {%- for term in terms %}
+    {
+      "@type": "DefinedTerm",
+      "name": {{ term.title | jsonify }},
+      "description": {{ term.description | jsonify }},
+      "url": {{ term.url | absolute_url | jsonify }}
+    }{% unless forloop.last %},{% endunless %}
+    {%- endfor %}
+  ]
+}
+</script>

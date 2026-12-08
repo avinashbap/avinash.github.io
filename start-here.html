@@ -1,0 +1,68 @@
+---
+layout: page
+title: Start here
+description: A guide to Avinash Palakurthy's writing on business analysis, product ownership, legacy modernization and AI in delivery, grouped by theme, with a glossary and free templates.
+permalink: /start-here/
+themes:
+  - tag: Business analysis
+    title: Getting decisions made
+    blurb: Most delays in delivery aren't about analysis or code. They're about decisions that take too long. These articles are about making waiting visible and bringing decisions into the room.
+  - tag: Legacy modernization
+    title: Modernizing older systems
+    blurb: Replacing a system that a business still runs on is risky, and AI has changed where the risk sits. These articles are about deciding what's worth carrying forward.
+  - tag: AI in delivery
+    title: Using AI in delivery work
+    blurb: How to design AI features people actually use, and where business analysis fits when AI makes building faster.
+---
+<p class="lede">
+  I'm Avinash Palakurthy, a lead business analyst and product owner. I've spent
+  twelve years between business teams and engineers, first in US healthcare
+  software and now in ERP and e-commerce modernization. This site is about the
+  practical side of that work: what actually helps requirements, backlogs and
+  rollouts go better.
+</p>
+
+{%- for theme in page.themes %}
+{%- assign theme_posts = "" | split: "" -%}
+{%- for post in site.posts -%}
+  {%- if post.tags.first == theme.tag -%}{%- assign theme_posts = theme_posts | push: post -%}{%- endif -%}
+{%- endfor -%}
+{%- if theme_posts.size > 0 %}
+<section class="theme" aria-labelledby="theme-{{ forloop.index }}">
+  <h2 id="theme-{{ forloop.index }}">{{ theme.title }}</h2>
+  <p>{{ theme.blurb }}</p>
+  <ul class="post-list">
+    {%- for post in theme_posts %}
+    <li>
+      <a class="post-list__title" href="{{ post.url | relative_url }}">{{ post.title | smartify }}</a>
+      <p class="excerpt">{{ post.description | default: post.excerpt | strip_html | truncatewords: 28 | smartify }}</p>
+    </li>
+    {%- endfor %}
+  </ul>
+</section>
+{%- endif -%}
+{%- endfor %}
+
+<section class="theme" aria-labelledby="theme-tools">
+  <h2 id="theme-tools">Tools you can use</h2>
+  <ul class="tool-list">
+    <li>
+      <a href="{{ '/templates/' | relative_url }}">Free templates</a>
+      <span>A Definition of Ready checklist, a decision table and a usage review sheet, ready to download.</span>
+    </li>
+    <li>
+      <a href="{{ '/glossary/' | relative_url }}">Glossary</a>
+      <span>Plain-language definitions of the terms used across this site, from acceptance criteria to UML diagrams.</span>
+    </li>
+    <li>
+      <a href="{{ '/topics/' | relative_url }}">All topics</a>
+      <span>Every article, grouped by subject.</span>
+    </li>
+  </ul>
+</section>
+
+{% include subscribe.html %}
+
+<p>
+  Questions or ideas for a topic? <a href="{{ site.linkedin }}">Message me on LinkedIn</a>.
+</p>
