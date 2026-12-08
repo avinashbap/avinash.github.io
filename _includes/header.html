@@ -6,6 +6,7 @@
     <a href="{{ '/' | relative_url }}"{% if page.url == '/' or page.layout == 'post' %} aria-current="page"{% endif %}>Writing</a>
     <a href="{{ '/glossary/' | relative_url }}"{% if page.url == '/glossary/' or page.layout == 'term' %} aria-current="page"{% endif %}>Glossary</a>
     <a href="{{ '/templates/' | relative_url }}"{% if page.url contains '/templates/' %} aria-current="page"{% endif %}>Templates</a>
+    <a href="{{ '/tools/' | relative_url }}"{% if page.url == '/tools/' %} aria-current="page"{% endif %}>Tools</a>
     <a href="{{ '/about/' | relative_url }}"{% if page.url == '/about/' %} aria-current="page"{% endif %}>About</a>
     <a class="site-nav__cta" href="{{ site.linkedin }}">Follow on LinkedIn</a>
   </nav>

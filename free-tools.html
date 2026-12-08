@@ -1,0 +1,74 @@
+---
+layout: page
+title: Free tools
+description: Free, open-source tools for business analysts that run in your browser, starting with Plain EDI, which explains X12 and EDIFACT files in plain English.
+permalink: /tools/
+# The file isn't called tools.html because _config.yml excludes the tools
+# folder, and Jekyll's exclude would match that name too.
+#
+# To add a tool, add an entry below. image is a 4:3 screenshot in
+# assets/images/tools/ (800 x 600 page area at 1.5x, so 1200 x 900 pixels);
+# image_alt says what the screenshot shows.
+tools:
+  - name: Plain EDI
+    kicker: EDI · X12 · EDIFACT
+    tagline: Read X12 and EDIFACT in plain English.
+    summary: >-
+      Paste a raw EDI file and see what it says in business terms: who is
+      ordering what from whom, for how much, and whether the counts and totals
+      add up. Every segment and code gets a plain-English name, so you can read
+      a file without the implementation guide open beside it.
+    covers: >-
+      Detailed summaries for X12 850, 810, 856, 837, 835, 997 and 999, and
+      EDIFACT ORDERS, INVOIC and DESADV. Any other transaction still gets a
+      segment-by-segment breakdown.
+    tags:
+      - Runs in your browser
+      - Nothing is uploaded
+      - Works offline
+      - Open source (MIT)
+    demo: https://avinashbap.github.io/plain-edi/
+    repo: https://github.com/avinashbap/plain-edi
+    image: /assets/images/tools/plain-edi.png
+    image_alt: >-
+      Plain EDI with a sample X12 850 purchase order pasted in. Below the raw
+      segments, the summary reads: Blue Harbor Stores is ordering 3 items, 178
+      units in total, from Riverside Supply Co., worth about $1,470, with the
+      line count and quantity checks passing.
+---
+<p class="lede">
+  Small, free tools for everyday analysis work. Each one runs entirely in your
+  browser, so nothing you paste is uploaded, and the code is open source on
+  GitHub for you to read, reuse or improve.
+</p>
+
+<div class="tool-cards">
+{%- for tool in page.tools %}
+  <article class="tool-card" aria-labelledby="tool-{{ forloop.index }}">
+    <img class="tool-card__shot" src="{{ tool.image | relative_url }}" alt="{{ tool.image_alt | strip_newlines | escape }}" width="1200" height="900"{% unless forloop.first %} loading="lazy"{% endunless %}>
+    <div class="tool-card__body">
+      <p class="tool-card__kicker">{{ tool.kicker }}</p>
+      <h2 id="tool-{{ forloop.index }}"><a href="{{ tool.demo }}">{{ tool.name }}</a></h2>
+      <p class="tool-card__tagline">{{ tool.tagline }}</p>
+      <p>{{ tool.summary }}</p>
+      <p class="tool-card__covers">{{ tool.covers }}</p>
+      <ul class="tool-card__tags" aria-label="Good to know">
+        {%- for tag in tool.tags %}
+        <li>{{ tag }}</li>
+        {%- endfor %}
+      </ul>
+      <ul class="post-actions">
+        <li><a class="post-actions__main" href="{{ tool.demo }}">Try {{ tool.name }}</a></li>
+        <li><a href="{{ tool.repo }}">Code on GitHub</a></li>
+      </ul>
+    </div>
+  </article>
+{%- endfor %}
+</div>
+
+<p class="tool-cards__note">
+  Every tool here is a single web page with no server behind it: no sign-up, no
+  tracking, and nothing you paste leaves your computer. Found a bug or have an
+  idea for a tool? Open an issue on the tool's GitHub page, or
+  <a href="{{ site.linkedin }}">message me on LinkedIn</a>.
+</p>

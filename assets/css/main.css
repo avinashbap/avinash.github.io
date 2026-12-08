@@ -838,7 +838,7 @@ a:hover {
 
 .footer-links {
   display: flex;
-  flex-wrap: wrap; /* seven links don't fit on a phone in one row */
+  flex-wrap: wrap; /* the links don't fit on a phone in one row */
   gap: 0.5rem 1.25rem;
   list-style: none;
   margin: 0;
@@ -936,6 +936,11 @@ a:hover {
 
   .post-list li::after {
     right: 1.25rem;
+  }
+
+  /* Two classes, so this beats the .tool-card__body rule further down */
+  .tool-card .tool-card__body {
+    padding-inline: 1.25rem;
   }
 }
 
@@ -1058,6 +1063,122 @@ a:hover {
   margin-top: 0.35rem !important;
   font-family: var(--sans);
   font-size: 0.875rem;
+  color: var(--muted);
+}
+
+/* Tools page: one card per tool, a screenshot under the gradient strip.
+   The page sits inside .prose, so list and heading rules are reset here. */
+
+.tool-cards {
+  display: grid;
+  gap: 1.75rem;
+  margin: 2rem 0 2.5rem;
+}
+
+.tool-card {
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--card);
+  box-shadow: 0 30px 60px -40px rgba(53, 103, 184, 0.55);
+}
+
+.tool-card::before {
+  content: "";
+  display: block;
+  height: 4px;
+  background: var(--story);
+}
+
+.tool-card__shot {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 4 / 3;
+  border-bottom: 1px solid var(--line);
+  background: #fff;
+}
+
+.tool-card__body {
+  padding: 1.5rem 1.85rem 1.75rem;
+}
+
+.tool-card .tool-card__kicker {
+  margin: 0 0 0.4rem;
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #B23A30;
+}
+
+.tool-card h2 {
+  margin: 0;
+  font-size: 1.75rem;
+  font-weight: 650;
+  line-height: 1.2;
+  letter-spacing: -0.015em;
+}
+
+.tool-card h2 a {
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.tool-card h2 a:hover {
+  color: var(--link);
+}
+
+.tool-card .tool-card__tagline {
+  margin: 0.3rem 0 1rem;
+  font-family: var(--sans);
+  font-size: 1.0625rem;
+  color: var(--muted);
+}
+
+.tool-card .tool-card__covers {
+  font-family: var(--sans);
+  font-size: 0.9375rem;
+  line-height: 1.55;
+  color: var(--muted);
+}
+
+.tool-card .tool-card__tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tool-card .tool-card__tags li {
+  margin: 0;
+  padding: 0.25rem 0.65rem;
+  border-radius: 999px;
+  background: var(--tag);
+  color: var(--link);
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  line-height: 1.5;
+  letter-spacing: 0.03em;
+}
+
+.tool-card .post-actions {
+  margin: 1.25rem 0 0;
+  padding: 0;
+  font-family: var(--sans);
+  font-size: 1rem;
+  line-height: 1.6;
+}
+
+.tool-card .post-actions li {
+  margin: 0;
+}
+
+.tool-cards__note {
+  font-family: var(--sans);
+  font-size: 0.9375rem;
   color: var(--muted);
 }
 
