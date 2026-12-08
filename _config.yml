@@ -80,7 +80,7 @@ verification:
 analytics:
   google: ""             # Google Analytics 4 measurement ID, like G-ABC123XYZ
   goatcounter: ""        # GoatCounter code (free, no cookies), like avinashba
-  cloudflare: ""         # Cloudflare Web Analytics token (free, no cookies)
+  cloudflare: "665e5147a98449a3b19e111fb03b8061"  # Cloudflare Web Analytics token (free, no cookies)
   plausible: ""          # Plausible site name (paid, no cookies), like avinashba.com
   microsoft_clarity: ""  # Microsoft Clarity project ID (heatmaps and recordings)
 
