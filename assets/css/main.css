@@ -88,6 +88,9 @@ html {
   -webkit-text-size-adjust: 100%;
   /* Keeps headings clear of the sticky header when you jump to them */
   scroll-padding-top: 5rem;
+  /* Keeps room for the scrollbar, so a page that grows after loading (search
+     results, for example) doesn't shift sideways when the scrollbar appears */
+  scrollbar-gutter: stable;
 }
 
 body {
@@ -1593,6 +1596,12 @@ a:hover {
   font-family: var(--sans);
   font-size: 0.9375rem;
   color: var(--muted);
+}
+
+/* Room for results from the start, so they don't push the footer down while
+   the page loads */
+.search-area {
+  min-height: 70vh;
 }
 
 .prose .search-results,
