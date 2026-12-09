@@ -1,0 +1,304 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  The browser enforces this policy: the page can load its own files and
+  nothing else, and it cannot send data anywhere (connect-src 'none',
+  form-action 'none'). That is what keeps your test results on your computer.
+-->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<title>AI Accuracy Explainer: AI test results in plain English, privately</title>
+<meta name="description" content="Enter how an AI feature did on a test set and get every number explained in plain English: precision, recall, false alarms, the accuracy trap, the cost of mistakes and a draft acceptance criterion. Free, open source, and it runs entirely in your browser.">
+<link rel="canonical" href="https://avinashba.com/apps/ai-accuracy-explainer/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Avinash Palakurthy">
+<meta property="og:title" content="AI Accuracy Explainer: AI test results in plain English, privately">
+<meta property="og:description" content="Enter how an AI feature did on a test set and get every number explained in plain English: precision, recall, false alarms, the accuracy trap, the cost of mistakes and a draft acceptance criterion. Free, open source, and it runs entirely in your browser.">
+<meta property="og:url" content="https://avinashba.com/apps/ai-accuracy-explainer/">
+<meta property="og:image" content="https://avinashba.com/assets/images/tools/ai-accuracy-explainer.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="900">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="styles.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231D2433'/%3E%3Cpath d='M7 11h18M7 16h18M7 21h12' stroke='%23BFD0E6' stroke-width='2.5'/%3E%3Cpath d='M7 6.5h18' stroke='%23CF4F45' stroke-width='2.5'/%3E%3C/svg%3E">
+</head>
+<body>
+<a class="skip-link" href="#output">Skip to results</a>
+
+<header class="site-header">
+  <div class="wrap">
+    <p class="brand">AI Accuracy Explainer</p>
+    <h1>Turn AI test results into plain English</h1>
+    <p class="lede">Enter how an AI feature did on past cases and get every number as a plain sentence, so the business can decide if it's good enough.</p>
+    <p class="privacy" id="privacy">
+      <strong>Your data stays on your computer.</strong>
+      Everything runs in this browser tab. The page is locked so it can't send anything over the network,
+      and there's no account, upload or tracking. <a href="#how-private">How this works</a>
+    </p>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="toolbar" role="toolbar" aria-label="Samples">
+    <label for="sample" class="visually-hidden">Load a sample</label>
+    <select id="sample">
+      <option value="">Try a sample…</option>
+    </select>
+    <button type="button" id="clear">Clear</button>
+  </div>
+
+  <div class="steps">
+    <section class="card step" aria-labelledby="describe-title">
+      <h2 id="describe-title" class="step__title"><span class="step__num" aria-hidden="true">1</span> Describe the feature</h2>
+      <p class="hint">These words are reused in every sentence the tool writes.</p>
+      <div class="field">
+        <label for="flags">What the AI flags</label>
+        <input type="text" id="flags" value="orders likely to ship late" autocomplete="off" spellcheck="true">
+      </div>
+      <div class="field">
+        <label for="action">What a flag leads to</label>
+        <input type="text" id="action" value="a planner reviews the order" autocomplete="off" spellcheck="true">
+      </div>
+      <div class="field-row field-row--words">
+        <div class="field">
+          <label for="one">One item is called</label>
+          <input type="text" id="one" value="order" autocomplete="off">
+        </div>
+        <div class="field">
+          <label for="many">More than one</label>
+          <input type="text" id="many" value="orders" autocomplete="off">
+        </div>
+        <div class="field">
+          <label for="real">A real case was…</label>
+          <input type="text" id="real" value="late" autocomplete="off" aria-describedby="real-hint">
+        </div>
+      </div>
+      <p class="hint hint--after" id="real-hint">For a real case, finish the sentence "The order was …". For example: late.</p>
+    </section>
+
+    <section class="card step" aria-labelledby="counts-title">
+      <h2 id="counts-title" class="step__title"><span class="step__num" aria-hidden="true">2</span> Enter the test results</h2>
+      <p class="hint" id="counts-hint">Count what the AI did on past orders where you already know the real answer.</p>
+      <div class="counts">
+        <div class="count">
+          <label for="tp"><span class="glyph glyph--tp" aria-hidden="true"></span> <span class="count__label" data-outcome="tp">Flagged, and it really was late</span> <span class="technical">True positive</span></label>
+          <input type="text" id="tp" inputmode="numeric" autocomplete="off" aria-describedby="tp-error">
+          <p class="field-error" id="tp-error"></p>
+        </div>
+        <div class="count">
+          <label for="fp"><span class="glyph glyph--fp" aria-hidden="true"></span> <span class="count__label" data-outcome="fp">Flagged, but it wasn't late</span> <span class="technical">False positive, a false alarm</span></label>
+          <input type="text" id="fp" inputmode="numeric" autocomplete="off" aria-describedby="fp-error">
+          <p class="field-error" id="fp-error"></p>
+        </div>
+        <div class="count">
+          <label for="fn"><span class="glyph glyph--fn" aria-hidden="true"></span> <span class="count__label" data-outcome="fn">Not flagged, but it was late</span> <span class="technical">False negative, a miss</span></label>
+          <input type="text" id="fn" inputmode="numeric" autocomplete="off" aria-describedby="fn-error">
+          <p class="field-error" id="fn-error"></p>
+        </div>
+        <div class="count">
+          <label for="tn"><span class="glyph glyph--tn" aria-hidden="true"></span> <span class="count__label" data-outcome="tn">Not flagged, and it wasn't late</span> <span class="technical">True negative</span></label>
+          <input type="text" id="tn" inputmode="numeric" autocomplete="off" aria-describedby="tn-error">
+          <p class="field-error" id="tn-error"></p>
+        </div>
+      </div>
+
+      <details class="paste">
+        <summary>Or paste two columns of yes/no answers</summary>
+        <label for="pairs" id="pairs-label">One row per order: first, was it late? Then, did the AI flag it?</label>
+        <p class="hint" id="pairs-hint">Use yes/no, y/n, true/false or 1/0, separated by a tab, comma or space. Paste straight from a spreadsheet. A header row is skipped.</p>
+        <textarea id="pairs" spellcheck="false" autocomplete="off" aria-describedby="pairs-hint pairs-status" placeholder="actual, predicted&#10;yes, yes&#10;no, no&#10;yes, no"></textarea>
+        <button type="button" id="count-pairs">Count them</button>
+        <p id="pairs-status" class="status" aria-live="polite"></p>
+      </details>
+    </section>
+  </div>
+
+  <p id="status" class="status status--main" aria-live="polite"></p>
+
+  <section id="output" class="output" aria-labelledby="results-title" hidden>
+    <h2 id="results-title" class="step__title"><span class="step__num" aria-hidden="true">3</span> What the results mean</h2>
+
+    <article class="card lead" aria-labelledby="lead-title">
+      <h3 class="card__kicker" id="lead-title">The short answer</h3>
+      <p class="lead__sentence" id="headline-1"></p>
+      <p class="lead__sentence" id="headline-2"></p>
+      <p class="lead__facts" id="facts"></p>
+      <button type="button" id="copy-all">Copy the explanation as text</button>
+    </article>
+
+    <article class="card" aria-labelledby="metrics-title">
+      <h3 class="card__title" id="metrics-title">Every number, explained</h3>
+      <ul class="metrics" id="metrics"></ul>
+    </article>
+
+    <div class="pair">
+      <article class="card" aria-labelledby="dots-title">
+        <h3 class="card__title" id="dots-title">What happens to 100 orders</h3>
+        <fieldset class="choice">
+          <legend class="visually-hidden">Which orders to picture</legend>
+          <label><input type="radio" name="dots-scope" value="all" checked> <span id="scope-all">All orders</span></label>
+          <label><input type="radio" name="dots-scope" value="cases"> <span id="scope-cases">Only orders that were late</span></label>
+        </fieldset>
+        <svg id="dots-svg" class="dots" viewBox="0 0 300 300" role="img" aria-labelledby="dots-title" aria-describedby="dots-text"></svg>
+        <ul class="legend" id="dots-legend"></ul>
+        <p class="small" id="dots-text"></p>
+      </article>
+
+      <article class="card" aria-labelledby="matrix-title">
+        <h3 class="card__title" id="matrix-title">The same results as a table</h3>
+        <p class="small">Rows show what the AI did. Columns show what really happened. Data scientists call this a confusion matrix.</p>
+        <div class="table-wrap" id="matrix"></div>
+        <p id="matrix-text"></p>
+      </article>
+    </div>
+
+    <article class="card" id="trap-card" aria-labelledby="trap-title">
+      <h3 class="card__title" id="trap-title">The accuracy trap</h3>
+      <div id="trap"></div>
+    </article>
+
+    <article class="card" aria-labelledby="cost-title">
+      <h3 class="card__title" id="cost-title">The cost of mistakes</h3>
+      <p class="card__intro">Not every mistake costs the same. Put a rough cost on each kind, in any unit you like, such as dollars, minutes or points. Use the same unit for both. Correct calls count as zero: reviewing a real case is work you'd want done anyway.</p>
+      <div class="field-row field-row--3">
+        <div class="field">
+          <label for="unit">Unit</label>
+          <input type="text" id="unit" autocomplete="off" placeholder="dollars">
+        </div>
+        <div class="field">
+          <label for="cost-fa">A false alarm costs</label>
+          <input type="text" id="cost-fa" inputmode="decimal" autocomplete="off" aria-describedby="cost-fa-hint cost-fa-error">
+          <p class="hint" id="cost-fa-hint"></p>
+          <p class="field-error" id="cost-fa-error"></p>
+        </div>
+        <div class="field">
+          <label for="cost-miss">A miss costs</label>
+          <input type="text" id="cost-miss" inputmode="decimal" autocomplete="off" aria-describedby="cost-miss-hint cost-miss-error">
+          <p class="hint" id="cost-miss-hint"></p>
+          <p class="field-error" id="cost-miss-error"></p>
+        </div>
+      </div>
+      <div id="cost-result"></div>
+    </article>
+
+    <article class="card" aria-labelledby="explorer-title">
+      <p class="badge">Illustration, not your data</p>
+      <h3 class="card__title" id="explorer-title">Trade-off explorer: precision against recall</h3>
+      <p class="card__intro" id="explorer-intro"></p>
+      <p class="small" id="explorer-note"></p>
+      <div class="sliders">
+        <div class="slider">
+          <label for="threshold">Threshold: the score needed to be flagged</label>
+          <div class="slider__row">
+            <input type="range" id="threshold" min="0" max="100" step="1" value="50">
+            <output id="threshold-value" for="threshold">50</output>
+          </div>
+        </div>
+        <div class="slider">
+          <label for="separation">How well the AI tells them apart</label>
+          <div class="slider__row">
+            <input type="range" id="separation" min="0" max="4" step="0.1" value="2">
+            <output id="separation-value" for="separation">well</output>
+          </div>
+        </div>
+        <button type="button" id="match">Back to the starting point</button>
+      </div>
+      <div class="readout" id="readout"></div>
+      <div class="charts">
+        <figure class="chart">
+          <svg id="curves" viewBox="0 0 600 250" role="img" aria-labelledby="curves-caption"></svg>
+          <figcaption id="curves-caption" class="small"></figcaption>
+          <ul class="legend" id="curves-legend"></ul>
+        </figure>
+        <figure class="chart">
+          <svg id="lines" viewBox="0 0 600 230" role="img" aria-labelledby="lines-caption"></svg>
+          <figcaption id="lines-caption" class="small">Precision and recall at every threshold. As one goes up, the other comes down. The upright line marks the threshold you picked.</figcaption>
+          <ul class="legend">
+            <li><span class="key key--precision" aria-hidden="true"></span> Solid line: precision, how often a flag is right</li>
+            <li><span class="key key--recall" aria-hidden="true"></span> Dashed line: recall, how many real cases it catches</li>
+          </ul>
+        </figure>
+      </div>
+      <div id="explorer-text" class="explorer-text" aria-live="polite"></div>
+    </article>
+
+    <article class="card" aria-labelledby="criterion-title">
+      <h3 class="card__title" id="criterion-title">Draft an acceptance criterion</h3>
+      <p class="card__intro">Set the targets the business can live with, and the tool drafts a testable criterion for the user story. It checks today's results against it.</p>
+      <div class="field-row">
+        <div class="field">
+          <label for="target-precision">Flags that must be correct (precision), in %</label>
+          <input type="text" id="target-precision" inputmode="decimal" autocomplete="off" value="80" aria-describedby="target-precision-error">
+          <p class="field-error" id="target-precision-error"></p>
+        </div>
+        <div class="field">
+          <label for="target-recall" id="target-recall-label">Orders that were late that must be flagged (recall), in %</label>
+          <input type="text" id="target-recall" inputmode="decimal" autocomplete="off" value="70" aria-describedby="target-recall-error">
+          <p class="field-error" id="target-recall-error"></p>
+        </div>
+      </div>
+      <p class="criterion" id="criterion"></p>
+      <button type="button" id="copy-criterion">Copy the criterion</button>
+      <ul class="checks" id="criterion-checks"></ul>
+    </article>
+  </section>
+
+  <section class="about" aria-labelledby="how-private">
+    <h2 id="how-private">How this keeps your data private</h2>
+    <p>
+      AI Accuracy Explainer is a single web page. Everything you type is worked out by JavaScript inside
+      your browser. Nothing is uploaded: there's no server that could receive it.
+    </p>
+    <p>
+      You don't have to take that on trust. The page carries a Content Security Policy that tells your
+      browser to block every network request the page might try to make, so even a bug couldn't send your
+      data anywhere. You can see the policy at the top of the page source, check the Network tab in your
+      browser's developer tools, or download the code and open it with your Wi-Fi switched off.
+    </p>
+
+    <h2>How it works</h2>
+    <p>
+      An AI feature that flags things makes two kinds of mistake: a <strong>false alarm</strong> (it flags
+      something that turns out fine) and a <strong>miss</strong> (it lets a real case through). Testing it on
+      past cases where you know the answer gives four counts, and everything on this page comes from them.
+    </p>
+    <ul>
+      <li><strong>Precision</strong>: of everything it flags, the share that really were cases.</li>
+      <li><strong>Recall</strong>: of all the real cases, the share it flags.</li>
+      <li><strong>False alarm rate</strong>: of everything that wasn't a case, the share it flags by mistake.</li>
+      <li><strong>Accuracy</strong>: the share of all its calls that were right. It can mislead when real cases are rare.</li>
+      <li><strong>F1 score</strong>: one number that blends precision and recall. Useful for comparing models, less so for business decisions.</li>
+      <li><strong>The likely range</strong> is a 95% Wilson interval. It shows how far the true figure could be from the test result just because the test was a sample.</li>
+      <li><strong>The cost comparison</strong> multiplies each kind of mistake by its cost. Flagging everything and flagging nothing are the two rules anyone could use without AI.</li>
+      <li><strong>The trade-off explorer</strong> uses two made-up bell curves of scores, matched to your recall and false alarm rate. Real models rarely produce perfect bell curves, so treat it as a picture of the idea, not a forecast.</li>
+    </ul>
+    <p>
+      Read more in the glossary on avinashba.com:
+      <a href="https://avinashba.com/glossary/precision-and-recall/">precision and recall</a>, and
+      <a href="https://avinashba.com/glossary/human-in-the-loop/">human in the loop</a>, which covers the
+      person who acts on each flag.
+    </p>
+
+    <h2>Things to keep in mind</h2>
+    <ul>
+      <li>Test on cases the AI hasn't seen before, with the same mix of real cases as everyday work. A test set with extra real cases makes precision look better than it will be.</li>
+      <li>A test is a snapshot. Check the numbers again after launch, because the data the AI sees changes over time.</li>
+      <li>Percentages and "in 10" figures are rounded. The counts in each sentence are exact.</li>
+    </ul>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <p>AI Accuracy Explainer is free and open source under the MIT license: <a href="https://github.com/avinashbap/avinash.github.io/tree/main/apps/ai-accuracy-explainer">read the code on GitHub</a>. Made by Avinash Palakurthy, <a href="https://avinashba.com/">avinashba.com</a>, where you'll find <a href="https://avinashba.com/tools/">more free tools</a>.</p>
+  </div>
+</footer>
+
+<script src="src/metrics.js"></script>
+<script src="src/samples.js"></script>
+<script src="src/app.js"></script>
+</body>
+</html>

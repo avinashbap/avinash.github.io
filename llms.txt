@@ -19,7 +19,7 @@ Written by {{ site.author.name }}, {{ site.author.job_title }}. Profile: {{ site
 - [Start here]({{ "/start-here/" | absolute_url }}): A guide to the articles, grouped by theme
 - [Glossary]({{ "/glossary/" | absolute_url }}): Short definitions of business analysis terms used on this site
 - [Templates]({{ "/templates/" | absolute_url }}): Free templates: Definition of Ready checklist, decision table, usage review sheet
-- [Tools]({{ "/tools/" | absolute_url }}): Free, open-source browser tools, including Plain EDI, which explains X12 and EDIFACT files in plain English
+- [Tools]({{ "/tools/" | absolute_url }}): Free, open-source tools that run in the browser: Story Checker (user stories and acceptance criteria), Decision Table Builder (gaps and conflicts in business rules), Text to Diagram (sequence and state diagrams), Backlog Wait Calculator (Little's Law), AI Accuracy Explainer (precision and recall in plain English), Usage Review Sorter (legacy modernization), Compare Two Exports (CSV reconciliation) and Plain EDI (X12 and EDIFACT in plain English)
 - [About]({{ "/about/" | absolute_url }}): Background, experience and what this site covers
 - [Topics]({{ "/topics/" | absolute_url }}): Posts grouped by subject
 - [RSS feed]({{ "/feed.xml" | absolute_url }})

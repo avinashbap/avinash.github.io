@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  The browser enforces this policy: the page can load its own files and
+  nothing else, and it cannot send data anywhere (connect-src 'none',
+  form-action 'none'). That is what keeps your pasted inventory on your
+  computer. Downloads are made in the page from a Blob, which needs no
+  network access, so the policy doesn't have to allow anything for them.
+-->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Usage Review Sorter: decide what to migrate, redesign, automate or retire</title>
+<meta name="description" content="Paste a usage review inventory of an old system and get a suggested group for every screen, report and job, with the reasons. Free, open source, and it runs entirely in your browser.">
+<link rel="canonical" href="https://avinashba.com/apps/usage-review-sorter/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Avinash Palakurthy">
+<meta property="og:title" content="Usage Review Sorter: decide what to migrate, redesign, automate or retire">
+<meta property="og:description" content="Paste a usage review inventory of an old system and get a suggested group for every screen, report and job, with the reasons. Free, open source, and it runs entirely in your browser.">
+<meta property="og:url" content="https://avinashba.com/apps/usage-review-sorter/">
+<meta property="og:image" content="https://avinashba.com/assets/images/tools/usage-review-sorter.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="900">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="styles.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231D2433'/%3E%3Cpath d='M7 11h18M7 16h18M7 21h12' stroke='%23BFD0E6' stroke-width='2.5'/%3E%3Cpath d='M7 6.5h18' stroke='%23CF4F45' stroke-width='2.5'/%3E%3C/svg%3E">
+</head>
+<body>
+<a class="skip-link" href="#output">Skip to results</a>
+
+<header class="site-header">
+  <div class="wrap">
+    <p class="brand">Usage Review Sorter</p>
+    <h1>Decide what to migrate, redesign, automate or retire</h1>
+    <p class="lede">Sort every screen, report and job of an old system into migrate, redesign, automate or retire, before you rebuild it. Each item gets a suggested group with the reasons in plain words.</p>
+    <p class="privacy" id="privacy">
+      <strong>Your data stays on your computer.</strong>
+      Everything runs in this browser tab. The page is locked so it can't send anything over the network,
+      and there's no account, upload or tracking. <a href="#how-private">How this works</a>
+    </p>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="input" aria-labelledby="input-title">
+    <h2 id="input-title" class="visually-hidden">Your inventory</h2>
+    <p class="hint">
+      Paste rows from the Inventory sheet of the free
+      <a href="https://avinashba.com/templates/usage-review/">usage review template</a>,
+      with or without the header row, open a CSV in the same layout, or add rows by hand.
+    </p>
+    <div class="toolbar" role="toolbar" aria-label="Input tools">
+      <input type="file" id="file" class="visually-hidden" accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values,text/plain">
+      <label class="button" for="file">Open a CSV file</label>
+      <label for="sample" class="visually-hidden">Load a sample</label>
+      <select id="sample">
+        <option value="">Try a sample…</option>
+      </select>
+      <button type="button" id="add-row">Add a row</button>
+      <button type="button" id="clear">Clear</button>
+    </div>
+    <label for="rows" class="visually-hidden">Inventory rows, tab-separated or CSV</label>
+    <textarea id="rows" spellcheck="false" autocomplete="off" autocapitalize="off"
+      aria-describedby="status"
+      placeholder="Paste rows from the Inventory sheet here: Item, Type, Who uses it, How often, Decision or task it supports, What happens if it disappears, Evidence, Group, Confirmed by, Notes. Or drop a CSV file."></textarea>
+    <p id="status" class="status" aria-live="polite"></p>
+  </section>
+
+  <section id="output" class="output" aria-labelledby="results-title" hidden>
+    <h2 id="results-title" class="visually-hidden">Results</h2>
+    <p id="headline" class="headline"></p>
+    <p class="callout">
+      These are suggestions from simple, visible rules: a starting point for the conversation with the business
+      owner, who confirms each decision. <a href="#how-it-works">How they work</a>
+    </p>
+
+    <div class="export" role="group" aria-labelledby="export-title">
+      <h3 id="export-title" class="visually-hidden">Export</h3>
+      <button type="button" id="copy-tsv">Copy rows for the Inventory sheet</button>
+      <button type="button" id="download-csv">Download CSV</button>
+      <button type="button" id="copy-md">Copy meeting summary (Markdown)</button>
+      <span class="export__options">
+        <label class="check-label"><input type="checkbox" id="opt-header"> Include the header row</label>
+        <label class="check-label"><input type="checkbox" id="opt-notes" checked> Add the reasons to Notes</label>
+      </span>
+    </div>
+    <p id="live" class="visually-hidden" aria-live="polite"></p>
+
+    <div class="tabs" role="tablist" aria-label="Views">
+      <button type="button" role="tab" id="tab-board" aria-controls="view-board" aria-selected="true">Board</button>
+      <button type="button" role="tab" id="tab-list" aria-controls="view-list" aria-selected="false" tabindex="-1">List</button>
+      <button type="button" role="tab" id="tab-summary" aria-controls="view-summary" aria-selected="false" tabindex="-1">Summary</button>
+      <button type="button" role="tab" id="tab-edit" aria-controls="view-edit" aria-selected="false" tabindex="-1">Edit rows</button>
+      <button type="button" role="tab" id="tab-rules" aria-controls="view-rules" aria-selected="false" tabindex="-1">Rules</button>
+    </div>
+
+    <div id="view-board" role="tabpanel" aria-labelledby="tab-board" tabindex="0"></div>
+
+    <div id="view-list" role="tabpanel" aria-labelledby="tab-list" tabindex="0" hidden>
+      <div class="list-tools">
+        <span class="field">
+          <label for="search">Search</label>
+          <input type="search" id="search" placeholder="Item, user, task or note">
+        </span>
+        <span class="field">
+          <label for="filter-group">Group</label>
+          <select id="filter-group"><option value="">All groups</option></select>
+        </span>
+        <span class="field">
+          <label for="filter-type">Type</label>
+          <select id="filter-type"><option value="">All types</option></select>
+        </span>
+        <label class="check-label"><input type="checkbox" id="filter-discuss"> Only items to discuss</label>
+      </div>
+      <p id="list-count" class="small" aria-live="polite"></p>
+      <div class="table-wrap">
+        <table class="list-table">
+          <caption class="visually-hidden">Every item with its group and the reasons</caption>
+          <thead>
+            <tr><th scope="col" class="num">#</th><th scope="col">Item</th><th scope="col">Group</th><th scope="col">Why</th><th scope="col">Checks</th></tr>
+          </thead>
+          <tbody id="list-body"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div id="view-summary" role="tabpanel" aria-labelledby="tab-summary" tabindex="0" hidden></div>
+
+    <div id="view-edit" role="tabpanel" aria-labelledby="tab-edit" tabindex="0" hidden>
+      <p class="small">
+        Change any answer and the suggestions update straight away. The box above keeps up with your edits,
+        so you can also copy everything from there.
+      </p>
+      <div class="table-wrap">
+        <table class="edit-table">
+          <caption class="visually-hidden">Inventory rows you can edit</caption>
+          <thead id="edit-head"></thead>
+          <tbody id="edit-body"></tbody>
+        </table>
+      </div>
+      <button type="button" id="add-row-2">Add a row</button>
+    </div>
+
+    <div id="view-rules" role="tabpanel" aria-labelledby="tab-rules" tabindex="0" hidden></div>
+  </section>
+
+  <section class="about" aria-labelledby="how-private">
+    <h2 id="how-private">How this keeps your data private</h2>
+    <p>
+      Usage Review Sorter is a single web page. When you paste rows or open a file, the page reads them with
+      JavaScript inside your browser. Nothing is uploaded: there's no server that could receive it.
+    </p>
+    <p>
+      You don't have to take that on trust. The page carries a Content Security Policy that tells your
+      browser to block every network request the page might try to make, so even a bug couldn't send your
+      data anywhere. You can see the policy at the top of the page source, check the Network tab in your
+      browser's developer tools, or download the code and open it with your Wi-Fi switched off.
+    </p>
+
+    <h2 id="how-it-works">How the suggestions work</h2>
+    <p>
+      A usage review asks four questions about every screen, report, scheduled job and integration: who uses
+      it, how often, what decision or task it supports, and what would happen if it disappeared tomorrow.
+      The sorter reads your answers and adds up points for each side:
+    </p>
+    <ul>
+      <li><strong>Retire</strong> points for signs that nobody needs it: used Never or Rarely, no uses in the logs, nobody named, "nothing would happen", or something else already does the job.</li>
+      <li><strong>Need</strong> points for signs the need is real: regular use, a named person or role, a described task, or a serious effect if it disappeared.</li>
+      <li><strong>Automate</strong> points for manual work that repeats, such as "re-keys", "by hand" or "copies the list into a spreadsheet".</li>
+      <li><strong>Redesign</strong> points for complaints and workarounds, such as "slow", "confusing" or "rebuilds it in Excel", and for manual work that doesn't repeat.</li>
+    </ul>
+    <p>Then it decides, in this order:</p>
+    <ol>
+      <li>If fewer than 2 of the 4 questions are answered, it says <strong>Not decided</strong> and lists the missing answers rather than guessing.</li>
+      <li><strong>Retire</strong> when the Retire points reach 3 and beat the Need points by 2 or more.</li>
+      <li>If both sides have 3 points or more, <strong>Not decided</strong>: the answers point both ways, which is worth a conversation.</li>
+      <li><strong>Automate</strong> or <strong>Redesign</strong> when either has 2 points or more and the need is real (2 Need points). The higher one wins; a tie goes to Redesign.</li>
+      <li><strong>Migrate</strong> when there are 3 Need points or more, the task is described and the frequency is known.</li>
+      <li>Otherwise <strong>Not decided</strong>, with the missing answers.</li>
+    </ol>
+    <p>
+      Confidence is <strong>High</strong> when all four questions are answered and the winning side leads by 3 points
+      or more, <strong>Medium</strong> with three answers and a lead of 2, and <strong>Low</strong> otherwise. Weak
+      evidence lowers it one step: an Unknown frequency, no evidence recorded, documentation alone, logs that
+      contradict the answer, or a single source for an item that matters or that you might retire. Each source
+      has blind spots, so the template advises combining usage logs, interviews and walk-throughs.
+    </p>
+    <p>
+      You can see every point and phrase in the Rules view, and change them to fit the words your team uses.
+      The rules match words, they don't understand them, so read the reasons on each item.
+    </p>
+
+    <h2>The four groups</h2>
+    <dl class="groups">
+      <dt>Migrate</dt><dd>Used, working and still needed.</dd>
+      <dt>Redesign</dt><dd>The need is real, but the way it's met is poor.</dd>
+      <dt>Automate</dt><dd>A person is doing work a system could do.</dd>
+      <dt>Retire</dt><dd>Nobody needs it anymore.</dd>
+    </dl>
+
+    <h2>Using it with the template</h2>
+    <ol>
+      <li>Download the free <a href="https://avinashba.com/templates/usage-review/">usage review template</a> and fill in the Inventory sheet.</li>
+      <li>Select the rows, with the header row if you like, copy them and paste them here. If you copied the template's example row, it's left out of the sorting, as the Summary sheet does.</li>
+      <li>Read the reasons, change any group, then choose <strong>Copy rows for the Inventory sheet</strong>.</li>
+      <li>In Excel, click the cell you copied from (A1 if you included the header row) and paste. Group is filled in, and your own groups are kept.</li>
+      <li>Take each suggestion to the business owner, and note who confirmed it in the Confirmed by column.</li>
+    </ol>
+    <p class="small">
+      Type, How often and Evidence are written back with the template's exact list values when the sorter
+      recognizes them, so "every day" becomes Daily and the Summary sheet can count them.
+    </p>
+
+    <h2>Learn more</h2>
+    <ul>
+      <li><a href="https://avinashba.com/legacy-modernization-usage-review/">Before AI rewrites your legacy app, find out how people actually use it</a>, the article behind the method</li>
+      <li><a href="https://avinashba.com/glossary/usage-review/">What a usage review is</a>, in the glossary</li>
+      <li><a href="https://avinashba.com/templates/usage-review/">The usage review template</a> for Excel</li>
+    </ul>
+    <p class="small">
+      The suggestions are a starting point for the conversation with the business owner, who confirms each
+      decision. The samples are made up.
+    </p>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <p>Usage Review Sorter is free and open source under the MIT license: <a href="https://github.com/avinashbap/avinash.github.io/tree/main/apps/usage-review-sorter">read the code on GitHub</a>. Made by Avinash Palakurthy, <a href="https://avinashba.com/">avinashba.com</a>, where you'll find <a href="https://avinashba.com/tools/">more free tools</a>.</p>
+  </div>
+</footer>
+
+<script src="src/rules.js"></script>
+<script src="src/sorter.js"></script>
+<script src="src/samples.js"></script>
+<script src="src/app.js"></script>
+</body>
+</html>

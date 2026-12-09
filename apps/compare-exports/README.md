@@ -1,0 +1,63 @@
+# Compare Two Exports
+
+Compare two CSV exports row by row, privately, in your browser. Made for data migrations and system cutovers.
+
+Load an export from the old system (Before) and the same export from the new system (After), and Compare Two Exports shows:
+
+- **A summary**: rows in each file, rows matched, rows only in Before, rows only in After, changed and unchanged rows, and duplicate keys.
+- **Changes per column**, so you can see at a glance which columns changed most.
+- **Every difference**, with each changed cell shown as old value, an arrow, then new value. Filter by kind (changed, only in Before, only in After, key problems), by column, or by key, and export the differences as CSV.
+
+It's built for reconciliation: proving that the new system holds the same data as the old one, and explaining every difference before the old system is switched off.
+
+## Your data never leaves your computer
+
+Compare Two Exports is one static web page with no server behind it. Your files are read by JavaScript in your own browser tab.
+
+You don't have to take that on trust:
+
+- The page sets a [Content Security Policy](https://developer.mozilla.org/en-US/docs/Web/HTTP/CSP) with `connect-src 'none'` and `form-action 'none'`. Your browser blocks every network request the page might try to make, so even a bug couldn't send your data anywhere. The policy is at the top of [`index.html`](index.html).
+- There are no dependencies, no analytics, no fonts or scripts from other sites, and no build step. What you read in `src/` is exactly what runs.
+- It works offline. Download this repository, open `apps/compare-exports/index.html` in a browser, and switch off your Wi-Fi.
+
+## What it does
+
+| Step | What happens |
+| --- | --- |
+| Reading | Comma, semicolon, tab and pipe delimiters, detected automatically or chosen by hand. Quoted values with commas, quote marks and line breaks inside. Windows or Unix line endings, and a UTF-8 byte-order mark. Tab-separated text pasted from a spreadsheet. Files that aren't UTF-8 are read as Windows-1252. |
+| Pairing columns | Columns are paired by name, ignoring case, spaces and punctuation, so `Customer ID` pairs with `customer_id`. You can change any pairing or leave a column out. |
+| Pairing rows | Rows are paired by a key: the column, or columns, that identify each row. The tool suggests a key that's unique in both files. Repeated or blank keys are reported as key problems, never paired by guesswork. |
+| Comparing | By default every character counts. Rules can trim spaces, ignore case, compare numbers as numbers (`1.0` equals `1`, and optionally `1,234.50` equals `1234.5`), treat empty and missing values as equal, and compare dates written in different formats. Changes that a rule would hide are tagged as formatting, so real changes stand out. |
+| Results | Counts, changes per column, a paged table of differences, and a CSV export of the differences. 100,000 rows of 20 columns compare in a few seconds. |
+
+## Use it
+
+- Online: https://avinashba.com/apps/compare-exports/
+- Offline: download the repository (Code, then Download ZIP) and open `apps/compare-exports/index.html`.
+- Link straight to a sample with `#sample=<id>`, for example `index.html#sample=customers`. The ids are in [`src/samples.js`](src/samples.js).
+
+## Develop
+
+No install needed. Node.js 18 or later runs the tests and a local server:
+
+```
+node --test
+node scripts/serve.mjs
+```
+
+The server listens on http://localhost:4304. Pass another port as an argument if you need one.
+
+| File | What it does |
+| --- | --- |
+| `src/csv.js` | Reads CSV (quotes, line breaks, delimiter detection, row numbers) and writes it, with a guard against spreadsheet formula injection |
+| `src/compare.js` | Pairs columns, suggests a key, normalizes values under the rules, finds the differences and builds the export |
+| `src/samples.js` | Made-up sample files |
+| `src/app.js` | The page. It builds everything with DOM methods, never `innerHTML`, because the files are untrusted text. Big files are processed in slices so the page stays responsive. |
+
+Contributions are welcome, especially more date and number formats, and real-world CSV quirks that trip the reader up. Please add a test with each change.
+
+The sample files are made up. Any resemblance to real companies, people or numbers is a coincidence.
+
+## License
+
+[MIT](LICENSE)

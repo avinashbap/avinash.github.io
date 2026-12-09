@@ -1,0 +1,91 @@
+# Usage Review Sorter
+
+Sort every screen, report and job of an old system into migrate, redesign, automate or retire, before you rebuild it.
+
+Paste the inventory from a usage review and Usage Review Sorter shows:
+
+- **A suggested group for each item**, with the reasons in plain words. For example: "Suggested Retire: used Never; nobody is named as a user; if it disappeared: “Nothing. We stopped taking fax orders”."
+- **Not decided, with what's missing**, when the answers are too thin to judge, instead of a guess.
+- **A confidence level and weak-evidence flags**, such as an Unknown frequency, documentation as the only source, or a single source for an item you might retire.
+- **Your own choices, untouched.** A group you already filled in stays as it is, and the sorter notes when its rules disagree, so you can discuss it.
+- **A board, a list and a summary**: the four groups plus Not decided, a filterable list, and counts and shares by group and by type, like the template's Summary sheet.
+
+The suggestions are a starting point for the conversation with the business owner, who confirms each decision. The rules match words; they don't understand them.
+
+## Your data never leaves your computer
+
+Usage Review Sorter is one static web page with no server behind it. Your rows are read by JavaScript in your own browser tab.
+
+You don't have to take that on trust:
+
+- The page sets a [Content Security Policy](https://developer.mozilla.org/en-US/docs/Web/HTTP/CSP) with `connect-src 'none'` and `form-action 'none'`. Your browser blocks every network request the page might try to make, so even a bug couldn't send your data anywhere. The policy is at the top of [`index.html`](index.html).
+- There are no dependencies, no analytics, no fonts or scripts from other sites, and no build step. What you read in `src/` is exactly what runs.
+- It works offline. Download this repository, open `apps/usage-review-sorter/index.html` in a browser, and switch off your Wi-Fi.
+
+## What it works with
+
+It's made for the free [usage review template](https://avinashba.com/templates/usage-review/). Its Inventory sheet has these columns, in this order:
+
+Item · Type · Who uses it · How often · Decision or task it supports · What happens if it disappears · Evidence · Group · Confirmed by · Notes
+
+- **Paste** rows copied from Excel (tab-separated), with or without the header row. Without a header, the columns are read in the template's order.
+- **Open a CSV** in the same layout, with commas or semicolons.
+- **Add and edit rows** in a table on the page.
+- Columns can be missing or in another order when there's a header row. Extra columns are kept. Two optional number columns are used when a header names them: **Uses in last 90 days** and **Users**.
+- List answers are read loosely: "every day" is Daily, "batch job" is Scheduled job, "logs and interviews" is Several sources.
+- The template's example row is left out of the sorting and the summary, as the Summary sheet does, but stays in the export so the rows line up.
+
+## How the suggestions work
+
+Each answer adds points to one side: **Retire** (used Never or Rarely, no uses in the logs, nobody named, "nothing would happen"), **Need** (regular use, a named role, a described task, a serious effect if it disappeared), **Automate** (manual work that repeats: "re-keys", "by hand", "copies the list into a spreadsheet") or **Redesign** (complaints and workarounds: "slow", "confusing", "rebuilds it in Excel"). Then:
+
+1. Fewer than 2 of the 4 questions answered: **Not decided**, with the missing answers.
+2. **Retire** when its points reach 3 and beat the Need points by 2.
+3. Both sides strong: **Not decided**, because the answers point both ways.
+4. **Automate** or **Redesign** when either reaches 2 points and the need is real.
+5. **Migrate** when the need is clear, the task is described and the frequency is known.
+6. Otherwise **Not decided**.
+
+Every point and phrase is in [`src/rules.js`](src/rules.js), and the page's Rules view lets you change them for a session to fit the words your team uses.
+
+## Export
+
+- **Copy rows for the Inventory sheet**: tab-separated rows in the template's column order, with Group filled in. Click the cell you copied from in Excel and paste. Type, How often and Evidence are written with the template's exact list values when the sorter recognizes them, so the Summary sheet can count them. Optionally, the reasons are added to Notes after "Sorter:", and replaced rather than repeated on the next export.
+- **Download CSV**: every column, plus Suggested group, Confidence, Why and Checks.
+- **Copy meeting summary**: a short Markdown summary for a steering meeting, with counts, the items in each group and what's left to discuss.
+
+Cells that start with `=`, `+`, `-` or `@` get a leading apostrophe in exports, so a spreadsheet can't run them as formulas.
+
+## Use it
+
+- Online: https://avinashba.com/apps/usage-review-sorter/
+- Offline: download the repository (Code, then Download ZIP) and open `apps/usage-review-sorter/index.html`.
+- Link straight to a sample with `#sample=<id>`, for example `index.html#sample=order-system`. The ids are in [`src/samples.js`](src/samples.js).
+
+Learn more about the method in [Before AI rewrites your legacy app, find out how people actually use it](https://avinashba.com/legacy-modernization-usage-review/) and the glossary entry for [usage review](https://avinashba.com/glossary/usage-review/).
+
+## Develop
+
+No install needed. Node.js 18 or later runs the tests and a local server:
+
+```
+node --test
+node scripts/serve.mjs
+```
+
+| File | What it does |
+| --- | --- |
+| `src/rules.js` | The editable part: template columns and lists, points for each signal, phrase lists and thresholds |
+| `src/sorter.js` | Reads rows, normalizes list answers, applies the rules with reasons, and builds the summary and exports |
+| `src/samples.js` | Made-up sample inventories |
+| `src/app.js` | The page. It builds everything with DOM methods, never `innerHTML`, because pasted rows are untrusted text. |
+| `test/` | Tests for the rules, the sorter and every sample |
+| `scripts/serve.mjs` | A small local server on port 4305 |
+
+Contributions are welcome, especially phrases that teams really use for manual work, workarounds and "nobody needs this", in any field.
+
+The sample inventories are made up. Any resemblance to real systems, companies or people is a coincidence.
+
+## License
+
+[MIT](LICENSE)

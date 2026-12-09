@@ -1182,6 +1182,31 @@ a:hover {
   color: var(--muted);
 }
 
+/* The list of tools at the top of the Tools page, in two columns where
+   there's room. Each name jumps to its card. */
+.prose .tool-index {
+  display: grid;
+  column-gap: 2rem;
+  margin: 1.75rem 0 0;
+  padding: 0;
+  font-family: var(--sans);
+  font-size: 0.9375rem;
+}
+
+.prose .tool-index li {
+  margin: 0;
+}
+
+@media (min-width: 40rem) {
+  .prose .tool-index {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .prose .tool-index li:nth-last-child(2):nth-child(odd) {
+    border-bottom: 1px solid var(--rule);
+  }
+}
+
 .glossary {
   max-width: var(--measure);
   margin: 2rem 0 0;

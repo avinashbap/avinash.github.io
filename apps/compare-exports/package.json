@@ -1,0 +1,11 @@
+{
+  "name": "compare-two-exports",
+  "version": "0.1.0",
+  "description": "Compare two CSV exports row by row, privately, in your browser. Made for data migrations and system cutovers.",
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "test": "node --test",
+    "start": "node scripts/serve.mjs"
+  }
+}

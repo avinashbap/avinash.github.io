@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  The browser enforces this policy: the page can load its own files and
+  nothing else, and it cannot send data anywhere (connect-src 'none',
+  form-action 'none'). That is what keeps your diagram text on your computer.
+  The PNG export draws the diagram through a data: image, which img-src
+  already allows, so the policy didn't need loosening for it. Downloads are
+  links to in-memory Blobs, which the policy doesn't need to allow either.
+-->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Text to Diagram: sequence and state diagrams from plain text, privately</title>
+<meta name="description" content="Type a few lines and get a clean sequence or state diagram. Download it as SVG or PNG. Free, open source, and it runs entirely in your browser.">
+<link rel="canonical" href="https://avinashba.com/apps/text-diagram/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Avinash Palakurthy">
+<meta property="og:title" content="Text to Diagram: sequence and state diagrams from plain text, privately">
+<meta property="og:description" content="Type a few lines and get a clean sequence or state diagram. Download it as SVG or PNG. Free, open source, and it runs entirely in your browser.">
+<meta property="og:url" content="https://avinashba.com/apps/text-diagram/">
+<meta property="og:image" content="https://avinashba.com/assets/images/tools/text-diagram.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="900">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="styles.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231D2433'/%3E%3Cpath d='M7 11h18M7 16h18M7 21h12' stroke='%23BFD0E6' stroke-width='2.5'/%3E%3Cpath d='M7 6.5h18' stroke='%23CF4F45' stroke-width='2.5'/%3E%3C/svg%3E">
+</head>
+<body>
+<a class="skip-link" href="#source">Skip to the diagram text</a>
+
+<header class="site-header">
+  <div class="wrap">
+    <p class="brand">Text to Diagram</p>
+    <h1>Turn a few lines of text into a diagram</h1>
+    <p class="lede">Type a few lines and get a clean sequence or state diagram, privately, in your browser.</p>
+    <p class="privacy" id="privacy">
+      <strong>Your data stays on your computer.</strong>
+      Everything runs in this browser tab. The page is locked so it can't send anything over the network,
+      and there's no account, upload or tracking. <a href="#how-private">How this works</a>
+    </p>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="workspace">
+    <section class="editor" aria-labelledby="source-label">
+      <div class="panel-head">
+        <h2 class="panel-title"><label id="source-label" for="source">Diagram text</label></h2>
+        <label for="sample" class="visually-hidden">Load a sample</label>
+        <select id="sample">
+          <option value="">Try a sample…</option>
+        </select>
+      </div>
+      <textarea id="source" spellcheck="false" autocomplete="off" autocapitalize="off"
+        aria-describedby="status"
+        placeholder="Type a diagram here, for example:&#10;&#10;Customer -> Shop: Place order&#10;Shop --> Customer: Order confirmed&#10;&#10;Or pick a sample above. The syntax is explained below."></textarea>
+      <div class="toolbar toolbar--below" role="toolbar" aria-label="Text tools">
+        <button type="button" id="copy-text">Copy text</button>
+        <button type="button" id="copy-link">Copy link</button>
+        <button type="button" id="clear">Clear</button>
+      </div>
+      <p id="status" class="status" aria-live="polite"></p>
+      <div id="problems" class="problems" hidden>
+        <p class="problems__title" id="problems-title"></p>
+        <ul class="problems__list" aria-labelledby="problems-title"></ul>
+      </div>
+    </section>
+
+    <section class="preview" aria-labelledby="preview-title">
+      <div class="panel-head">
+        <h2 id="preview-title" class="panel-title">Diagram</h2>
+        <div class="toolbar" role="toolbar" aria-label="Diagram tools">
+          <span id="direction-wrap" class="field" hidden>
+            <label for="direction">Direction</label>
+            <select id="direction">
+              <option value="LR">Left to right</option>
+              <option value="TB">Top to bottom</option>
+            </select>
+          </span>
+          <button type="button" id="download-svg" disabled>Download SVG</button>
+          <button type="button" id="download-png" disabled>Download PNG</button>
+        </div>
+      </div>
+      <div id="diagram" class="diagram" role="region" aria-label="Diagram preview" tabindex="0">
+        <p class="placeholder">Your diagram appears here as you type.</p>
+      </div>
+    </section>
+  </div>
+
+  <section class="help" aria-labelledby="syntax">
+    <h2 id="syntax">How to write a diagram</h2>
+    <p class="help__intro">
+      One statement per line. Names can contain spaces, and capital letters don't matter:
+      <code>Web shop</code> and <code>web shop</code> are the same participant.
+      Copy an example into the box above to start from it.
+    </p>
+
+    <h3 class="help__kind">Sequence diagrams</h3>
+    <p class="help__intro">
+      A sequence diagram shows who sends which message to whom, in time order from top to bottom.
+      <a href="https://avinashba.com/glossary/uml-sequence-diagram/">What is a UML sequence diagram?</a>
+    </p>
+    <div class="examples">
+      <article class="example">
+        <h4>Messages</h4>
+        <p><code>-&gt;</code> is a call, drawn as a solid arrow. <code>--&gt;</code> is a reply, drawn dashed. A message to yourself loops back.</p>
+        <pre id="ex-messages"><code>Customer -> Shop: Place order
+Shop -> Shop: Check stock
+Shop --> Customer: Order confirmed</code></pre>
+        <button type="button" class="copy-example" data-copy="ex-messages" aria-label="Copy the messages example">Copy</button>
+      </article>
+      <article class="example">
+        <h4>Participants</h4>
+        <p>Participants appear in the order they are first named. Declare them to set the order, to draw a stick figure with <code>actor</code>, or to give a long name a short alias.</p>
+        <pre id="ex-participants"><code>actor Customer
+participant "Payment service" as Pay
+Customer -> Pay: Pay by card</code></pre>
+        <button type="button" class="copy-example" data-copy="ex-participants" aria-label="Copy the participants example">Copy</button>
+      </article>
+      <article class="example">
+        <h4>Notes</h4>
+        <p>A note sits over one participant, spans several, or sits to the left or right of one.</p>
+        <pre id="ex-notes"><code>Customer -> Shop: Place order
+note over Shop: Opens 9 to 5
+note over Customer, Shop: Spans both
+note left of Customer: On the left
+note right of Shop: On the right</code></pre>
+        <button type="button" class="copy-example" data-copy="ex-notes" aria-label="Copy the notes example">Copy</button>
+      </article>
+      <article class="example">
+        <h4>Blocks</h4>
+        <p><code>alt</code> shows choices, <code>opt</code> something that may not happen, and <code>loop</code> something that repeats. Close each one with <code>end</code>. Blocks can sit inside blocks.</p>
+        <pre id="ex-blocks"><code>alt in stock
+  Shop --> Customer: Confirmed
+else out of stock
+  Shop --> Customer: Back-ordered
+end
+opt gift wrap
+  Shop -> Shop: Wrap it
+end
+loop each item
+  Shop -> Warehouse: Reserve
+end</code></pre>
+        <button type="button" class="copy-example" data-copy="ex-blocks" aria-label="Copy the blocks example">Copy</button>
+      </article>
+      <article class="example">
+        <h4>Titles, comments and line breaks</h4>
+        <p>A line that starts with <code>#</code> is a comment and isn't drawn. Type <code>\n</code> to break a label onto a new line; long labels also wrap by themselves.</p>
+        <pre id="ex-extras"><code>title Placing an order
+# Shown to the customer
+Shop -> Customer: Thanks\nfor ordering</code></pre>
+        <button type="button" class="copy-example" data-copy="ex-extras" aria-label="Copy the titles and comments example">Copy</button>
+      </article>
+    </div>
+
+    <h3 class="help__kind">State diagrams</h3>
+    <p class="help__intro">
+      A state diagram shows the stages, or states, that something moves through, and the events that move it on.
+      Start the text with <code>state diagram</code>, or just use <code>[*]</code>.
+      <a href="https://avinashba.com/glossary/uml-state-diagram/">What is a UML state diagram?</a>
+    </p>
+    <div class="examples">
+      <article class="example">
+        <h4>Transitions</h4>
+        <p><code>[*]</code> on the left is the start dot; on the right it is the end dot. The text after the colon is the event. Arrows that go back are drawn as curves.</p>
+        <pre id="ex-transitions"><code>state diagram
+[*] -> Draft
+Draft -> Submitted: submit
+Submitted -> Draft: send back
+Submitted -> Approved: approve
+Approved -> [*]</code></pre>
+        <button type="button" class="copy-example" data-copy="ex-transitions" aria-label="Copy the transitions example">Copy</button>
+      </article>
+      <article class="example">
+        <h4>Names and direction</h4>
+        <p>Give a long state name a short alias. Diagrams run left to right; add a <code>direction</code> line, or use the Direction menu, to run top to bottom.</p>
+        <pre id="ex-direction"><code>state diagram
+direction top-to-bottom
+state "Waiting for approval" as Waiting
+[*] -> Draft
+Draft -> Waiting: submit
+Waiting -> Waiting: reminder
+Waiting -> [*]</code></pre>
+        <button type="button" class="copy-example" data-copy="ex-direction" aria-label="Copy the names and direction example">Copy</button>
+      </article>
+    </div>
+  </section>
+
+  <section class="about" aria-labelledby="how-private">
+    <h2 id="how-private">How this keeps your data private</h2>
+    <p>
+      Text to Diagram is a single web page. As you type, JavaScript in your browser reads the text and draws
+      the diagram. Nothing is uploaded: there's no server that could receive it.
+    </p>
+    <p>
+      You don't have to take that on trust. The page carries a Content Security Policy that tells your
+      browser to block every network request the page might try to make, so even a bug couldn't send your
+      text anywhere. You can see the policy at the top of the page source, check the Network tab in your
+      browser's developer tools, or download the code and open it with your Wi-Fi switched off.
+    </p>
+    <p>
+      <strong>Share links</strong> carry the diagram text inside the link itself, after the <code>#</code>.
+      Browsers never send that part to a server. Anyone you give the link to can read the text, and your
+      browser history keeps the link like any other, so only share what you would paste in a message.
+      The link only changes when you press Copy link.
+    </p>
+    <h2>What it draws</h2>
+    <ul>
+      <li><strong>Sequence diagrams</strong> with participants and actors, calls and replies, self-messages, notes, and <code>alt</code>, <code>opt</code> and <code>loop</code> blocks nested to any depth.</li>
+      <li><strong>State diagrams</strong> with start and end dots, labeled transitions, loops back to earlier states and self-transitions. States are laid out in layers by their distance from the start, left to right or top to bottom.</li>
+      <li><strong>Downloads</strong> as SVG, which stays sharp at any size and opens in most drawing, slide and word-processing apps, or as PNG, a picture at twice the screen size.</li>
+    </ul>
+    <p class="small">
+      The text format is the tool's own, kept small on purpose. If you have used other text-to-diagram tools,
+      the arrows will feel familiar, and <code>-&gt;&gt;</code> and <code>--&gt;&gt;</code> work too.
+    </p>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <p>Text to Diagram is free and open source under the MIT license: <a href="https://github.com/avinashbap/avinash.github.io/tree/main/apps/text-diagram">read the code on GitHub</a>. Made by Avinash Palakurthy, <a href="https://avinashba.com/">avinashba.com</a>, where you'll find <a href="https://avinashba.com/tools/">more free tools</a>.</p>
+  </div>
+</footer>
+
+<script src="src/parse.js"></script>
+<script src="src/layout.js"></script>
+<script src="src/render.js"></script>
+<script src="src/share.js"></script>
+<script src="src/samples.js"></script>
+<script src="src/app.js"></script>
+</body>
+</html>

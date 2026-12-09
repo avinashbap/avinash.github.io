@@ -1,0 +1,88 @@
+# Text to Diagram
+
+Type a few lines and get a clean sequence or state diagram, privately, in your browser.
+
+Write a few plain lines like these:
+
+```
+Customer -> Shop: Place order
+Shop --> Customer: Order confirmed
+```
+
+and Text to Diagram draws the picture as you type:
+
+- **Sequence diagrams** show who sends which message to whom, in time order: participants and stick-figure actors, calls and replies, messages to yourself, notes, and `alt`, `opt` and `loop` blocks.
+- **State diagrams** show the stages something moves through and the events that move it on: a start dot, states, labeled transitions, loops back to earlier states, and an end dot.
+- **Downloads** as SVG, which stays sharp at any size and opens in most drawing, slide and word-processing apps, or as PNG.
+
+## Your data never leaves your computer
+
+Text to Diagram is one static web page with no server behind it. Your text is read, and the diagram drawn, by JavaScript in your own browser tab.
+
+You don't have to take that on trust:
+
+- The page sets a [Content Security Policy](https://developer.mozilla.org/en-US/docs/Web/HTTP/CSP) with `connect-src 'none'` and `form-action 'none'`. Your browser blocks every network request the page might try to make, so even a bug couldn't send your text anywhere. The policy is at the top of [`index.html`](index.html).
+- There are no dependencies, no analytics, no fonts or scripts from other sites, and no build step. The parser, the layout and the SVG drawing are all in `src/`, and what you read there is exactly what runs.
+- It works offline. Download this repository, open `apps/text-diagram/index.html` in a browser, and switch off your Wi-Fi.
+- Share links keep the diagram text inside the link, after the `#`. Browsers never send that part to a server. The link only changes when you press Copy link.
+
+## What it understands
+
+One statement per line. Names can contain spaces, and capital letters don't matter. A line that starts with `#` is a comment.
+
+| Write | To get |
+| --- | --- |
+| `A -> B: text` | A call: a solid arrow with a filled head |
+| `A --> B: text` | A reply: a dashed arrow with an open head |
+| `A -> A: text` | A message to yourself, drawn as a loop |
+| `participant Name`, `actor Name` | A participant box or a stick figure, in the order you declare them. Otherwise participants appear in the order they are first named. |
+| `participant "Long name" as P` | A long name with a short alias |
+| `note over A: text`, `note over A, B: text` | A note over one participant, or spanning several |
+| `note left of A: text`, `note right of A: text` | A note beside a participant |
+| `alt condition` ... `else other` ... `end` | Choices. `opt condition` ... `end` is something that may not happen, `loop condition` ... `end` something that repeats. Blocks can nest. |
+| `title Text` | A title above the diagram |
+| `state diagram` as the first line, or any use of `[*]` | A state diagram |
+| `[*] -> Draft`, `Approved -> [*]` | The start dot and the end dot |
+| `Draft -> Submitted: submit` | A transition, labeled with the event that causes it |
+| `state "Waiting for approval" as Waiting` | A long state name with a short alias |
+| `direction top-to-bottom` | State diagrams run left to right unless you say otherwise |
+
+Type `\n` in any label to start a new line; long labels also wrap by themselves. `->>` and `-->>` work as well as `->` and `-->`, so text written for other text-to-diagram tools mostly works. Mistakes are listed with their line numbers, and the last diagram without mistakes stays on screen while you fix them.
+
+State diagrams are laid out in layers, by each state's longest distance from the start. Arrows that go back to an earlier state are drawn as curves, and every label gets its own space, so labels, states and arrows don't sit on top of each other.
+
+## Use it
+
+- Online: https://avinashba.com/apps/text-diagram/
+- Offline: download the repository (Code, then Download ZIP) and open `apps/text-diagram/index.html`.
+- Link straight to a sample with `#sample=<id>`, for example `index.html#sample=online-order`. The ids are in [`src/samples.js`](src/samples.js).
+- Copy link makes a link with the diagram text inside it: `#t=` followed by the text in base64url, or `#z=` for longer text, compressed with the browser's built-in `CompressionStream`. Browsers without it make uncompressed links.
+
+## Develop
+
+No install needed. Node.js 18 or later runs the tests and a local server:
+
+```
+node --test
+node scripts/serve.mjs
+```
+
+The server listens on port 4307; pass another port as an argument if you need to.
+
+| File | What it does |
+| --- | --- |
+| `src/parse.js` | Reads the text into a sequence diagram or a state diagram, with clear errors and line numbers |
+| `src/layout.js` | Works out every position, size and path. It is pure (no DOM), so the tests can check that nothing overlaps. |
+| `src/render.js` | Turns a layout into SVG: as a file, with all text escaped, or as elements on the page |
+| `src/share.js` | Packs the text into a share link and unpacks it again |
+| `src/samples.js` | Made-up samples |
+| `src/app.js` | The page. It builds everything with DOM methods, never `innerHTML`, because the diagram text may come from someone else's link. |
+| `test/*.test.js` | Tests for the parser, layout, SVG and share links |
+
+Contributions are welcome, especially ideas for keeping the text format small and forgiving, and layouts that look wrong. Please include the diagram text that shows the problem.
+
+The samples (an online shop, a leave request and a library loan) are made up. Any resemblance to real companies, people or processes is a coincidence.
+
+## License
+
+[MIT](LICENSE)

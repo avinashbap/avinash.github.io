@@ -1,0 +1,904 @@
+/*
+ * The page: holds the table being edited, draws the editor, reruns the checks
+ * after every change and fills in the export. Everything on screen is built
+ * with DOM methods and textContent, never innerHTML, because imported files
+ * and pasted rows are untrusted text.
+ *
+ * Rendering is split so typing never loses focus: renderConditions and
+ * renderRules rebuild their inputs only after structural changes (a row
+ * added, moved or deleted), while refresh() redraws everything that depends
+ * on the checks and leaves the inputs alone.
+ */
+(function () {
+  "use strict";
+
+  const T = window.DecisionTable;
+  const $ = (id) => document.getElementById(id);
+  const CASES_SHOWN = 20;
+  const GAP_ROWS_SHOWN = 5;
+  const LEVEL = { error: "Problem", warning: "Warning", info: "Note" };
+
+  let table = T.blankTable();
+  let analysis = T.analyze(table);
+  let savedJson = "";          // the table as last loaded or exported, to warn before leaving
+  let editStart = null;        // the table when focus entered a field, for undoing typed edits
+  let gapRulesShown = [];      // the gap rows drawn in the rules table
+  let preview = null;          // { json, result } while a simplify preview is open
+  let refreshTimer = null;
+  let statusTimer = null;
+  const undoStack = [];
+
+  // ---------------------------------------------------------------------------
+  // Toolbar: samples, new, import, undo
+
+  for (const s of T.SAMPLES) $("sample").append(h("option", { value: s.id }, s.label));
+
+  $("sample").addEventListener("change", (e) => {
+    const s = T.SAMPLES.find((x) => x.id === e.target.value);
+    e.target.value = "";
+    if (!s) return;
+    const had = hasWork();
+    if (had) record(`loading the ${s.label.toLowerCase()} sample`);
+    load(s.table);
+    history.replaceState(null, "", `#sample=${s.id}`);
+    say(`Loaded the sample “${s.label}”. It's made up.${had ? " Undo brings back your table." : ""}`);
+  });
+
+  $("new").addEventListener("click", () => {
+    const had = hasWork();
+    if (had) record("starting a new table");
+    load(T.blankTable());
+    history.replaceState(null, "", location.pathname + location.search);
+    say(`Started a new table with two Yes/No conditions.${had ? " Undo brings back the old one." : ""}`);
+    $("cond-name-0").focus();
+    $("cond-name-0").select();
+  });
+
+  $("file").addEventListener("change", (e) => {
+    const file = e.target.files[0];
+    e.target.value = "";
+    if (file) readFile(file);
+  });
+
+  $("paste-toggle").addEventListener("click", () => togglePaste($("paste-panel").hidden));
+  $("paste-cancel").addEventListener("click", () => {
+    togglePaste(false);
+    $("paste-toggle").focus();
+  });
+  $("paste-import").addEventListener("click", () => {
+    if (!importText($("paste").value, null)) return;
+    $("paste").value = "";
+    togglePaste(false);
+  });
+
+  const pasteBox = $("paste");
+  pasteBox.addEventListener("dragover", (e) => {
+    e.preventDefault();
+    pasteBox.classList.add("dragging");
+  });
+  pasteBox.addEventListener("dragleave", () => pasteBox.classList.remove("dragging"));
+  pasteBox.addEventListener("drop", (e) => {
+    e.preventDefault();
+    pasteBox.classList.remove("dragging");
+    if (e.dataTransfer.files[0]) readFile(e.dataTransfer.files[0]);
+  });
+
+  $("undo").addEventListener("click", () => {
+    const last = undoStack.pop();
+    if (!last) return;
+    table = JSON.parse(last.json);
+    closePreview();
+    renderAll();
+    say(`Undid ${last.label}.`);
+  });
+
+  // Typing shouldn't add an undo step per key. The table as it was when a
+  // field got focus becomes one step when the field's change is committed.
+  // Field handlers below run first, because they sit deeper in the page.
+  const main = document.querySelector("main");
+  main.addEventListener("focusin", (e) => {
+    if (isTableField(e.target)) editStart = JSON.stringify(table);
+  });
+  main.addEventListener("change", (e) => {
+    if (!isTableField(e.target) || editStart === null) return;
+    const now = JSON.stringify(table);
+    if (now !== editStart) pushUndo("your last edit", editStart);
+    editStart = now;
+  });
+
+  window.addEventListener("beforeunload", (e) => {
+    if (table.rules.length && JSON.stringify(table) !== savedJson) {
+      e.preventDefault();
+      e.returnValue = "";
+    }
+  });
+
+  // ---------------------------------------------------------------------------
+  // Conditions and outcome
+
+  // A loaded table opens with this section folded to one line, so the rules
+  // and their checks are the first thing on screen.
+  $("setup-toggle").addEventListener("click", () => setSetupOpen($("setup-body").hidden));
+
+  $("name").addEventListener("input", (e) => {
+    table.name = e.target.value;
+    scheduleRefresh();
+  });
+
+  $("outcome").addEventListener("input", (e) => {
+    table.outcome = e.target.value;
+    renderRules();
+    renderWording();
+    scheduleRefresh();
+  });
+
+  $("use-handled-by").addEventListener("change", (e) => {
+    table.useHandledBy = e.target.checked;
+    renderRules();
+    refresh();
+  });
+
+  for (const radio of document.querySelectorAll('input[name="policy"]')) {
+    radio.addEventListener("change", () => {
+      table.hitPolicy = radio.value;
+      refresh();
+      say(radio.value === "first"
+        ? "First match wins. The checks now look for rules that earlier rules hide."
+        : "Only one rule may match. The checks now treat overlapping rules as problems.");
+    });
+  }
+
+  const conditionsBox = $("conditions");
+  conditionsBox.addEventListener("input", (e) => {
+    if (e.target.dataset.field !== "name") return;
+    table.conditions[Number(e.target.dataset.cond)].name = e.target.value;
+    renderRules();
+    renderWording();
+    scheduleRefresh();
+  });
+  conditionsBox.addEventListener("change", (e) => {
+    const i = Number(e.target.dataset.cond);
+    if (e.target.dataset.field === "values") commitValues(i, e.target);
+    if (e.target.dataset.field === "name") {
+      e.target.value = table.conditions[i].name = e.target.value.trim();
+      renderRules();
+      renderWording();
+      refresh();
+    }
+  });
+  conditionsBox.addEventListener("click", (e) => {
+    const button = e.target.closest("button[data-cond-action]");
+    if (button) conditionAction(button.dataset.condAction, Number(button.dataset.cond));
+  });
+
+  $("add-condition").addEventListener("click", () => {
+    record("adding a condition");
+    const n = table.conditions.length + 1;
+    table.conditions.push({ name: `Condition ${n}`, values: ["Yes", "No"], phrase: "" });
+    for (const rule of table.rules) rule.when.push(T.ANY);
+    renderAll();
+    $(`cond-name-${n - 1}`).focus();
+    $(`cond-name-${n - 1}`).select();
+    say(`Added condition ${n} with the values Yes and No.${table.rules.length ? " The rules say Any for it." : ""}`);
+  });
+
+  // Values are applied when the box loses focus or Enter is pressed, not on
+  // every key, so half-typed values don't flash up as problems in the rules.
+  function commitValues(i, input) {
+    const typed = input.value;
+    const cond = table.conditions[i];
+    const after = T.parseValues(typed);
+    const renames = T.renamedValues(cond.values, after);
+    cond.values = after;
+    for (const rule of table.rules) {
+      if (renames.has(rule.when[i])) rule.when[i] = renames.get(rule.when[i]);
+    }
+    input.value = T.formatValues(after);
+    renderRules();
+    renderWording();
+    refresh();
+
+    const notes = [];
+    if (/(^|[,;])\s*any\s*([,;]|$)/i.test(typed)) notes.push("“Any” is always available in the rules, so it isn't a value.");
+    if (renames.size) notes.push(`Renamed ${[...renames].map(([a, b]) => `“${a}” to “${b}”`).join(" and ")} in the rules.`);
+    const orphans = table.rules.filter((r) => r.when[i] !== T.ANY && !after.includes(r.when[i])).length;
+    if (orphans) notes.push(`${count(orphans, "rule")} still ${orphans === 1 ? "uses a value" : "use values"} that ${orphans === 1 ? "is" : "are"}n't in the list. ${orphans === 1 ? "It's" : "They're"} marked “Unknown value”.`);
+    if (notes.length) say(notes.join(" "), orphans ? "warn" : "");
+  }
+
+  function conditionAction(action, i) {
+    const name = conditionName(i);
+    if (action === "up" || action === "down") {
+      const j = action === "up" ? i - 1 : i + 1;
+      if (j < 0 || j >= table.conditions.length) return;
+      record(`moving ${name} ${action}`);
+      swap(table.conditions, i, j);
+      for (const rule of table.rules) swap(rule.when, i, j);
+      renderAll();
+      focusInRow(`cond-row-${j}`, `[data-cond-action="${action}"]`, `[data-cond-action="${action === "up" ? "down" : "up"}"]`);
+      say(`Moved ${name} ${action}. It's now condition ${j + 1}.`);
+    } else if (action === "remove") {
+      record(`removing ${name}`);
+      table.conditions.splice(i, 1);
+      for (const rule of table.rules) rule.when.splice(i, 1);
+      renderAll();
+      const next = Math.min(i, table.conditions.length - 1);
+      if (next >= 0) focusInRow(`cond-row-${next}`, '[data-cond-action="remove"]');
+      else $("add-condition").focus();
+      say(`Removed ${name}. Undo brings it back.`);
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Rules
+
+  const rulesTable = $("rules");
+  rulesTable.addEventListener("input", (e) => {
+    const field = e.target.dataset.field;
+    if (field !== "outcome" && field !== "notes") return;
+    table.rules[Number(e.target.dataset.rule)][field] = e.target.value;
+    scheduleRefresh();
+  });
+  rulesTable.addEventListener("change", (e) => {
+    const t = e.target;
+    const rule = table.rules[Number(t.dataset.rule)];
+    if (!rule) return;
+    if (t.dataset.field === "when") {
+      rule.when[Number(t.dataset.cond)] = t.value;
+      t.classList.toggle("is-any", t.value === T.ANY);
+    } else if (t.dataset.field === "handledBy") {
+      rule.handledBy = t.value;
+    } else if (t.dataset.field === "outcome" || t.dataset.field === "notes") {
+      t.value = rule[t.dataset.field] = t.value.trim();
+    }
+    refresh();
+  });
+  rulesTable.addEventListener("click", (e) => {
+    const button = e.target.closest("button[data-action]");
+    if (button) ruleAction(button.dataset.action, Number(button.dataset.index));
+  });
+
+  $("add-rule").addEventListener("click", () => {
+    record("adding a rule");
+    table.rules.push(T.newRule(table.conditions.map(() => T.ANY)));
+    renderRules();
+    refresh();
+    focusInRow(`rule-${table.rules.length - 1}`, "select, input");
+    say(`Added rule ${table.rules.length}. Choose its values and outcome.`);
+  });
+
+  $("generate").addEventListener("click", () => {
+    if (table.rules.length) {
+      say("Generate makes one row for every combination, so it only works on a table with no rules yet. To add rows for just the missing combinations, use “Add rules for the gaps” under Checks.", "warn");
+      return;
+    }
+    if (!T.countCombinations(table.conditions)) {
+      say("Give every condition at least one value first.", "warn");
+      return;
+    }
+    const result = T.generateRules(table.conditions);
+    record("generating all combinations");
+    table.rules = result.rules;
+    renderRules();
+    refresh();
+    if (result.capped) {
+      say(`These conditions make ${fmt(result.total)} combinations. Only the first ${T.MAX_GENERATE} were added, because a longer table is hard to read and review. Use Any or fewer values to cover the rest: the checks list them as gaps.`, "warn");
+    } else {
+      say(`Added ${count(result.rules.length, "rule")}, one for each combination. Fill in the outcomes, then use Simplify to merge rows.`, "ok");
+    }
+  });
+
+  function ruleAction(action, i) {
+    const rules = table.rules;
+    const n = i + 1;
+    if (action === "add-gap") {
+      addGapRules([gapRulesShown[i]], "adding a rule for a gap");
+    } else if (action === "up" || action === "down") {
+      const j = action === "up" ? i - 1 : i + 1;
+      if (j < 0 || j >= rules.length) return;
+      record(`moving rule ${n} ${action}`);
+      swap(rules, i, j);
+      renderRules();
+      refresh();
+      focusInRow(`rule-${j}`, `[data-action="${action}"]`, `[data-action="${action === "up" ? "down" : "up"}"]`);
+      say(`Moved rule ${n} ${action}. It's now rule ${j + 1}.`);
+    } else if (action === "duplicate") {
+      record(`copying rule ${n}`);
+      rules.splice(i + 1, 0, JSON.parse(JSON.stringify(rules[i])));
+      renderRules();
+      refresh();
+      focusInRow(`rule-${i + 1}`, "select, input");
+      say(`Copied rule ${n} to a new rule ${n + 1} below it. Change what differs.`);
+    } else if (action === "delete") {
+      record(`deleting rule ${n}`);
+      rules.splice(i, 1);
+      renderRules();
+      refresh();
+      if (rules.length) focusInRow(`rule-${Math.min(i, rules.length - 1)}`, '[data-action="delete"]');
+      else $("add-rule").focus();
+      say(`Deleted rule ${n}. Undo brings it back.`);
+    }
+  }
+
+  function addGapRules(newRules, label) {
+    if (!newRules.length || !newRules[0]) return;
+    const added = newRules.slice(0, T.MAX_GENERATE);
+    record(label);
+    const first = table.rules.length;
+    table.rules.push(...added.map((r) => T.newRule(r.when)));
+    renderRules();
+    refresh();
+    const outcome = $(`r${first}-outcome`);
+    if (outcome) outcome.focus();
+    const more = newRules.length - added.length;
+    say(`Added ${count(added.length, "rule")} at the end of the table${more ? `, and left ${fmt(more)} more` : ""}. Fill in ${added.length === 1 ? "its" : "their"} outcome.`, "ok");
+  }
+
+  // ---------------------------------------------------------------------------
+  // Simplify
+
+  $("simplify").addEventListener("click", () => {
+    const result = T.simplify(table);
+    const box = $("simplify-preview");
+    box.replaceChildren();
+    preview = { json: JSON.stringify(table), result };
+    if (!result.steps.length) {
+      box.append(h("p", { class: "preview__none" }, "Nothing to merge. No two rules give the same result while differing in only one condition and covering all of its values."));
+      box.hidden = false;
+      say("Nothing to merge.");
+      return;
+    }
+    const before = table.rules.length;
+    const after = result.table.rules.length;
+    const title = h("h4", { class: "preview__title", tabindex: "-1" }, `Preview: ${count(before, "rule")} would become ${after}`);
+    const apply = h("button", { type: "button", class: "primary" }, "Apply these merges");
+    const cancel = h("button", { type: "button" }, "Cancel");
+    apply.addEventListener("click", () => {
+      record("simplifying");
+      table = JSON.parse(JSON.stringify(result.table));
+      closePreview();
+      renderAll();
+      $("simplify").focus();
+      say(`Merged rules: ${before} became ${after}. Every decision is the same. Undo brings back the old rows.`, "ok");
+    });
+    cancel.addEventListener("click", () => {
+      closePreview();
+      $("simplify").focus();
+    });
+    box.append(
+      title,
+      h("p", null, "Every decision stays the same. Rule numbers below are the ones in your table now."),
+      h("ul", { class: "preview__steps" }, ...result.steps.map((s) => h("li", null, s.message))),
+      h("p", { class: "preview__label" }, "The rules after merging:"),
+      staticRulesTable(result.table),
+      h("div", { class: "toolbar" }, apply, cancel));
+    box.hidden = false;
+    title.focus();
+  });
+
+  function closePreview() {
+    preview = null;
+    $("simplify-preview").hidden = true;
+    $("simplify-preview").replaceChildren();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Export
+
+  $("format").addEventListener("change", renderExport);
+  $("ac-style").addEventListener("change", renderExport);
+  $("copy").addEventListener("click", () => {
+    copyText($("export").value, () => {
+      savedJson = JSON.stringify(table);
+      say("Copied to the clipboard.", "ok");
+    });
+  });
+  $("download").addEventListener("click", download);
+
+  $("wording-fields").addEventListener("input", (e) => {
+    const which = e.target.dataset.phrase;
+    if (which === undefined) return;
+    if (which === "outcome") table.outcomePhrase = e.target.value;
+    else table.conditions[Number(which)].phrase = e.target.value;
+    renderExport();
+  });
+
+  function download() {
+    const format = $("format").value;
+    const base = slug(table.name) || "decision-table";
+    const [name, type] = {
+      csv: [`${base}.csv`, "text/csv"],
+      md: [`${base}.md`, "text/markdown"],
+      ac: [`${base}-acceptance-criteria.txt`, "text/plain"],
+    }[format];
+    // A byte order mark tells Excel the CSV is UTF-8, so characters such as
+    // "é" or "€" open correctly.
+    const body = format === "csv" ? `﻿${$("export").value}` : $("export").value;
+    const url = URL.createObjectURL(new Blob([body], { type: `${type};charset=utf-8` }));
+    const link = h("a", { href: url, download: name, class: "visually-hidden" });
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    savedJson = JSON.stringify(table);
+    say(`Downloaded ${name}.`, "ok");
+  }
+
+  // ---------------------------------------------------------------------------
+  // Drawing
+
+  function renderAll() {
+    $("name").value = table.name;
+    $("outcome").value = table.outcome;
+    $("use-handled-by").checked = table.useHandledBy;
+    for (const radio of document.querySelectorAll('input[name="policy"]')) radio.checked = radio.value === table.hitPolicy;
+    renderConditions();
+    renderRules();
+    renderWording();
+    refresh();
+  }
+
+  function scheduleRefresh() {
+    clearTimeout(refreshTimer);
+    refreshTimer = setTimeout(refresh, 200);
+  }
+
+  function refresh() {
+    clearTimeout(refreshTimer);
+    analysis = T.analyze(table);
+    renderFlags();
+    renderGapRows();
+    renderCheckStatus();
+    renderChecks();
+    renderSummary();
+    renderExport();
+    renderSetupSummary();
+    $("policy-hint").textContent = table.hitPolicy === "first"
+      ? "Rules are read from the top, and the first one that fits decides, so their order matters. DMN, the standard for decision tables, calls this “First”."
+      : "Every case should fit exactly one rule, so any overlap is a mistake. DMN, the standard for decision tables, calls this “Unique”.";
+    if (preview && preview.json !== JSON.stringify(table)) closePreview();
+    $("undo").disabled = !undoStack.length;
+    $("rules-empty").hidden = table.rules.length > 0;
+  }
+
+  function renderSetupSummary() {
+    const names = table.conditions.map((c, i) => conditionName(i));
+    const total = T.countCombinations(table.conditions);
+    $("setup-summary").textContent = names.length
+      ? `${count(names.length, "condition")}: ${joinList(names)}, making ${count(total, "combination")}. Outcome column: ${table.outcome || "Outcome"}${table.useHandledBy ? ", with Handled by" : ""}.`
+      : "No conditions yet.";
+  }
+
+  function setSetupOpen(open) {
+    $("setup-body").hidden = !open;
+    $("setup-summary").hidden = open;
+    $("setup-toggle").setAttribute("aria-expanded", String(open));
+    $("setup-toggle").textContent = open ? "Hide" : "Show and edit";
+  }
+
+  function renderConditions() {
+    const box = $("conditions");
+    box.replaceChildren();
+    if (!table.conditions.length) {
+      box.append(h("p", { class: "empty" }, "No conditions yet. Add one to start."));
+      return;
+    }
+    box.append(h("div", { class: "cond-head", "aria-hidden": "true" },
+      h("span", null, "Condition"), h("span", null, "Values, separated by commas"), h("span")));
+    const last = table.conditions.length - 1;
+    table.conditions.forEach((c, i) => {
+      const n = i + 1;
+      const name = h("input", { type: "text", id: `cond-name-${i}`, autocomplete: "off", "data-cond": i, "data-field": "name" });
+      name.value = c.name;
+      const values = h("input", { type: "text", id: `cond-values-${i}`, autocomplete: "off", spellcheck: "false", "data-cond": i, "data-field": "values" });
+      values.value = T.formatValues(c.values);
+      box.append(h("div", { class: "cond-row", id: `cond-row-${i}` },
+        h("div", { class: "cond-cell" }, h("label", { for: name.id, class: "cond-label" }, `Condition ${n} name`), name),
+        h("div", { class: "cond-cell" }, h("label", { for: values.id, class: "cond-label" }, `Condition ${n} values, separated by commas`), values),
+        h("div", { class: "row-actions" },
+          button("↑", { "aria-label": `Move condition ${n} up`, title: "Move up", "data-cond-action": "up", "data-cond": i }, i === 0),
+          button("↓", { "aria-label": `Move condition ${n} down`, title: "Move down", "data-cond-action": "down", "data-cond": i }, i === last),
+          button("Remove", { "aria-label": `Remove condition ${n}`, "data-cond-action": "remove", "data-cond": i }))));
+    });
+  }
+
+  function renderRules() {
+    const caption = rulesTable.querySelector("caption");
+    rulesTable.replaceChildren(caption);
+    const conds = table.conditions;
+    rulesTable.append(
+      h("thead", null, h("tr", null,
+        h("th", { scope: "col", class: "col-num" }, "Rule"),
+        ...conds.map((c, i) => h("th", { scope: "col" }, c.name || `Condition ${i + 1}`)),
+        h("th", { scope: "col" }, table.outcome || "Outcome"),
+        table.useHandledBy ? h("th", { scope: "col" }, "Handled by") : null,
+        h("th", { scope: "col" }, "Notes"),
+        h("th", { scope: "col" }, h("span", { class: "visually-hidden" }, "Move, copy or delete")))),
+      h("tbody", null, ...table.rules.map(ruleRow)),
+      h("tbody", { id: "gap-rows", class: "gap-rows" }));
+    rulesTable.parentElement.hidden = !table.rules.length;
+  }
+
+  function ruleRow(rule, i) {
+    const n = i + 1;
+    const cells = [h("th", { scope: "row", class: "col-num" }, h("span", { class: "rule-no" }, String(n)), h("span", { class: "flags", id: `flags-${i}` }))];
+    table.conditions.forEach((c, ci) => {
+      const id = `r${i}-c${ci}`;
+      const select = h("select", { id, "data-rule": i, "data-field": "when", "data-cond": ci });
+      const value = rule.when[ci];
+      select.append(h("option", { value: T.ANY }, "Any"), ...c.values.map((v) => h("option", { value: v }, v)));
+      // Keep a value that's no longer listed visible, so it can be seen and changed.
+      if (value !== T.ANY && !c.values.includes(value)) select.append(h("option", { value }, `${value} (not listed)`));
+      select.value = value;
+      select.classList.toggle("is-any", value === T.ANY);
+      cells.push(h("td", null, h("label", { for: id, class: "visually-hidden" }, `Rule ${n}, ${c.name || `condition ${ci + 1}`}`), select));
+    });
+
+    const outcome = h("input", { type: "text", id: `r${i}-outcome`, class: "outcome-input", autocomplete: "off", "data-rule": i, "data-field": "outcome" });
+    outcome.value = rule.outcome;
+    cells.push(h("td", null, h("label", { for: outcome.id, class: "visually-hidden" }, `Rule ${n}, ${table.outcome || "outcome"}`), outcome));
+
+    if (table.useHandledBy) {
+      const select = h("select", { id: `r${i}-hb`, "data-rule": i, "data-field": "handledBy" },
+        h("option", { value: "" }, "Choose…"), ...T.HANDLED_BY.map((x) => h("option", { value: x }, x)));
+      select.value = rule.handledBy;
+      cells.push(h("td", null, h("label", { for: select.id, class: "visually-hidden" }, `Rule ${n}, handled by`), select));
+    }
+
+    const notes = h("input", { type: "text", id: `r${i}-notes`, class: "notes-input", autocomplete: "off", "data-rule": i, "data-field": "notes" });
+    notes.value = rule.notes;
+    cells.push(h("td", null, h("label", { for: notes.id, class: "visually-hidden" }, `Rule ${n}, notes`), notes));
+
+    const last = table.rules.length - 1;
+    cells.push(h("td", null, h("div", { class: "row-actions" },
+      button("↑", { "aria-label": `Move rule ${n} up`, title: "Move up", "data-action": "up", "data-index": i }, i === 0),
+      button("↓", { "aria-label": `Move rule ${n} down`, title: "Move down", "data-action": "down", "data-index": i }, i === last),
+      button("Copy", { "aria-label": `Copy rule ${n}`, title: "Copy this rule to a new row below", "data-action": "duplicate", "data-index": i }),
+      button("✕", { "aria-label": `Delete rule ${n}`, title: "Delete", class: "delete", "data-action": "delete", "data-index": i }))));
+    return h("tr", { id: `rule-${i}` }, ...cells);
+  }
+
+  function renderFlags() {
+    analysis.flags.forEach((flags, i) => {
+      const box = $(`flags-${i}`);
+      if (!box) return;
+      box.replaceChildren(...flags.map((f) => h("span", { class: `flag flag--${f.level}` }, f.text)));
+      const row = $(`rule-${i}`);
+      row.classList.toggle("has-error", flags.some((f) => f.level === "error"));
+      row.classList.toggle("has-warning", !flags.some((f) => f.level === "error") && flags.length > 0);
+    });
+  }
+
+  // Gaps also show up inside the table, as dashed rows under the rules, so
+  // they're seen where they'd be fixed.
+  function renderGapRows() {
+    const body = $("gap-rows");
+    if (!body) return;
+    body.replaceChildren();
+    gapRulesShown = table.rules.length && analysis.gaps.length ? T.gapRules(table, analysis) : [];
+    gapRulesShown.slice(0, GAP_ROWS_SHOWN).forEach((rule, k) => {
+      const cases = table.conditions.reduce((n, c, i) => n * (rule.when[i] === T.ANY ? c.values.length : 1), 1);
+      const described = rule.when.map((v, i) => `${conditionName(i)} ${v}`).join(", ");
+      body.append(h("tr", { class: "gap-row" },
+        h("th", { scope: "row", class: "col-num" }, h("span", { class: "flag flag--gap" }, "Gap")),
+        ...rule.when.map((v) => h("td", null, h("span", { class: v === T.ANY ? "gap-value is-any" : "gap-value" }, v))),
+        h("td", { colspan: String(table.useHandledBy ? 3 : 2), class: "gap-text" },
+          cases === 1 ? "No rule covers this case." : `No rule covers these ${fmt(cases)} cases.`),
+        h("td", null, h("div", { class: "row-actions" },
+          button("Add rule", { "aria-label": `Add a rule for the gap: ${described}`, "data-action": "add-gap", "data-index": k })))));
+    });
+    const more = gapRulesShown.length - GAP_ROWS_SHOWN;
+    if (more > 0) {
+      const columns = table.conditions.length + (table.useHandledBy ? 5 : 4);
+      body.append(h("tr", { class: "gap-row" }, h("td", { colspan: String(columns), class: "gap-text" },
+        `…and ${count(more, "more gap")}. The checks list every one.`)));
+    }
+  }
+
+  function renderCheckStatus() {
+    const el = $("check-status");
+    const text = T.summaryLine(analysis, table);
+    // Only touch the live region when the words change, so screen readers
+    // don't repeat it after every key.
+    if (el.textContent !== text) el.textContent = text;
+    const serious = analysis.counts.error + analysis.counts.warning;
+    el.className = `check-status${serious ? " check-status--warn" : analysis.checked && table.rules.length ? " check-status--ok" : ""}`;
+  }
+
+  function renderChecks() {
+    const box = $("checks");
+    box.replaceChildren();
+    const ready = analysis.checked && table.rules.length > 0;
+    $("checks-intro").textContent = analysis.checked
+      ? `The checks test all ${count(analysis.total, "combination")} of condition values against every rule.`
+      : "";
+    const groups = [
+      { title: "Gaps", kinds: ["gap"], ok: ready && "No gaps. Every combination is covered by at least one rule." },
+      { title: "Overlaps", kinds: ["conflict", "redundant", "shadowed", "exception"],
+        ok: ready && (table.hitPolicy === "first" ? "No rule is hidden by an earlier one." : "No overlaps. No combination matches more than one rule.") },
+      { title: "Rules", kinds: ["outcome", "value", "never"], ok: table.rules.length > 0 && "Every rule has an outcome and can apply." },
+      { title: "Conditions", kinds: ["condition", "limit"], ok: false },
+    ];
+    for (const g of groups) {
+      const items = analysis.findings.filter((f) => g.kinds.includes(f.kind));
+      if (!items.length && !g.ok) continue;
+      const section = h("div", { class: "check-group" }, h("h3", { class: "section-title" }, g.title));
+      if (g.ok && !items.some((f) => f.level !== "info")) {
+        section.append(h("p", { class: "check check--ok" }, h("span", { class: "check__mark", "aria-hidden": "true" }, "✓"), " ", g.ok));
+      }
+      if (items.length) section.append(h("ul", { class: "issues" }, ...items.map(findingItem)));
+      box.append(section);
+    }
+  }
+
+  function findingItem(f) {
+    const item = h("li", { class: `issue issue--${f.level}` },
+      h("p", { class: "issue__title" }, h("span", { class: "issue__level" }, `${LEVEL[f.level]}:`), " ", f.title),
+      h("p", { class: "issue__text" }, f.message));
+    if (f.cases.length) item.append(casesTable(f.cases));
+    const actions = [];
+    if (f.kind === "gap" && table.rules.length) {
+      const add = h("button", { type: "button" }, f.cases.length === 1 ? "Add a rule for this gap" : "Add rules for the gaps");
+      add.addEventListener("click", () => addGapRules(T.gapRules(table, analysis), "adding rules for the gaps"));
+      actions.push(add);
+    }
+    const ruleIndexes = [...new Set(f.rules)];
+    if (ruleIndexes.length <= 4) {
+      for (const i of ruleIndexes) {
+        const go = h("button", { type: "button", class: "link" }, `Go to rule ${i + 1}`);
+        go.addEventListener("click", () => goToRule(i));
+        actions.push(go);
+      }
+    }
+    if (actions.length) item.append(h("p", { class: "issue__actions" }, ...actions));
+    return item;
+  }
+
+  function casesTable(cases) {
+    const shown = cases.slice(0, CASES_SHOWN);
+    const wrap = h("div", { class: "table-wrap" }, h("table", { class: "cases" },
+      h("caption", { class: "visually-hidden" }, cases.length === 1 ? "The combination" : "The combinations"),
+      h("thead", null, h("tr", null, ...table.conditions.map((c, i) => h("th", { scope: "col" }, conditionName(i))))),
+      h("tbody", null, ...shown.map((combo) => h("tr", null, ...combo.map((v) => h("td", null, v)))))));
+    if (cases.length > shown.length) wrap.append(h("p", { class: "small" }, `…and ${fmt(cases.length - shown.length)} more.`));
+    return wrap;
+  }
+
+  function staticRulesTable(t) {
+    return h("div", { class: "table-wrap" }, h("table", { class: "cases" },
+      h("caption", { class: "visually-hidden" }, "Rules after merging"),
+      h("thead", null, h("tr", null,
+        h("th", { scope: "col" }, "Rule"),
+        ...t.conditions.map((c, i) => h("th", { scope: "col" }, conditionName(i))),
+        h("th", { scope: "col" }, t.outcome || "Outcome"),
+        t.useHandledBy ? h("th", { scope: "col" }, "Handled by") : null)),
+      h("tbody", null, ...t.rules.map((r, i) => h("tr", null,
+        h("td", null, String(i + 1)),
+        ...r.when.map((v) => h("td", { class: v === T.ANY ? "muted" : null }, v)),
+        h("td", null, r.outcome),
+        t.useHandledBy ? h("td", null, r.handledBy) : null)))));
+  }
+
+  function renderSummary() {
+    const box = $("summary");
+    box.replaceChildren();
+    if (!table.useHandledBy) {
+      box.append(h("p", { class: "empty" }, "The Handled by column is off. Turn it on under Conditions and outcome to see which rules need a person."));
+      return;
+    }
+    if (!table.rules.length) {
+      box.append(h("p", { class: "empty" }, "No rules yet."));
+      return;
+    }
+    const s = T.handledBySummary(table);
+    const [rule, ai, person, notSet] = [0, 1, 2, 3].map((k) => (s.rows[k] ? s.rows[k].count : 0));
+    const parts = [`${rule} of ${count(s.total, "rule")} can run on ${rule === 1 ? "its" : "their"} own.`];
+    if (ai + person) parts.push(`${ai + person} ${ai + person === 1 ? "needs" : "need"} a person to decide${ai ? `, with an AI recommendation in ${ai}` : ""}.`);
+    if (notSet) parts.push(`${notSet} ${notSet === 1 ? "doesn't" : "don't"} say yet.`);
+    box.append(h("p", { class: "summary-line" }, parts.join(" ")));
+    box.append(h("div", { class: "table-wrap" }, h("table", { class: "summary-table" },
+      h("caption", { class: "visually-hidden" }, "Rules by how they're handled"),
+      h("thead", null, h("tr", null,
+        h("th", { scope: "col" }, "Handled by"), h("th", { scope: "col", class: "num" }, "Rules"), h("th", { scope: "col" }, "Share"))),
+      h("tbody", null, ...s.rows.map((r) => h("tr", null,
+        h("th", { scope: "row" }, r.label),
+        h("td", { class: "num" }, String(r.count)),
+        h("td", null, bar(r.share), h("span", { class: "share" }, percent(r.share)))))),
+      h("tfoot", null, h("tr", null,
+        h("th", { scope: "row" }, "Total"), h("td", { class: "num" }, String(s.total)), h("td", null, "100%"))))));
+  }
+
+  function bar(share) {
+    const fill = h("span", { class: "bar__fill" });
+    // Setting a style property from script is allowed by the page's policy;
+    // a style attribute in the HTML would not be.
+    fill.style.width = `${Math.round(share * 100)}%`;
+    return h("span", { class: "bar", "aria-hidden": "true" }, fill);
+  }
+
+  function renderWording() {
+    const box = $("wording-fields");
+    box.replaceChildren();
+    table.conditions.forEach((c, i) => {
+      const input = h("input", { type: "text", id: `phrase-${i}`, autocomplete: "off", "data-phrase": i, placeholder: T.defaultPhrase(c) });
+      input.value = c.phrase;
+      box.append(h("div", { class: "field" }, h("label", { for: input.id }, conditionName(i)), input));
+    });
+    const outcome = h("input", { type: "text", id: "phrase-outcome", autocomplete: "off", "data-phrase": "outcome", placeholder: "{value}" });
+    outcome.value = table.outcomePhrase;
+    box.append(h("div", { class: "field" }, h("label", { for: outcome.id }, `${table.outcome || "Outcome"}, after “then”`), outcome));
+  }
+
+  function renderExport() {
+    const format = $("format").value;
+    $("style-field").hidden = format !== "ac";
+    $("wording").hidden = format !== "ac";
+    $("export").value = format === "csv" ? T.toCSV(table)
+      : format === "md" ? T.toMarkdown(table)
+      : T.toAcceptanceCriteria(table, $("ac-style").value);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Helpers
+
+  function load(t) {
+    table = T.normalize(JSON.parse(JSON.stringify(t)));
+    savedJson = JSON.stringify(table);
+    showNotes([]);
+    closePreview();
+    setSetupOpen(!table.rules.length);
+    renderAll();
+  }
+
+  function readFile(file) {
+    const reader = new FileReader();
+    reader.onload = () => importText(String(reader.result), file.name);
+    reader.onerror = () => say("That file couldn't be read.", "warn");
+    reader.readAsText(file);
+  }
+
+  function importText(text, fileName) {
+    const result = T.importTable(text, table);
+    if (result.error) {
+      say(result.error, "warn");
+      return false;
+    }
+    const had = hasWork();
+    if (had) record(fileName ? `opening ${fileName}` : "importing rows");
+    if (fileName && !result.table.name) result.table.name = fileName.replace(/\.[^.]+$/, "").replace(/[-_]+/g, " ").trim();
+    load(result.table);
+    showNotes(result.notes);
+    say(`Imported ${count(table.rules.length, "rule")} with ${count(table.conditions.length, "condition")}.${had ? " Undo brings back the table you had." : ""}`, "ok");
+    return true;
+  }
+
+  function showNotes(notes) {
+    const box = $("import-notes");
+    box.replaceChildren(...notes.map((n) => h("li", null, n)));
+    box.hidden = !notes.length;
+  }
+
+  function togglePaste(open) {
+    $("paste-panel").hidden = !open;
+    $("paste-toggle").setAttribute("aria-expanded", String(open));
+    if (open) $("paste").focus();
+  }
+
+  function goToRule(i) {
+    const row = $(`rule-${i}`);
+    if (!row) return;
+    row.scrollIntoView({ block: "center" });
+    row.classList.add("flash");
+    setTimeout(() => row.classList.remove("flash"), 1600);
+    const first = row.querySelector("select, input");
+    if (first) first.focus({ preventScroll: true });
+  }
+
+  // Puts focus back in a row after it was rebuilt: the first selector that
+  // finds an enabled control wins.
+  function focusInRow(rowId, ...selectors) {
+    const row = $(rowId);
+    if (!row) return;
+    for (const sel of [...selectors, "select, input, button:not([disabled])"]) {
+      const el = [...row.querySelectorAll(sel)].find((x) => !x.disabled);
+      if (el) return el.focus();
+    }
+  }
+
+  function record(label) {
+    pushUndo(label, JSON.stringify(table));
+  }
+
+  function pushUndo(label, json) {
+    undoStack.push({ label, json });
+    if (undoStack.length > 100) undoStack.shift();
+    $("undo").disabled = false;
+  }
+
+  function hasWork() {
+    return table.rules.length > 0 || JSON.stringify(table) !== savedJson;
+  }
+
+  // Fields that edit the table. The sample picker, import and export
+  // controls change it in other ways, with their own undo steps.
+  function isTableField(el) {
+    return el.matches("input, select, textarea") && !el.closest(".top-tools, #paste-panel, .export-tools, #export");
+  }
+
+  function say(message, tone) {
+    const status = $("status");
+    status.className = `status${tone === "warn" ? " status--warn" : tone === "ok" ? " status--ok" : ""}`;
+    status.textContent = message;
+    clearTimeout(statusTimer);
+    // The message floats over the page, so it clears itself after a while.
+    statusTimer = setTimeout(() => (status.textContent = ""), tone === "warn" ? 15000 : 8000);
+  }
+
+  function copyText(text, done) {
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, () => fallbackCopy(text, done));
+    else fallbackCopy(text, done);
+  }
+
+  function fallbackCopy(text, done) {
+    const area = h("textarea", { class: "visually-hidden" });
+    area.value = text;
+    document.body.append(area);
+    area.select();
+    document.execCommand("copy");
+    area.remove();
+    done();
+  }
+
+  function conditionName(i) {
+    const c = table.conditions[i];
+    return c && c.name ? c.name : `Condition ${i + 1}`;
+  }
+
+  function swap(list, i, j) {
+    [list[i], list[j]] = [list[j], list[i]];
+  }
+
+  function slug(s) {
+    return s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60);
+  }
+
+  function joinList(items) {
+    return items.length <= 1 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
+  }
+
+  function percent(share) {
+    return `${Math.round(share * 100)}%`;
+  }
+
+  function fmt(n) {
+    return n.toLocaleString("en-US");
+  }
+
+  function count(n, word) {
+    return `${fmt(n)} ${word}${n === 1 ? "" : "s"}`;
+  }
+
+  function button(text, attrs, disabled) {
+    const b = h("button", { type: "button", ...attrs }, text);
+    b.disabled = Boolean(disabled);
+    return b;
+  }
+
+  // Builds an element. Children may be strings (added as text) or nodes.
+  function h(tag, attrs, ...children) {
+    const el = document.createElement(tag);
+    if (attrs) for (const [k, val] of Object.entries(attrs)) if (val !== null && val !== undefined) el.setAttribute(k, val);
+    for (const c of children) {
+      if (c === null || c === undefined || c === "" || c === false) continue;
+      el.append(typeof c === "string" ? document.createTextNode(c) : c);
+    }
+    return el;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Start. This runs last, so everything above is defined first.
+  // A sample can be linked to, for example from a guide: #sample=late-orders
+  const linked = (location.hash.match(/^#sample=([\w-]+)$/) || [])[1];
+  const sample = linked && T.SAMPLES.find((x) => x.id === linked);
+  load(sample ? sample.table : T.blankTable());
+})();

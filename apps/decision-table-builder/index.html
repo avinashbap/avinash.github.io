@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  The browser enforces this policy: the page can load its own files and
+  nothing else, and it cannot send data anywhere (connect-src 'none',
+  form-action 'none'). That is what keeps your rules on your computer.
+  Downloads are made in the page from a Blob, which needs no network access.
+-->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Decision Table Builder: find gaps and overlaps in business rules, privately</title>
+<meta name="description" content="Write business rules as a decision table, find the gaps and overlaps, and turn every row into a test. Free, open source, and it runs entirely in your browser.">
+<link rel="canonical" href="https://avinashba.com/apps/decision-table-builder/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Avinash Palakurthy">
+<meta property="og:title" content="Decision Table Builder: find gaps and overlaps in business rules, privately">
+<meta property="og:description" content="Write business rules as a decision table, find the gaps and overlaps, and turn every row into a test. Free, open source, and it runs entirely in your browser.">
+<meta property="og:url" content="https://avinashba.com/apps/decision-table-builder/">
+<meta property="og:image" content="https://avinashba.com/assets/images/tools/decision-table-builder.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="900">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="styles.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231D2433'/%3E%3Cpath d='M7 11h18M7 16h18M7 21h12' stroke='%23BFD0E6' stroke-width='2.5'/%3E%3Cpath d='M7 6.5h18' stroke='%23CF4F45' stroke-width='2.5'/%3E%3C/svg%3E">
+</head>
+<body>
+<a class="skip-link" href="#rules-title">Skip to the rules</a>
+
+<header class="site-header">
+  <div class="wrap">
+    <p class="brand">Decision Table Builder</p>
+    <h1>Find the gaps in your business rules</h1>
+    <p class="lede">Write business rules as a decision table, find the gaps and overlaps, and turn every row into a test.</p>
+    <p class="privacy" id="privacy">
+      <strong>Your data stays on your computer.</strong>
+      Everything runs in this browser tab. The page is locked so it can't send anything over the network,
+      and there's no account, upload or tracking. <a href="#how-private">How this works</a>
+    </p>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="toolbar top-tools" role="toolbar" aria-label="Table tools">
+    <label for="sample" class="visually-hidden">Load a sample</label>
+    <select id="sample">
+      <option value="">Try a sample…</option>
+    </select>
+    <button type="button" id="new">New table</button>
+    <label class="button" for="file">Open a CSV</label>
+    <input type="file" id="file" class="visually-hidden" accept=".csv,.tsv,.txt,text/csv,text/plain">
+    <button type="button" id="paste-toggle" aria-expanded="false" aria-controls="paste-panel">Paste from Excel</button>
+    <button type="button" id="undo" disabled>Undo</button>
+  </div>
+
+  <div id="paste-panel" class="panel" hidden>
+    <label for="paste">Rows copied from Excel</label>
+    <p class="hint" id="paste-hint">Copy the header row too. Lay the columns out like the
+      <a href="https://avinashba.com/templates/decision-table/">decision table template</a>: Rule, your conditions, the outcome, Handled by and Notes.
+      Rule, Handled by and Notes are optional. You can also drop a CSV file here.</p>
+    <textarea id="paste" spellcheck="false" autocomplete="off" autocapitalize="off" aria-describedby="paste-hint"
+      placeholder="Days late&#9;Order value&#9;Customer&#9;What happens&#9;Handled by"></textarea>
+    <div class="toolbar">
+      <button type="button" id="paste-import" class="primary">Import these rows</button>
+      <button type="button" id="paste-cancel">Cancel</button>
+    </div>
+  </div>
+
+  <p id="status" class="status" aria-live="polite"></p>
+  <ul id="import-notes" class="notes" aria-label="Notes about the import" hidden></ul>
+
+  <section class="block" aria-labelledby="setup-title">
+    <div class="block-head">
+      <h2 id="setup-title"><span class="step">1</span> Conditions and outcome</h2>
+      <button type="button" id="setup-toggle" aria-expanded="true" aria-controls="setup-body">Hide</button>
+    </div>
+    <p id="setup-summary" class="setup-summary" hidden></p>
+    <div id="setup-body">
+    <p class="hint">Conditions are what the decision depends on, such as order value or customer type. Give each one its possible values. A rule can also say <strong>Any</strong> when a condition doesn't matter for it.</p>
+
+    <div class="field name-field">
+      <label for="name">What does this table decide?</label>
+      <input type="text" id="name" autocomplete="off" placeholder="For example: which late orders to expedite">
+    </div>
+
+    <div id="conditions" class="conditions"></div>
+    <div class="toolbar">
+      <button type="button" id="add-condition">Add a condition</button>
+    </div>
+
+    <div class="setup-grid">
+      <div class="field">
+        <label for="outcome">Name of the outcome column</label>
+        <input type="text" id="outcome" autocomplete="off" placeholder="Outcome">
+      </div>
+      <div class="field check-field">
+        <input type="checkbox" id="use-handled-by">
+        <label for="use-handled-by">Add a “Handled by” column</label>
+        <p class="hint" id="handled-by-hint">For each rule, say whether it's a plain <em>Rule</em>, whether <em>AI recommends, person decides</em>, or whether a <em>Person decides</em>. See <a href="https://avinashba.com/glossary/human-in-the-loop/">human in the loop</a>.</p>
+      </div>
+    </div>
+    </div>
+  </section>
+
+  <section class="block" aria-labelledby="rules-title">
+    <div class="block-head">
+      <h2 id="rules-title" tabindex="-1"><span class="step">2</span> Rules</h2>
+      <p id="check-status" class="check-status" aria-live="polite"></p>
+      <a href="#checks-title" class="check-link">See the checks</a>
+    </div>
+    <p class="hint">One row per rule. A case is one value for each condition. <strong>Any</strong> means the condition doesn't matter.</p>
+    <fieldset class="policy" aria-describedby="policy-hint">
+      <legend>When more than one rule fits a case (the hit policy):</legend>
+      <label class="choice"><input type="radio" name="policy" value="unique"> Only one rule may match</label>
+      <label class="choice"><input type="radio" name="policy" value="first"> First match wins</label>
+      <p class="hint" id="policy-hint"></p>
+    </fieldset>
+    <div class="table-wrap rules-wrap">
+      <table id="rules" class="rules">
+        <caption class="visually-hidden">Rules</caption>
+      </table>
+    </div>
+    <p id="rules-empty" class="empty" hidden>No rules yet. Add a rule, or generate one row for every combination of values and fill in the outcomes.</p>
+    <div class="toolbar">
+      <button type="button" id="add-rule">Add a rule</button>
+      <button type="button" id="generate">Generate all combinations</button>
+    </div>
+  </section>
+
+  <section class="block" aria-labelledby="checks-title">
+    <h2 id="checks-title" tabindex="-1"><span class="step">3</span> Checks</h2>
+    <p class="hint" id="checks-intro"></p>
+    <div id="checks"></div>
+
+    <h3 class="section-title">Simplify</h3>
+    <p class="hint">Merges rules that give the same result and differ in only one condition, when together they cover all of its values. The merged rule says Any for that condition. Merges that would change any decision are skipped.</p>
+    <button type="button" id="simplify">Look for rules to merge</button>
+    <div id="simplify-preview" class="panel preview" hidden></div>
+  </section>
+
+  <section class="block" aria-labelledby="summary-title">
+    <h2 id="summary-title"><span class="step">4</span> Who handles what</h2>
+    <p class="hint">Which decisions can stay plain rules, and which need a person or help from AI. This is the template's Summary sheet.</p>
+    <div id="summary"></div>
+  </section>
+
+  <section class="block" aria-labelledby="export-title">
+    <h2 id="export-title"><span class="step">5</span> Export</h2>
+    <div class="toolbar export-tools">
+      <label for="format">Format</label>
+      <select id="format">
+        <option value="csv">CSV for Excel (template columns)</option>
+        <option value="md">Markdown table</option>
+        <option value="ac">Acceptance criteria (Given/When/Then)</option>
+      </select>
+      <span id="style-field" class="inline-field" hidden>
+        <label for="ac-style">Style</label>
+        <select id="ac-style">
+          <option value="gherkin">A scenario per rule</option>
+          <option value="sentences">A sentence per rule</option>
+        </select>
+      </span>
+      <button type="button" id="copy">Copy</button>
+      <button type="button" id="download">Download</button>
+    </div>
+    <details id="wording" class="wording" hidden>
+      <summary>Change the wording</summary>
+      <p class="hint">How each condition reads in a sentence. <code>{value}</code> stands for the rule's value, for example “an order that is {value} days late”. Leave a box empty to use the wording shown in grey.</p>
+      <div id="wording-fields" class="wording-fields"></div>
+    </details>
+    <label for="export" class="visually-hidden">Export preview</label>
+    <textarea id="export" class="export" readonly spellcheck="false"></textarea>
+  </section>
+
+  <section class="about" aria-labelledby="how-it-works">
+    <h2 id="how-it-works">How it works</h2>
+    <p>
+      A <a href="https://avinashba.com/glossary/decision-table/">decision table</a> writes business rules as rows:
+      the conditions on the left, the outcome on the right. Each row is one rule. Laying rules out this way makes
+      missing cases and contradictions easy to see, and every row becomes a test.
+    </p>
+    <ul>
+      <li><strong>Combinations.</strong> The checks list every combination of condition values. Three conditions with 2, 2 and 3 values make 2 × 2 × 3 = 12 combinations. Each one is tested against every rule.</li>
+      <li><strong>Gaps</strong> are combinations no rule matches, so nobody has said what should happen.</li>
+      <li><strong>Overlaps</strong> are combinations that two or more rules match. If the rules give the same result, the overlap is redundant. If they differ, the hit policy decides whether it's a problem.</li>
+      <li><strong>Hit policy.</strong> With “only one rule may match”, any overlap with different outcomes is a conflict. With “first match wins”, the earlier rule decides, so a later rule can be hidden for some cases, or never apply at all. The checks point out both.</li>
+      <li><strong>Simplify</strong> merges rows into one with Any only when that gives exactly the same decision for every case.</li>
+      <li><strong>Handled by</strong> shows where people stay in charge. Read more about <a href="https://avinashba.com/glossary/human-in-the-loop/">human in the loop</a>.</li>
+    </ul>
+    <p>
+      It fits the free <a href="https://avinashba.com/templates/decision-table/">decision table template for Excel</a>.
+      The CSV export uses the template's columns, and you can paste rows from its Example or Template sheet straight in.
+    </p>
+
+    <h2 id="how-private">How this keeps your data private</h2>
+    <p>
+      Decision Table Builder is a single web page. Your table lives in this browser tab and is never uploaded:
+      there's no server that could receive it. Nothing is saved either, so download an export before you close the tab.
+    </p>
+    <p>
+      You don't have to take that on trust. The page carries a Content Security Policy that tells your browser
+      to block every network request the page might try to make, so even a bug couldn't send your rules anywhere.
+      You can see the policy at the top of the page source, check the Network tab in your browser's developer tools,
+      or download the code and open it with your Wi-Fi switched off.
+    </p>
+    <p class="small">The samples are made up. Their amounts, rules and policies only illustrate how decision tables work.</p>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <p>Decision Table Builder is free and open source under the MIT license: <a href="https://github.com/avinashbap/avinash.github.io/tree/main/apps/decision-table-builder">read the code on GitHub</a>. Made by Avinash Palakurthy, <a href="https://avinashba.com/">avinashba.com</a>, where you'll find <a href="https://avinashba.com/tools/">more free tools</a>.</p>
+  </div>
+</footer>
+
+<script src="src/table.js"></script>
+<script src="src/samples.js"></script>
+<script src="src/app.js"></script>
+</body>
+</html>

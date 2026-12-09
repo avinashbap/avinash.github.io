@@ -1,0 +1,571 @@
+/*
+ * The page: reads the feature description and the four counts, then shows
+ * every number with a sentence, the 100-dot picture, the 2x2 table, the
+ * accuracy trap, the cost comparison, the trade-off explorer and a draft
+ * acceptance criterion. All the maths and wording live in src/metrics.js.
+ *
+ * Everything typed is untrusted text, so all output is built with DOM
+ * methods and textContent. No HTML strings are ever parsed.
+ */
+(function () {
+  "use strict";
+
+  const A = window.AccuracyExplainer;
+  const $ = (id) => document.getElementById(id);
+  const KEYS = ["tp", "fp", "fn", "tn"];
+  const WORD_FIELDS = ["flags", "action", "one", "many", "real"];
+  const DEFAULT_WORDS = { flags: "orders likely to ship late", action: "a planner reviews the order", one: "order", many: "orders", real: "late" };
+  const DEFAULT_TARGETS = { precision: "80", recall: "70" };
+  // Same colours as the glyphs in styles.css. They are checked for colour
+  // blindness and contrast, and every one also has its own shape.
+  const COLOR = { tp: "#1B64BE", fp: "#C47F00", fn: "#B42318", tn: "#7C8594", ink: "#1D2433", muted: "#596173", line: "#E1E5EB" };
+  // Taken from an <svg> the HTML parser made, so this file holds no URLs.
+  const SVG_NS = $("dots-svg").namespaceURI;
+
+  const output = $("output");
+  const status = $("status");
+  let timer = null;
+  let copyText = "";
+
+  // The explorer starts matched to the test results. It is only re-matched
+  // when the counts change, so moving a slider and then editing a cost
+  // doesn't throw the slider back.
+  let explorer = { key: "", start: { separation: 2, threshold: 50 }, prevalence: 0.2, matched: false, words: null };
+
+  // ---------------------------------------------------------------------------
+  // Setup
+
+  for (const s of A.SAMPLES) $("sample").append(h("option", { value: s.id }, s.label));
+
+  $("sample").addEventListener("change", (e) => {
+    const s = A.SAMPLES.find((x) => x.id === e.target.value);
+    if (s) {
+      loadSample(s);
+      history.replaceState(null, "", `#sample=${s.id}`);
+    }
+    e.target.value = "";
+  });
+
+  $("clear").addEventListener("click", () => {
+    for (const k of WORD_FIELDS) $(k).value = DEFAULT_WORDS[k];
+    for (const k of KEYS) $(k).value = "";
+    for (const id of ["unit", "cost-fa", "cost-miss", "pairs"]) $(id).value = "";
+    $("target-precision").value = DEFAULT_TARGETS.precision;
+    $("target-recall").value = DEFAULT_TARGETS.recall;
+    $("pairs-status").textContent = "";
+    document.querySelector('input[name="dots-scope"][value="all"]').checked = true;
+    explorer.key = "";
+    history.replaceState(null, "", location.pathname);
+    update();
+    $("tp").focus();
+  });
+
+  // Typing anywhere in the form recalculates, after a short pause so a
+  // screen reader isn't told about every keystroke.
+  for (const id of [...WORD_FIELDS, ...KEYS, "unit", "cost-fa", "cost-miss", "target-precision", "target-recall"]) {
+    $(id).addEventListener("input", schedule);
+  }
+
+  $("count-pairs").addEventListener("click", countPairs);
+
+  for (const radio of document.querySelectorAll('input[name="dots-scope"]')) {
+    radio.addEventListener("change", () => {
+      const read = readCounts();
+      if (read.counts) renderDots(read.counts, readWords());
+    });
+  }
+
+  $("threshold").addEventListener("input", drawExplorer);
+  $("separation").addEventListener("input", drawExplorer);
+  $("match").addEventListener("click", () => {
+    $("threshold").value = explorer.start.threshold;
+    $("separation").value = explorer.start.separation;
+    drawExplorer();
+  });
+
+  $("copy-all").addEventListener("click", (e) => copy(copyText, e.target));
+  $("copy-criterion").addEventListener("click", (e) => copy($("criterion").textContent, e.target));
+
+  // ---------------------------------------------------------------------------
+
+  function schedule() {
+    clearTimeout(timer);
+    timer = setTimeout(update, 150);
+  }
+
+  function loadSample(s) {
+    for (const k of WORD_FIELDS) $(k).value = s.words[k];
+    for (const k of KEYS) $(k).value = String(s.counts[k]);
+    $("unit").value = s.costs.unit;
+    $("cost-fa").value = String(s.costs.falseAlarm);
+    $("cost-miss").value = String(s.costs.miss);
+    $("target-precision").value = String(s.targets.precision);
+    $("target-recall").value = String(s.targets.recall);
+    $("pairs").value = "";
+    $("pairs-status").textContent = "";
+    explorer.key = "";
+    update();
+  }
+
+  function readWords() {
+    const raw = {};
+    for (const k of WORD_FIELDS) raw[k] = $(k).value;
+    return A.cleanWords(raw);
+  }
+
+  function readCounts() {
+    const counts = {};
+    let bad = 0;
+    let blank = 0;
+    for (const k of KEYS) {
+      const r = A.readCount($(k).value);
+      showError(k, r.error);
+      if (r.error) bad++;
+      else counts[k] = r.value;
+      if (!$(k).value.trim()) blank++;
+    }
+    return { counts: bad ? null : counts, bad, blank };
+  }
+
+  function showError(id, message) {
+    $(`${id}-error`).textContent = message || "";
+    if (message) $(id).setAttribute("aria-invalid", "true");
+    else $(id).removeAttribute("aria-invalid");
+  }
+
+  function setStatus(text, kind) {
+    status.className = `status status--main${kind ? ` status--${kind}` : ""}`;
+    status.textContent = text;
+  }
+
+  function update() {
+    const w = readWords();
+    relabel(w);
+    const { counts, bad, blank } = readCounts();
+    if (bad) {
+      output.hidden = true;
+      setStatus(bad === 1 ? "One count needs fixing. The message is under the box." : `${bad} counts need fixing. The messages are under the boxes.`, "warn");
+      return;
+    }
+    const m = A.metrics(counts);
+    if (!m.total) {
+      output.hidden = true;
+      setStatus(blank === 4 ? "Enter the four counts from your test, or try a sample." : `All four counts are 0. Enter how many ${w.many} fell into each box.`);
+      return;
+    }
+    output.hidden = false;
+    setStatus(`${plural(m.total, w.one, w.many)} tested: ${fmt(m.cases)} ${m.cases === 1 ? "was" : "were"} ${w.real} and the AI flagged ${fmt(m.flagged)}. The results are below.`, "ok");
+
+    const e = A.explain(counts, w);
+    $("headline-1").textContent = e.headline[0];
+    $("headline-2").textContent = e.headline[1];
+    $("facts").textContent = e.facts;
+    renderMetrics(e.items);
+    renderDots(counts, w);
+    renderMatrix(counts, w);
+    const trap = renderTrap(counts, w);
+    const costLines = renderCosts(counts, w);
+    renderExplorer(counts, w, m);
+    const crit = renderCriterion(counts, w);
+    copyText = asText(w, e, trap, costLines, crit);
+  }
+
+  // The words appear in labels as well as in results, so labels follow them.
+  function relabel(w) {
+    const out = A.outcomes(w);
+    for (const el of document.querySelectorAll("[data-outcome]")) el.textContent = out[el.dataset.outcome].label;
+    $("real-hint").textContent = `For a real case, finish the sentence "The ${w.one} was …". For example: late.`;
+    $("counts-hint").textContent = `Count what the AI did on past ${w.many} where you already know the real answer.`;
+    $("pairs-label").textContent = `One row per ${w.one}: first, was it ${w.real}? Then, did the AI flag it?`;
+    $("dots-title").textContent = `What happens to 100 ${w.many}`;
+    $("scope-all").textContent = `All ${w.many}`;
+    $("scope-cases").textContent = `Only ${w.many} that were ${w.real}`;
+    $("cost-fa-hint").textContent = `What one wrong flag costs, for example the time it takes when ${w.action}.`;
+    $("cost-miss-hint").textContent = `When ${A.withArticle(w.one)} that was ${w.real} isn't flagged. For example, a refund or an unhappy customer.`;
+    $("target-recall-label").textContent = `${cap(w.many)} that were ${w.real} that must be flagged (recall), in %`;
+    $("explorer-intro").textContent =
+      `Most AI models give each ${w.one} a score and flag the ones that score at or above a cut-off, called the threshold. ` +
+      `Raise the threshold and it flags fewer: its flags are right more often (higher precision), but more ${w.many} that were ${w.real} slip through (lower recall). Lower it and the opposite happens.`;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Every number, explained
+
+  function renderMetrics(items) {
+    $("metrics").replaceChildren(...items.map((i) =>
+      h("li", { class: `metric${i.lessUseful ? " metric--less" : ""}` },
+        h("p", { class: "metric__value" }, i.shown),
+        h("div", { class: "metric__body" },
+          h("h4", { class: "metric__title" }, i.title, i.lessUseful ? h("span", { class: "tag" }, "Less useful for business decisions") : ""),
+          h("p", { class: "metric__sentence" }, i.sentence),
+          i.detail ? h("p", { class: "metric__detail" }, i.detail) : "",
+          i.range ? h("p", { class: "metric__detail" }, i.range) : "",
+          i.note ? h("p", { class: "metric__detail" }, i.note) : "",
+          h("p", { class: "technical" }, i.technical)))));
+  }
+
+  // ---------------------------------------------------------------------------
+  // The 100-dot picture. Dots are grouped by outcome, and each outcome has
+  // its own shape as well as its own colour.
+
+  function renderDots(counts, w) {
+    const only = document.querySelector('input[name="dots-scope"]:checked').value;
+    const svg = $("dots-svg");
+    const out = A.outcomes(w);
+    const m = A.metrics(counts);
+    if (only === "cases" && !m.cases) {
+      svg.replaceChildren();
+      svg.hidden = true;
+      $("dots-legend").replaceChildren();
+      $("dots-text").textContent = `None of the ${w.many} were ${w.real}, so there's nothing to picture. Choose "All ${w.many}".`;
+      return;
+    }
+    svg.hidden = false;
+    const dots = A.perHundred(counts, only);
+    const marks = [];
+    let i = 0;
+    for (const { key, dots: n } of dots) {
+      for (let j = 0; j < n; j++, i++) marks.push(dotShape(key, 15 + (i % 10) * 30, 15 + Math.floor(i / 10) * 30));
+    }
+    svg.replaceChildren(...marks);
+    $("dots-legend").replaceChildren(...dots.map(({ key, dots: n }) =>
+      h("li", null, h("span", { class: `glyph glyph--${key}`, "aria-hidden": "true" }), ` ${out[key].short}: ${n}`)));
+    $("dots-text").textContent = A.describeDots(dots, w, only);
+  }
+
+  function dotShape(key, x, y) {
+    if (key === "tp") return s("circle", { cx: x, cy: y, r: 11, fill: COLOR.tp });
+    if (key === "fp") return s("polygon", { points: `${x},${y - 12} ${x + 12},${y} ${x},${y + 12} ${x - 12},${y}`, fill: COLOR.fp });
+    if (key === "fn") return s("circle", { cx: x, cy: y, r: 9.5, fill: "none", stroke: COLOR.fn, "stroke-width": 3 });
+    return s("circle", { cx: x, cy: y, r: 5.5, fill: COLOR.tn });
+  }
+
+  // ---------------------------------------------------------------------------
+  // The 2x2 table
+
+  function renderMatrix(c, w) {
+    const out = A.outcomes(w);
+    const m = A.metrics(c);
+    const cell = (k) => h("td", { class: "cell" },
+      h("span", { class: "cell__count" }, fmt(c[k])),
+      h("span", { class: "cell__name" }, h("span", { class: `glyph glyph--${k}`, "aria-hidden": "true" }), ` ${out[k].short}`),
+      h("span", { class: "technical" }, out[k].technical));
+    const num = (n) => h("td", { class: "num" }, fmt(n));
+    $("matrix-text").textContent = A.describeTable(c, w);
+    $("matrix").replaceChildren(h("table", { class: "matrix" },
+      h("caption", { class: "visually-hidden" }, "Test results by what the AI did and what really happened"),
+      h("thead", null, h("tr", null,
+        h("td", null, ""),
+        h("th", { scope: "col" }, `Was ${w.real}`),
+        h("th", { scope: "col" }, `Wasn't ${w.real}`),
+        h("th", { scope: "col", class: "num" }, "Total"))),
+      h("tbody", null,
+        h("tr", null, h("th", { scope: "row" }, "Flagged"), cell("tp"), cell("fp"), num(m.flagged)),
+        h("tr", null, h("th", { scope: "row" }, "Not flagged"), cell("fn"), cell("tn"), num(m.notFlagged))),
+      h("tfoot", null, h("tr", null, h("th", { scope: "row" }, "Total"), h("td", null, fmt(m.cases)), h("td", null, fmt(m.nonCases)), num(m.total)))));
+  }
+
+  // ---------------------------------------------------------------------------
+  // The accuracy trap
+
+  function renderTrap(c, w) {
+    const t = A.accuracyTrap(c, w);
+    $("trap-card").classList.toggle("card--warn", t.applies);
+    const parts = [];
+    if (t.applies) parts.push(h("p", { class: "flag-line" }, h("span", { class: "flag-line__mark", "aria-hidden": "true" }, "!"), " Watch out: accuracy flatters this AI."));
+    parts.push(...t.sentences.map((x) => h("p", null, x)));
+    parts.push(h("div", { class: "bars", role: "list", "aria-label": "Accuracy compared" },
+      bar("This AI", t.accuracy, "bar__fill--ai"),
+      bar("Never flag anything", t.neverFlag, "bar__fill--none")));
+    $("trap").replaceChildren(...parts);
+    return t.sentences;
+  }
+
+  function bar(label, rate, fillClass) {
+    const fill = h("span", { class: `bar__fill ${fillClass}` });
+    fill.style.width = `${Math.max(0, Math.min(1, rate || 0)) * 100}%`;
+    return h("div", { class: "bar", role: "listitem" },
+      h("span", { class: "bar__label" }, label),
+      h("span", { class: "bar__track" }, fill),
+      h("span", { class: "bar__value" }, A.percent(rate)));
+  }
+
+  // ---------------------------------------------------------------------------
+  // The cost of mistakes
+
+  function renderCosts(c, w) {
+    const fa = A.readAmount($("cost-fa").value);
+    const miss = A.readAmount($("cost-miss").value);
+    showError("cost-fa", fa.error);
+    showError("cost-miss", miss.error);
+    const box = $("cost-result");
+    if (fa.error || miss.error) {
+      box.replaceChildren(h("p", { class: "empty" }, "Fix the cost above to see the comparison."));
+      return [];
+    }
+    if (fa.value === null || miss.value === null) {
+      box.replaceChildren(h("p", { class: "empty" }, `Enter both costs to compare the AI with two simple rules: flag every ${w.one}, or flag none.`));
+      return [];
+    }
+    const r = A.explainCosts(c, w, fa.value, miss.value, $("unit").value);
+    const most = Math.max(...r.rows.map((x) => x.total), 0);
+    box.replaceChildren(
+      h("div", { class: "costs", role: "list" }, ...r.rows.map((row) => {
+        const fill = h("span", { class: `bar__fill ${row.key === "ai" ? "bar__fill--ai" : "bar__fill--none"}` });
+        fill.style.width = most ? `${(row.total / most) * 100}%` : "0%";
+        return h("div", { class: `cost${row.cheapest ? " cost--best" : ""}`, role: "listitem" },
+          h("p", { class: "cost__name" }, row.name, row.cheapest ? h("span", { class: "tag tag--ok" }, "Cheapest") : ""),
+          h("p", { class: "cost__note" }, row.note),
+          h("div", { class: "bar" }, h("span", { class: "bar__track" }, fill), h("span", { class: "bar__value" }, row.shown)));
+      })),
+      ...r.sentences.map((x, i) => h("p", i === 0 ? { class: "verdict" } : null, x)));
+    return r.sentences;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Trade-off explorer: made-up bell curves, not the user's data
+
+  function renderExplorer(c, w, m) {
+    const key = KEYS.map((k) => c[k]).join(",");
+    explorer.words = w;
+    explorer.prevalence = m.prevalence > 0 && m.prevalence < 1 ? m.prevalence : 0.2;
+    if (key !== explorer.key) {
+      explorer.key = key;
+      const matched = A.matchResults(m.recall, m.falseAlarmRate);
+      explorer.matched = Boolean(matched);
+      explorer.start = matched || { separation: 2, threshold: 50 };
+      $("threshold").value = explorer.start.threshold;
+      $("separation").value = explorer.start.separation;
+    }
+    $("explorer-note").textContent = explorer.matched
+      ? `It starts matched to your recall and false alarm rate, so the numbers begin close to your test, and it assumes ${A.percent(explorer.prevalence)} of ${w.many} are ${w.real}, as in your test. The curves themselves are made up.`
+      : `Your test doesn't include both ${w.many} that were ${w.real} and ${w.many} that weren't, so this starts from a typical example with ${A.percent(explorer.prevalence)} real cases.`;
+    drawExplorer();
+  }
+
+  function drawExplorer() {
+    const w = explorer.words;
+    if (!w) return;
+    const d = Number($("separation").value);
+    const t = Number($("threshold").value);
+    const p = explorer.prevalence;
+    const sim = A.simulate({ separation: d, threshold: t, prevalence: p });
+    const start = A.simulate({ ...explorer.start, prevalence: p });
+
+    $("threshold-value").textContent = String(t);
+    $("threshold").setAttribute("aria-valuetext", `${t} out of 100`);
+    $("separation-value").textContent = A.separationLabel(d);
+    $("separation").setAttribute("aria-valuetext", A.separationLabel(d));
+
+    $("readout").replaceChildren(
+      stat("Precision", A.percent(sim.precision)),
+      stat("Recall", A.percent(sim.recall)),
+      stat(`${cap(w.many)} flagged`, A.percent(sim.flagged)));
+    $("explorer-text").replaceChildren(...A.explainSimulation(sim, start, w).map((x) => h("p", null, x)));
+    drawCurves(d, t, w);
+    drawLines(d, t, p);
+  }
+
+  function stat(label, value) {
+    return h("p", { class: "stat" }, h("span", { class: "stat__value" }, value), h("span", { class: "stat__label" }, label));
+  }
+
+  // Two bell curves, each split at the threshold into the four outcomes, so
+  // the shaded areas match the colours of the dots and the table.
+  function drawCurves(d, t, w) {
+    const x = (score) => 20 + score * 5.6;
+    const base = 200;
+    const y = (height) => base - height * 145;
+    const mu = A.means(d);
+    const non = A.curve(mu.nonCases);
+    const cases = A.curve(mu.cases);
+    const area = (points, from, to, fill, opacity) => {
+      const part = points.filter(([score]) => score >= from && score <= to);
+      if (part.length < 2) return null;
+      const path = `M${x(part[0][0])},${base} ` + part.map(([score, hgt]) => `L${x(score).toFixed(1)},${y(hgt).toFixed(1)}`).join(" ") + ` L${x(part[part.length - 1][0])},${base} Z`;
+      return s("path", { d: path, fill, "fill-opacity": opacity });
+    };
+    const outline = (points, attrs) => s("path", { d: points.map(([score, hgt], i) => `${i ? "L" : "M"}${x(score).toFixed(1)},${y(hgt).toFixed(1)}`).join(" "), fill: "none", "stroke-width": 2, ...attrs });
+    const label = (text, px, py, anchor, extra) => s("text", { x: px, y: py, "text-anchor": anchor, "font-size": 15, fill: COLOR.ink, stroke: "#FFFFFF", "stroke-width": 4, "paint-order": "stroke", ...extra }, text);
+    const tx = x(t);
+    const marks = [
+      // The two kinds of mistake are drawn last, on top, so the overlap
+      // between the curves never hides a false alarm or a miss.
+      area(non, 0, t, COLOR.tn, 0.28),
+      area(cases, t, 100, COLOR.tp, 0.4),
+      area(cases, 0, t, COLOR.fn, 0.45),
+      area(non, t, 100, COLOR.fp, 0.7),
+      outline(non, { stroke: COLOR.muted, "stroke-dasharray": "6 4" }),
+      outline(cases, { stroke: COLOR.ink }),
+      s("line", { x1: x(0), x2: x(100), y1: base, y2: base, stroke: COLOR.muted, "stroke-width": 1 }),
+      ...[0, 25, 50, 75, 100].map((v) => label(String(v), x(v), base + 20, v === 0 ? "start" : v === 100 ? "end" : "middle", { fill: COLOR.muted, "font-size": 14 })),
+      label("AI score", x(50), base + 44, "middle", { fill: COLOR.muted, "font-size": 14 }),
+      s("line", { x1: tx, x2: tx, y1: 28, y2: base, stroke: COLOR.ink, "stroke-width": 2 }),
+      label(`Weren't ${w.real}`, x(mu.nonCases) - 6, y(1) - 8, "end"),
+      label(`Were ${w.real}`, x(mu.cases) + 6, y(1) - 8, "start"),
+    ];
+    // Side labels only where they fit inside the chart.
+    if (tx > 125) marks.push(label("← Not flagged", tx - 8, 20, "end", { "font-weight": 600 }));
+    if (tx < 495) marks.push(label("Flagged →", tx + 8, 20, "start", { "font-weight": 600 }));
+    $("curves").replaceChildren(...marks.filter(Boolean));
+    $("curves-caption").textContent =
+      `Scores for ${w.many} that were ${w.real} (solid line) and ${w.many} that weren't (dashed line). The AI flags everything at or above the threshold of ${t}. ` +
+      "Both curves are drawn the same height, whatever their real numbers.";
+    const out = A.outcomes(w);
+    $("curves-legend").replaceChildren(...KEYS.map((k) => h("li", null, h("span", { class: `swatch swatch--${k}`, "aria-hidden": "true" }), ` ${out[k].short}`)));
+  }
+
+  function drawLines(d, t, p) {
+    const x = (score) => 48 + score * 5.2;
+    const y = (rate) => 180 - rate * 160;
+    const points = A.sweep(d, p, 1);
+    const path = (key) => points.filter((pt) => pt[key] !== null).map((pt, i) => `${i ? "L" : "M"}${x(pt.threshold).toFixed(1)},${y(pt[key]).toFixed(1)}`).join(" ");
+    const text = (str, px, py, anchor, extra) => s("text", { x: px, y: py, "text-anchor": anchor, "font-size": 14, fill: COLOR.muted, ...extra }, str);
+    const now = A.simulate({ separation: d, threshold: t, prevalence: p });
+    const last = points[points.length - 1];
+    const marks = [
+      ...[0, 0.5, 1].flatMap((v) => [
+        s("line", { x1: x(0), x2: x(100), y1: y(v), y2: y(v), stroke: COLOR.line, "stroke-width": 1 }),
+        text(`${v * 100}%`, x(0) - 8, y(v) + 5, "end"),
+      ]),
+      ...[0, 25, 50, 75, 100].map((v) => text(String(v), x(v), 200, "middle")),
+      text("Threshold", x(50), 222, "middle"),
+      s("line", { x1: x(t), x2: x(t), y1: y(1) - 6, y2: y(0), stroke: COLOR.muted, "stroke-width": 1.5 }),
+      s("path", { d: path("precision"), fill: "none", stroke: COLOR.tp, "stroke-width": 2.5 }),
+      s("path", { d: path("recall"), fill: "none", stroke: COLOR.fn, "stroke-width": 2.5, "stroke-dasharray": "7 5" }),
+      text("Precision", x(100), y(last.precision === null ? 1 : last.precision) - 8, "end", { fill: COLOR.ink, "font-weight": 600 }),
+      text("Recall", x(100), y(last.recall) - 8, "end", { fill: COLOR.ink, "font-weight": 600 }),
+    ];
+    if (now.precision !== null) marks.push(s("circle", { cx: x(t), cy: y(now.precision), r: 5.5, fill: COLOR.tp, stroke: "#FFFFFF", "stroke-width": 2 }));
+    marks.push(s("circle", { cx: x(t), cy: y(now.recall), r: 5.5, fill: COLOR.fn, stroke: "#FFFFFF", "stroke-width": 2 }));
+    $("lines").replaceChildren(...marks);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Acceptance criterion
+
+  function renderCriterion(c, w) {
+    const read = (id) => {
+      const r = A.readAmount($(id).value);
+      const error = r.error || (r.value !== null && r.value > 100 ? "Use a number from 0 to 100." : null);
+      showError(id, error);
+      return error ? null : r.value;
+    };
+    const result = A.criterion(c, w, { precision: read("target-precision"), recall: read("target-recall") });
+    $("criterion").textContent = result.text;
+    $("criterion").hidden = !result.text;
+    $("copy-criterion").hidden = !result.text;
+    $("criterion-checks").replaceChildren(...result.sentences.map((text, i) => {
+      const check = result.checks[i];
+      if (!check) return h("li", { class: "check check--info" }, text);
+      // Met but not certain gets its own amber style; the sentence says why.
+      const kind = !check.met ? "bad" : check.sure ? "ok" : "warn";
+      return h("li", { class: `check check--${kind}` },
+        h("span", { class: "check__mark", "aria-hidden": "true" }, check.met ? "✓" : "!"), " ", text);
+    }));
+    return result;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Pasted yes/no columns
+
+  function countPairs() {
+    const r = A.countPairs($("pairs").value);
+    const box = $("pairs-status");
+    if (!r.rows) {
+      box.className = "status status--warn";
+      box.textContent = r.problems.length
+        ? `No rows could be counted. Line ${r.problems[0].line} ${r.problems[0].message}`
+        : "Paste some rows first: two yes/no values on each line.";
+      return;
+    }
+    for (const k of KEYS) $(k).value = String(r.counts[k]);
+    const lines = [`Counted ${plural(r.rows, "row", "rows")}${r.header ? ", skipping the header row" : ""}. The four boxes above are filled in.`];
+    if (r.problems.length) {
+      const shown = r.problems.slice(0, 3).map((p) => `line ${p.line} ${p.message}`).join(" ");
+      lines.push(`${plural(r.problems.length, "row was", "rows were")} skipped: ${shown}${r.problems.length > 3 ? ` And ${r.problems.length - 3} more.` : ""}`);
+    }
+    box.className = r.problems.length ? "status status--warn" : "status status--ok";
+    box.textContent = lines.join(" ");
+    explorer.key = "";
+    update();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Copying
+
+  function asText(w, e, trap, costLines, crit) {
+    const lines = [`AI Accuracy Explainer: ${w.flags}`, "", e.facts, "", ...e.headline, ""];
+    for (const i of e.items) {
+      lines.push(`${i.title} ${i.shown}`, i.sentence);
+      for (const extra of [i.detail, i.range, i.note]) if (extra) lines.push(extra);
+      lines.push("");
+    }
+    lines.push("The accuracy trap", ...trap, "");
+    if (costLines.length) lines.push("The cost of mistakes", ...costLines, "");
+    if (crit.text) lines.push("Draft acceptance criterion", crit.text, ...crit.sentences);
+    return lines.join("\n").trim();
+  }
+
+  function copy(text, button) {
+    const label = button.textContent;
+    const done = () => {
+      button.textContent = "Copied";
+      setTimeout(() => (button.textContent = label), 1500);
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, () => fallbackCopy(text, done));
+    else fallbackCopy(text, done);
+  }
+
+  // Pages opened straight from disk can't always use the clipboard API.
+  function fallbackCopy(text, done) {
+    const area = h("textarea", { class: "visually-hidden" });
+    area.value = text;
+    document.body.append(area);
+    area.select();
+    document.execCommand("copy");
+    area.remove();
+    done();
+  }
+
+  // ---------------------------------------------------------------------------
+
+  function fmt(n) {
+    return Number(n).toLocaleString("en-US");
+  }
+
+  function plural(n, one, many) {
+    return `${fmt(n)} ${n === 1 ? one : many}`;
+  }
+
+  function cap(str) {
+    return str.charAt(0).toUpperCase() + str.slice(1);
+  }
+
+  // Builds an element. Children may be strings (added as text) or nodes.
+  function h(tag, attrs, ...children) {
+    const el = document.createElement(tag);
+    if (attrs) for (const [k, val] of Object.entries(attrs)) el.setAttribute(k, val);
+    for (const c of children) {
+      if (c === null || c === undefined || c === "") continue;
+      el.append(typeof c === "string" ? document.createTextNode(c) : c);
+    }
+    return el;
+  }
+
+  // The same for SVG elements, which need their namespace.
+  function s(tag, attrs, ...children) {
+    const el = document.createElementNS(SVG_NS, tag);
+    for (const [k, val] of Object.entries(attrs || {})) el.setAttribute(k, String(val));
+    for (const c of children) el.append(typeof c === "string" ? document.createTextNode(c) : c);
+    return el;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Start. This runs last, so everything above is defined first.
+  // A sample can be linked to, for example from a guide: #sample=late-orders
+  const linked = (location.hash.match(/^#sample=([\w-]+)$/) || [])[1];
+  const sample = linked && A.SAMPLES.find((x) => x.id === linked);
+  if (sample) loadSample(sample);
+  else update();
+})();

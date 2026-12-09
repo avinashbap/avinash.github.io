@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  The browser enforces this policy: the page can load its own files and
+  nothing else, and it cannot send data anywhere (connect-src 'none',
+  form-action 'none'). That is what keeps your numbers on your computer.
+-->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Backlog Wait Calculator: how long will a new item wait?</title>
+<meta name="description" content="See how long a new item will wait in your backlog, and what would actually shorten it. A free Little's Law calculator that runs entirely in your browser.">
+<link rel="canonical" href="https://avinashba.com/apps/backlog-wait/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Avinash Palakurthy">
+<meta property="og:title" content="Backlog Wait Calculator: how long will a new item wait?">
+<meta property="og:description" content="See how long a new item will wait in your backlog, and what would actually shorten it. A free Little's Law calculator that runs entirely in your browser.">
+<meta property="og:url" content="https://avinashba.com/apps/backlog-wait/">
+<meta property="og:image" content="https://avinashba.com/assets/images/tools/backlog-wait.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="900">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="styles.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231D2433'/%3E%3Cpath d='M7 11h18M7 16h18M7 21h12' stroke='%23BFD0E6' stroke-width='2.5'/%3E%3Cpath d='M7 6.5h18' stroke='%23CF4F45' stroke-width='2.5'/%3E%3C/svg%3E">
+</head>
+<body>
+<a class="skip-link" href="#answer">Skip to the answer</a>
+
+<header class="site-header">
+  <div class="wrap">
+    <p class="brand">Backlog Wait Calculator</p>
+    <h1>How long will a new item wait in your backlog?</h1>
+    <p class="lede">See how long a new item will wait in your backlog, and what would actually shorten it. It uses Little's Law, a simple rule about queues.</p>
+    <p class="privacy" id="privacy">
+      <strong>Your data stays on your computer.</strong>
+      Everything runs in this browser tab. The page is locked so it can't send anything over the network,
+      and there's no account, upload or tracking. <a href="#how-private">How this works</a>
+    </p>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="toolbar" role="toolbar" aria-label="Calculator tools">
+    <label for="sample" class="visually-hidden">Load a sample</label>
+    <select id="sample">
+      <option value="">Try a sample…</option>
+    </select>
+    <button type="button" id="copy-link">Copy link to these numbers</button>
+    <button type="button" id="copy-summary">Copy summary as text</button>
+    <button type="button" id="reset">Start again</button>
+    <p id="toolbar-status" class="toolbar__status" aria-live="polite"></p>
+  </div>
+
+  <div class="top">
+    <section class="panel" aria-labelledby="queue-title">
+      <h2 id="queue-title" class="panel__title">Your queue</h2>
+      <div class="fields">
+        <div class="field field--wide">
+          <label for="name">What's waiting?</label>
+          <input type="text" id="name" maxlength="80" autocomplete="off" aria-describedby="name-help">
+          <p class="field__help" id="name-help">A few words to describe the queue, for example "stories waiting for sign-off".</p>
+        </div>
+
+        <div class="field">
+          <label for="waiting">Items waiting now</label>
+          <input type="text" id="waiting" inputmode="numeric" autocomplete="off" aria-describedby="waiting-help waiting-error">
+          <p class="field__help" id="waiting-help">Count what's in the queue today. Leave out items someone is already working on.</p>
+          <p class="field__error" id="waiting-error" hidden></p>
+        </div>
+
+        <div class="field">
+          <label for="period">Period</label>
+          <select id="period" aria-describedby="period-help">
+            <option value="week">Week</option>
+            <option value="sprint">Two-week sprint</option>
+            <option value="month">Month</option>
+            <option value="custom">Custom number of days</option>
+          </select>
+          <p class="field__help" id="period-help">The stretch of time your rates cover.</p>
+          <div class="field__sub" id="days-field" hidden>
+            <label for="days">Days in a period</label>
+            <input type="text" id="days" inputmode="numeric" autocomplete="off" aria-describedby="days-error">
+            <p class="field__error" id="days-error" hidden></p>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="finished">Items finished <span class="js-each">each week</span></label>
+          <input type="text" id="finished" inputmode="decimal" autocomplete="off" aria-describedby="finished-help finished-error">
+          <p class="field__help" id="finished-help">Your throughput: how many leave the queue because they're decided, done or closed. Average the last four to eight periods.</p>
+          <p class="field__error" id="finished-error" hidden></p>
+        </div>
+
+        <div class="field">
+          <label for="arrivals">New items arriving <span class="js-each">each week</span></label>
+          <input type="text" id="arrivals" inputmode="decimal" autocomplete="off" aria-describedby="arrivals-help arrivals-error">
+          <p class="field__help" id="arrivals-help">Optional. How many join the queue. Leave it blank if you don't know.</p>
+          <p class="field__error" id="arrivals-error" hidden></p>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel answer" id="answer" tabindex="-1" aria-labelledby="answer-title">
+      <h2 id="answer-title" class="panel__title">The wait</h2>
+      <p class="kicker" id="queue-name"></p>
+      <p class="headline" id="headline"></p>
+      <div id="answer-body">
+        <p class="formula" id="formula"></p>
+        <ul class="stats" id="stats"></ul>
+        <p class="note" id="trend-note" hidden></p>
+      </div>
+    </section>
+  </div>
+
+  <section class="panel" id="projection" aria-labelledby="projection-title" hidden>
+    <h2 id="projection-title" class="panel__title">The next 12 weeks</h2>
+    <p id="projection-summary" class="summary"></p>
+    <ul class="legend" id="legend" aria-label="Lines in the charts"></ul>
+    <div class="charts" id="charts"></div>
+    <p class="small" id="chart-help">Point at a chart, or select it with the Tab key and use the arrow keys, to read each period.</p>
+    <button type="button" id="table-toggle" aria-expanded="false" aria-controls="projection-table">Show the numbers as a table</button>
+    <div class="table-wrap" id="projection-table" hidden></div>
+  </section>
+
+  <section class="panel" id="whatif" aria-labelledby="whatif-title">
+    <h2 id="whatif-title" class="panel__title">What would shorten the wait?</h2>
+    <p class="intro">Try three changes you can actually make. Each one works on a different part of the queue: how fast items leave, how many come in, and how many are already there.</p>
+    <div class="whatif">
+      <div class="levers">
+        <div class="lever">
+          <label for="finishMore-range">Finish more <span class="js-each">each week</span></label>
+          <p class="field__help" id="finishMore-help">Decide or complete items faster, for example by deciding in a working session instead of by email.</p>
+          <div class="lever__controls">
+            <input type="range" id="finishMore-range" min="0" max="200" step="5" aria-describedby="finishMore-help finishMore-effect">
+            <label for="finishMore" class="visually-hidden">Percent more finished</label>
+            <input type="text" id="finishMore" class="lever__number" inputmode="decimal" autocomplete="off" aria-describedby="finishMore-error">
+            <span class="lever__unit" aria-hidden="true">%</span>
+          </div>
+          <p class="lever__effect" id="finishMore-effect"></p>
+          <p class="field__error" id="finishMore-error" hidden></p>
+        </div>
+
+        <div class="lever">
+          <label for="fewerIn-range">Let fewer new items in</label>
+          <p class="field__help" id="fewerIn-help">Send fewer items into the queue, for example by holding back items that aren't ready or saying no sooner.</p>
+          <div class="lever__controls">
+            <input type="range" id="fewerIn-range" min="0" max="100" step="5" aria-describedby="fewerIn-help fewerIn-effect">
+            <label for="fewerIn" class="visually-hidden">Percent fewer arriving</label>
+            <input type="text" id="fewerIn" class="lever__number" inputmode="decimal" autocomplete="off" aria-describedby="fewerIn-error">
+            <span class="lever__unit" aria-hidden="true">%</span>
+          </div>
+          <p class="lever__effect" id="fewerIn-effect"></p>
+          <p class="field__error" id="fewerIn-error" hidden></p>
+        </div>
+
+        <div class="lever">
+          <label for="remove-range">Remove stale items now</label>
+          <p class="field__help" id="remove-help">Close items nobody needs any more, such as duplicates or ideas that have gone cold. They leave the queue today.</p>
+          <div class="lever__controls">
+            <input type="range" id="remove-range" min="0" max="30" step="1" aria-describedby="remove-help remove-effect">
+            <label for="remove" class="visually-hidden">Number of stale items to remove</label>
+            <input type="text" id="remove" class="lever__number" inputmode="numeric" autocomplete="off" aria-describedby="remove-error">
+            <span class="lever__unit" aria-hidden="true">items</span>
+          </div>
+          <p class="lever__effect" id="remove-effect"></p>
+          <p class="field__error" id="remove-error" hidden></p>
+        </div>
+      </div>
+
+      <div class="whatif__results" id="whatif-results">
+        <p class="note" id="assumption" hidden></p>
+        <div class="table-wrap">
+          <table class="compare" id="compare">
+            <caption>Today's rates compared with your changes</caption>
+          </table>
+        </div>
+        <div class="table-wrap" id="levers-wrap">
+          <table id="levers-table">
+            <caption>Each change on its own</caption>
+          </table>
+        </div>
+        <p class="best" id="best"></p>
+      </div>
+    </div>
+
+    <div class="callout">
+      <h3>Why adding people often doesn't help</h3>
+      <p>
+        More people only shorten the wait if they do the slow step. When items are waiting for a decision,
+        extra analysts write more stories for the same few people to sign off, so more items arrive and the
+        queue grows. Deciding faster, or letting fewer items in, is what shortens the wait.
+      </p>
+      <p id="people"></p>
+    </div>
+  </section>
+
+  <p id="live" class="visually-hidden" aria-live="polite"></p>
+
+  <section class="about" aria-labelledby="how-it-works">
+    <h2 id="how-it-works">About Little's Law</h2>
+    <p>
+      In 1961 John Little proved a simple rule about queues. In a stable system, over the long run:
+    </p>
+    <p class="formula-block">Average items waiting = arrival rate × average time each item waits</p>
+    <p>Turn it around and you get a quick estimate of how long a new item will wait:</p>
+    <p class="formula-block">Average wait ≈ items waiting ÷ items finished per period</p>
+    <p>
+      The number finished per period is often called <strong>throughput</strong>. Count the items that left the
+      queue in each of the last four to eight periods and take the average.
+    </p>
+
+    <h2>A worked example</h2>
+    <p>
+      Say 30 stories are waiting for business sign-off, and the business signs off about 10 a week.
+      30 ÷ 10 = 3, so a story that joins the queue today will wait about 3 weeks for its decision.
+    </p>
+    <p>
+      Now say 12 new stories arrive each week. Two more arrive than leave, so the queue grows by 2 a week.
+      After 12 weeks there are 54 waiting, and the wait has grown to about 5.5 weeks. A faster sign-off,
+      such as deciding in a weekly working session, is what turns that around.
+    </p>
+
+    <h2>What it can't tell you</h2>
+    <ul>
+      <li><strong>It's a long-run average.</strong> Real weeks are lumpy. Use averages over several periods, not last week's number.</li>
+      <li><strong>It assumes a stable system,</strong> where about as many items arrive as leave. When that isn't true, the wait changes as the queue changes, which is why this calculator projects the next 12 periods instead of giving one number.</li>
+      <li><strong>It's not a promise for any single item.</strong> Some items wait longer than the average and some less.</li>
+      <li><strong>It assumes first in, first out.</strong> If urgent items jump the queue, everything else waits longer than the average suggests.</li>
+      <li><strong>The projection is a smooth flow.</strong> It spreads arrivals and finishes evenly across each period and doesn't model holidays, bursts or items that are never finished.</li>
+    </ul>
+
+    <h2>Read more</h2>
+    <ul>
+      <li><a href="https://avinashba.com/glossary/littles-law/">Little's Law</a> in the avinashba.com glossary</li>
+      <li><a href="https://avinashba.com/why-our-ba-backlog-kept-growing/">Why BA backlogs keep growing (and it's usually not the analysts)</a>, the article this calculator comes from</li>
+    </ul>
+
+    <h2 id="how-private">How this keeps your data private</h2>
+    <p>
+      Backlog Wait Calculator is a single web page. The sums run in JavaScript inside your browser, and
+      nothing is uploaded: there's no server that could receive your numbers.
+    </p>
+    <p>
+      You don't have to take that on trust. The page carries a Content Security Policy that tells your
+      browser to block every network request the page might try to make, so even a bug couldn't send your
+      numbers anywhere. You can see the policy at the top of the page source, check the Network tab in your
+      browser's developer tools, or download the code and open it with your Wi-Fi switched off.
+    </p>
+    <p>
+      To make links shareable, your numbers are kept in the page address after the # sign. Browsers never
+      send that part of an address to a server. Anyone you share the link with can see the numbers, and so
+      can your browser history.
+    </p>
+    <p class="small">The samples are made up. Any resemblance to a real team's numbers is a coincidence.</p>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <p>Backlog Wait Calculator is free and open source under the MIT license: <a href="https://github.com/avinashbap/avinash.github.io/tree/main/apps/backlog-wait">read the code on GitHub</a>. Made by Avinash Palakurthy, <a href="https://avinashba.com/">avinashba.com</a>, where you'll find <a href="https://avinashba.com/tools/">more free tools</a>.</p>
+  </div>
+</footer>
+
+<script src="src/queue.js"></script>
+<script src="src/explain.js"></script>
+<script src="src/state.js"></script>
+<script src="src/samples.js"></script>
+<script src="src/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,11 @@
+{
+  "name": "ai-accuracy-explainer",
+  "version": "0.1.0",
+  "description": "Turn an AI feature's test results into plain English, so the business can decide if it's good enough.",
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "test": "node --test",
+    "start": "node scripts/serve.mjs"
+  }
+}

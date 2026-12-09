@@ -1,0 +1,91 @@
+# Story Checker
+
+Check user stories and acceptance criteria before refinement, privately, in your browser.
+
+Paste one or more user stories, each with its acceptance criteria, and Story Checker shows:
+
+- **A verdict for each story**: Ready for refinement, Needs a little work, or Needs rework.
+- **Findings**, sorted into problems, things worth a look, and what's already good. Each one has a plain-English reason and a concrete suggestion, such as "Give a number someone can measure, for example 'within 2 seconds'".
+- **The story with its weak spots marked**, such as vague words, a goal that joins two stories, or a mention of other work it depends on. Each kind of mark has its own underline style, so the marks don't rely on color.
+- **An INVEST summary**: whether the story looks Independent, Negotiable, Valuable, Estimable, Small and Testable, as far as the text can show.
+- **A report** you can copy or download as Markdown, ready to paste into a wiki, a ticket or a chat.
+
+Refinement is the session where a team talks through upcoming stories before they start work. The checks are rules, not AI, and they're prompts for that conversation, not a grade.
+
+## Your data never leaves your computer
+
+Story Checker is one static web page with no server behind it. Your stories are read by JavaScript in your own browser tab.
+
+You don't have to take that on trust:
+
+- The page sets a [Content Security Policy](https://developer.mozilla.org/en-US/docs/Web/HTTP/CSP) with `connect-src 'none'` and `form-action 'none'`. Your browser blocks every network request the page might try to make, so even a bug couldn't send your stories anywhere. The policy is at the top of [`index.html`](index.html).
+- There are no dependencies, no analytics, no fonts or scripts from other sites, and no build step. What you read in `src/` is exactly what runs.
+- It works offline. Download this repository, open `apps/story-checker/index.html` in a browser, and switch off your Wi-Fi.
+
+## What it checks
+
+| Area | What it looks for |
+| --- | --- |
+| Story shape | A role ("As a …"), a goal ("I want …") and a reason ("so that …"); a role too general to picture, such as "user", "customer" or "admin"; a "so that" that only repeats the goal |
+| Vague words | Words nobody can test, such as fast, easy, user-friendly, intuitive, seamless, some, several, appropriate, as needed, and/or, TBD and "should be able to", in the story and the criteria |
+| Size | A goal that joins two actions with "and" or "or", more than 8 criteria, or a story sentence over 50 words |
+| Design in the goal | Screen and technology words such as button, dropdown, click, page, field, database or API, which settle the design before the team has talked about the need |
+| Dependencies | "Depends on", "blocked by", "after the … story", "once the … is done", and anything under a "Dependencies:" heading |
+| Acceptance criteria | None at all; a Given/When/Then scenario with no "Then"; a criterion with no result someone could see or check; no unhappy path, meaning nothing about what happens when something goes wrong |
+
+It reads stories written as "As a …, I want …, so that …", in any case, with commas or line breaks, and with variations such as "I need", "I'd like to", "so I can" and "In order to …, as a …, I want …". A title line just above "As a" is picked up as the story's title.
+
+Separate stories with a blank line before the next "As a …", or with a line of three dashes (`---`). Criteria can be bullets (`-`, `*`, `•`), numbered lines, checkboxes, `AC1:` labels, plain lines under an "Acceptance criteria:" heading, or Given/When/Then scenarios. Lines under headings such as "Notes:", "Out of scope:" or "Dependencies:" are kept as notes, not criteria.
+
+The verdict is simple on purpose: **Needs rework** if there's at least one problem, **Needs a little work** if there are only things worth a look, and **Ready for refinement** if nothing is flagged.
+
+## Use it
+
+- Online: https://avinashba.com/apps/story-checker/
+- Offline: download the repository (Code, then Download ZIP) and open `apps/story-checker/index.html`.
+- Link straight to a sample with `#sample=<id>`, for example `index.html#sample=online-shop`. The ids are in [`src/samples.js`](src/samples.js).
+
+To learn more about the ideas behind the checks, see [what a user story is](https://avinashba.com/glossary/user-story/), [what acceptance criteria are](https://avinashba.com/glossary/acceptance-criteria/) and the [Definition of Ready checklist](https://avinashba.com/templates/definition-of-ready/).
+
+## Develop
+
+No install needed. Node.js 18 or later runs the tests and a local server:
+
+```
+node --test
+node scripts/serve.mjs
+```
+
+The server listens on port 4301. Pass another port as the first argument if you need to.
+
+| File | What it does |
+| --- | --- |
+| `src/rules.js` | Every word list and limit the checks use. Edit this file to teach the checker new words. |
+| `src/parse.js` | Splits pasted text into stories and reads each one: title, role, goal, reason, criteria and notes |
+| `src/check.js` | Runs the checks and builds the findings, the INVEST summary and the verdict for each story |
+| `src/report.js` | Builds the Markdown report |
+| `src/samples.js` | Made-up sample stories |
+| `src/app.js` | The page. It builds everything with DOM methods, never `innerHTML`, because pasted text is untrusted. |
+
+### Adding words and checks
+
+Most improvements are a one-line change to [`src/rules.js`](src/rules.js):
+
+- **A new vague word**: add it to the `words` list of the right group in `VAGUE`, for example `"blazing fast"` under `speed`. Matching ignores case and works on whole words, and a space in a phrase matches any spacing. List each form you want ("quick", "quickly"), because other forms aren't guessed.
+- **A false alarm**: add the longer, harmless phrase to the group's `except` list. That's how "customer support" and "how many" are left alone.
+- **A new kind of vagueness**: add a group to `VAGUE` with an `id`, a `title`, the `words`, a `why` (the reason shown to the user) and a `suggest` (what to do instead). Set `severity: "problem"` if it should block a story from being ready.
+- **Generic roles, design words, dependency patterns, unhappy-path words and result words** each have their own list with a comment explaining it.
+
+Then run `node --test`. One test checks that every word in every vague list is matched, so a typo shows up straight away. Please add a test in `test/` for any new kind of check.
+
+Contributions are welcome, especially more vague words, better suggestions and story formats the parser doesn't read yet, such as job stories ("When …, I want …, so I can …").
+
+## Limitations
+
+The checks match words, so they can't tell what you meant. A "table" in a restaurant booking story isn't a design choice, and some flags will be wrong for your context. Some INVEST qualities, Independent, Negotiable and Estimable especially, really need the team's conversation; the marks only reflect what the text shows. Story Checker reads English only.
+
+The sample stories are made up. Any resemblance to real products, companies or people is a coincidence.
+
+## License
+
+[MIT](LICENSE)

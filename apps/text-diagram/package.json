@@ -1,0 +1,11 @@
+{
+  "name": "text-to-diagram",
+  "version": "0.1.0",
+  "description": "Type a few lines and get a clean sequence or state diagram, privately, in your browser.",
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "test": "node --test",
+    "start": "node scripts/serve.mjs"
+  }
+}

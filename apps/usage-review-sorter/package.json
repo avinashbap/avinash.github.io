@@ -1,0 +1,11 @@
+{
+  "name": "usage-review-sorter",
+  "version": "0.1.0",
+  "description": "Sort every screen, report and job of an old system into migrate, redesign, automate or retire, privately, in your browser.",
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "test": "node --test",
+    "start": "node scripts/serve.mjs"
+  }
+}

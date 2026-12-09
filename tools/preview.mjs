@@ -80,6 +80,8 @@ if (existsSync(glossaryDir)) {
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 cpSync(join(root, "assets"), join(out, "assets"), { recursive: true });
+// The browser tools in apps/ are plain files, copied as they are.
+if (existsSync(join(root, "apps"))) cpSync(join(root, "apps"), join(out, "apps"), { recursive: true });
 
 for (const post of site.posts) await writePage(post, post.content);
 for (const term of site.glossary) await writePage(term, term.content);
@@ -108,7 +110,7 @@ for (const file of pageFiles) {
 console.log(`Preview built in ${out} (${site.posts.length} posts${includeFuture ? ", including future ones" : ""}, ${site.glossary.length} glossary terms, ${pageCount} pages)`);
 
 if (port) {
-  const types = { ".html": "text/html; charset=utf-8", ".css": "text/css", ".png": "image/png", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".jpg": "image/jpeg", ".webmanifest": "application/manifest+json" };
+  const types = { ".html": "text/html; charset=utf-8", ".css": "text/css", ".js": "text/javascript", ".png": "image/png", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".jpg": "image/jpeg", ".webmanifest": "application/manifest+json" };
   createServer((req, res) => {
     let path = join(out, decodeURIComponent(new URL(req.url, "http://x").pathname));
     if (existsSync(path) && statSync(path).isDirectory()) path = join(path, "index.html");

@@ -137,6 +137,12 @@ defaults:
 exclude:
   - tools
   - README.md
+  # The browser tools in apps/ are served as plain files. Their tests, local
+  # server script and READMEs stay in the repository but not on the site.
+  - apps/*/README.md
+  - apps/*/package.json
+  - apps/*/scripts
+  - apps/*/test
   - Gemfile
   - Gemfile.lock
   - vendor

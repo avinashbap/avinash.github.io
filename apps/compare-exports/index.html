@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  The browser enforces this policy: the page can load its own files and
+  nothing else, and it cannot send data anywhere (connect-src 'none',
+  form-action 'none'). That is what keeps your files on your computer.
+-->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Compare Two Exports: compare two CSV files row by row, privately</title>
+<meta name="description" content="Compare two CSV exports row by row, privately, in your browser. See added, removed and changed rows and which columns changed. Made for data migrations and system cutovers. Free and open source.">
+<link rel="canonical" href="https://avinashba.com/apps/compare-exports/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Avinash Palakurthy">
+<meta property="og:title" content="Compare Two Exports: compare two CSV files row by row, privately">
+<meta property="og:description" content="Compare two CSV exports row by row, privately, in your browser. See added, removed and changed rows and which columns changed. Made for data migrations and system cutovers. Free and open source.">
+<meta property="og:url" content="https://avinashba.com/apps/compare-exports/">
+<meta property="og:image" content="https://avinashba.com/assets/images/tools/compare-exports.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="900">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="styles.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231D2433'/%3E%3Cpath d='M7 11h18M7 16h18M7 21h12' stroke='%23BFD0E6' stroke-width='2.5'/%3E%3Cpath d='M7 6.5h18' stroke='%23CF4F45' stroke-width='2.5'/%3E%3C/svg%3E">
+</head>
+<body>
+<a class="skip-link" href="#results">Skip to results</a>
+
+<header class="site-header">
+  <div class="wrap">
+    <p class="brand">Compare Two Exports</p>
+    <h1>Compare two CSV exports row by row</h1>
+    <p class="lede">Load an export from the old system and the same export from the new one. See which rows were added, removed or changed, and which columns changed most. Made for data migrations and system cutovers.</p>
+    <p class="privacy" id="privacy">
+      <strong>Your data stays on your computer.</strong>
+      Everything runs in this browser tab. The page is locked so it can't send anything over the network,
+      and there's no account, upload or tracking. <a href="#how-private">How this works</a>
+    </p>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="input" aria-labelledby="files-title">
+    <div class="step-head">
+      <h2 id="files-title" class="step-title">1. Load two exports</h2>
+      <div class="toolbar" role="toolbar" aria-label="File tools">
+        <label for="sample" class="visually-hidden">Load a sample</label>
+        <select id="sample">
+          <option value="">Try a sample…</option>
+        </select>
+        <button type="button" id="swap">Swap Before and After</button>
+        <button type="button" id="clear">Clear both</button>
+      </div>
+    </div>
+
+    <div class="sides">
+      <div class="side" id="panel-before">
+        <p class="side__title"><label for="text-before">Before</label> <span class="side__hint">for example, the old system</span></p>
+        <div class="toolbar">
+          <input type="file" id="file-before" class="visually-hidden" accept=".csv,.tsv,.txt,.psv,.dat,text/csv,text/plain,text/tab-separated-values">
+          <label class="button" for="file-before">Open a file</label>
+          <label for="delimiter-before" class="field-label">Delimiter</label>
+          <select id="delimiter-before"></select>
+        </div>
+        <textarea id="text-before" spellcheck="false" autocomplete="off" autocapitalize="off" aria-describedby="status-before"
+          placeholder="Paste CSV here, or drop a file. Text copied from a spreadsheet works too."></textarea>
+        <div class="file-badge" id="badge-before" hidden>
+          <p id="badge-text-before"></p>
+          <button type="button" id="remove-before">Remove this file</button>
+        </div>
+        <p id="status-before" class="status" aria-live="polite"></p>
+        <ul id="issues-before" class="issues"></ul>
+      </div>
+
+      <div class="side" id="panel-after">
+        <p class="side__title"><label for="text-after">After</label> <span class="side__hint">for example, the new system</span></p>
+        <div class="toolbar">
+          <input type="file" id="file-after" class="visually-hidden" accept=".csv,.tsv,.txt,.psv,.dat,text/csv,text/plain,text/tab-separated-values">
+          <label class="button" for="file-after">Open a file</label>
+          <label for="delimiter-after" class="field-label">Delimiter</label>
+          <select id="delimiter-after"></select>
+        </div>
+        <textarea id="text-after" spellcheck="false" autocomplete="off" autocapitalize="off" aria-describedby="status-after"
+          placeholder="Paste CSV here, or drop a file. Text copied from a spreadsheet works too."></textarea>
+        <div class="file-badge" id="badge-after" hidden>
+          <p id="badge-text-after"></p>
+          <button type="button" id="remove-after">Remove this file</button>
+        </div>
+        <p id="status-after" class="status" aria-live="polite"></p>
+        <ul id="issues-after" class="issues"></ul>
+      </div>
+    </div>
+  </section>
+
+  <section id="setup" class="setup" aria-labelledby="setup-title" hidden>
+    <h2 id="setup-title" class="step-title">2. Match rows and columns</h2>
+    <p id="key-note" class="note"></p>
+
+    <details id="columns-details" class="columns">
+      <summary id="columns-summary">Columns and key</summary>
+      <p class="small">
+        The <strong>key</strong> is the column that identifies each row, such as a customer number. Rows with the same
+        key in both files are compared with each other. Pick two key columns if one isn't enough, for example an order
+        number and a line number. Columns are paired by name, ignoring case, spaces and punctuation. Change any pairing,
+        or untick Compare to leave a column out.
+      </p>
+      <div class="table-wrap">
+        <table class="columns-table">
+          <caption class="visually-hidden">Column pairs and key</caption>
+          <thead>
+            <tr><th scope="col">Before column</th><th scope="col">After column</th><th scope="col">Key</th><th scope="col">Compare</th><th scope="col">Values</th></tr>
+          </thead>
+          <tbody id="columns-body"></tbody>
+        </table>
+      </div>
+    </details>
+
+    <fieldset class="rules">
+      <legend>What counts as the same</legend>
+      <p class="small rules__intro">With every rule off, every character counts. Turn on the rules for differences you expect and don't care about.</p>
+      <div class="rules__grid">
+        <div class="rules__group">
+          <label class="check"><input type="checkbox" id="opt-trim"> <span>Trim spaces at the start and end of values</span></label>
+          <label class="check"><input type="checkbox" id="opt-case"> <span>Ignore upper and lower case</span></label>
+          <label class="check"><input type="checkbox" id="opt-empty"> <span>Treat empty and missing as equal <span class="muted">(an empty value, NULL, or no value at all)</span></span></label>
+        </div>
+        <div class="rules__group">
+          <label class="check"><input type="checkbox" id="opt-numbers"> <span>Compare numbers as numbers <span class="muted">(1.0 equals 1, and 007 equals 7)</span></span></label>
+          <label class="check check--sub"><input type="checkbox" id="opt-thousands" disabled> <span>Also allow thousands separators <span class="muted">(1,234.50 equals 1234.5)</span></span></label>
+        </div>
+        <div class="rules__dates">
+          <label for="opt-dates">Dates written in different formats</label>
+          <select id="opt-dates">
+            <option value="">Compare as text</option>
+            <option value="mdy">Same date, month first: 03/04/2026 is March 4</option>
+            <option value="dmy">Same date, day first: 03/04/2026 is 3 April</option>
+          </select>
+          <p class="small">Understands dates like 2026-03-04, 03/04/2026, 4 Mar 2026 and Mar 4, 2026. A time of midnight is ignored. Time zones aren't understood.</p>
+        </div>
+      </div>
+    </fieldset>
+  </section>
+
+  <div id="progress-box" class="progress" hidden>
+    <label for="progress" id="progress-label">Working…</label>
+    <progress id="progress" max="100" value="0"></progress>
+  </div>
+  <p id="status" class="status status--main" aria-live="polite"></p>
+  <p id="announce" class="visually-hidden" aria-live="polite"></p>
+
+  <section id="results" class="results" aria-labelledby="results-title" tabindex="-1" hidden>
+    <h2 id="results-title" class="step-title">3. Results</h2>
+    <p id="verdict" class="verdict"></p>
+    <dl id="counts" class="counts"></dl>
+    <div id="notes"></div>
+
+    <h3 class="section-title">Changes per column</h3>
+    <div id="column-changes"></div>
+
+    <h3 class="section-title" id="differences-title">Differences</h3>
+    <div class="filters" role="group" aria-labelledby="differences-title">
+      <span class="field">
+        <label for="filter-kind">Show</label>
+        <select id="filter-kind"></select>
+      </span>
+      <span class="field">
+        <label for="filter-column">Column</label>
+        <select id="filter-column"></select>
+      </span>
+      <span class="field">
+        <label for="filter-key">Find a key</label>
+        <input type="search" id="filter-key" autocomplete="off" spellcheck="false">
+      </span>
+      <label class="check"><input type="checkbox" id="show-all"> <span>Show unchanged columns</span></label>
+      <button type="button" id="export">Export these differences as CSV</button>
+    </div>
+    <p id="page-info" class="small"></p>
+    <div class="table-wrap">
+      <table class="diff-table" id="diff-table">
+        <caption class="visually-hidden">Differences between Before and After</caption>
+        <thead id="diff-head"></thead>
+        <tbody id="diff-body"></tbody>
+      </table>
+    </div>
+    <nav class="pager" id="pager" aria-label="Pages of differences" hidden>
+      <button type="button" id="prev">Previous page</button>
+      <span id="page-number"></span>
+      <button type="button" id="next">Next page</button>
+    </nav>
+    <p class="small">Row numbers count the header as row 1, the way a spreadsheet does.</p>
+  </section>
+
+  <section class="about" aria-labelledby="about-title">
+    <h2 id="about-title">About this tool</h2>
+    <h3>Why compare exports in a migration</h3>
+    <p>
+      When you move data from an old system to a new one, you need proof that nothing was lost or changed on the way.
+      That check is called <strong>reconciliation</strong>: you put the same records from both systems side by side and
+      explain every difference. Some differences are expected, such as a number written as 12,000.00 instead of 12000.
+      Others are real problems, such as a customer who never arrived or a value that was cut short. Finding them before
+      the old system is switched off costs far less than finding them after.
+    </p>
+    <p>
+      This tool does the side-by-side part. Export the same report or table from each system as CSV, load both files,
+      and you get a list of every difference to explain, plus a CSV of them to share with your team.
+    </p>
+
+    <h3>How it works</h3>
+    <ul>
+      <li><strong>Reading the files.</strong> It works out the delimiter (comma, semicolon, tab or pipe), handles values in quotes that contain commas, quote marks or line breaks, and copes with Windows or Unix line endings and a byte-order mark. If a file isn't UTF-8, it's read as Windows-1252, which most older Windows systems use.</li>
+      <li><strong>Pairing columns.</strong> Columns are paired by name, ignoring case, spaces and punctuation, so Customer ID pairs with customer_id. You can change any pairing or leave a column out.</li>
+      <li><strong>Pairing rows.</strong> Rows are paired by their key. The tool suggests a key that is unique in both files. If a key value appears more than once, those rows are listed as key problems instead of being paired by guesswork.</li>
+      <li><strong>Deciding what changed.</strong> By default every character counts. The rules let you ignore differences you expect, such as spaces, letter case, or how numbers and dates are written. Changes that only one of these rules would hide are marked as formatting, so you can tell them apart from real changes.</li>
+    </ul>
+
+    <h2 id="how-private">How this keeps your data private</h2>
+    <p>
+      Compare Two Exports is a single web page. When you paste or open a file, the page reads it with JavaScript inside
+      your browser. Nothing is uploaded: there's no server that could receive it.
+    </p>
+    <p>
+      You don't have to take that on trust. The page carries a Content Security Policy that tells your browser to block
+      every network request the page might try to make, so even a bug couldn't send your data anywhere. You can see the
+      policy at the top of the page source, check the Network tab in your browser's developer tools, or download the code
+      and open it with your Wi-Fi switched off.
+    </p>
+
+    <h2>Limits</h2>
+    <ul>
+      <li>Both files are held in your browser's memory. Files of 100,000 rows compare in a few seconds; much bigger files depend on your computer.</li>
+      <li>Numbers with a decimal comma, such as 1.234,50, are compared as text.</li>
+      <li>The date rule is deliberately simple. It doesn't understand time zones, AM and PM, or two-digit years.</li>
+    </ul>
+
+    <h2>Further reading</h2>
+    <ul>
+      <li><a href="https://avinashba.com/legacy-modernization-usage-review/">Before AI rewrites your legacy app, find out how people actually use it</a>, on deciding what to carry over when an older system is modernized.</li>
+      <li><a href="https://avinashba.com/glossary/legacy-modernization/">Legacy modernization</a>, a short definition with the usual options.</li>
+    </ul>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <p>Compare Two Exports is free and open source under the MIT license: <a href="https://github.com/avinashbap/avinash.github.io/tree/main/apps/compare-exports">read the code on GitHub</a>. Made by Avinash Palakurthy, <a href="https://avinashba.com/">avinashba.com</a>, where you'll find <a href="https://avinashba.com/tools/">more free tools</a>.</p>
+  </div>
+</footer>
+
+<script src="src/csv.js"></script>
+<script src="src/compare.js"></script>
+<script src="src/samples.js"></script>
+<script src="src/app.js"></script>
+</body>
+</html>

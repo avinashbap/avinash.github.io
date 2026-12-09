@@ -1,0 +1,11 @@
+{
+  "name": "story-checker",
+  "version": "0.1.0",
+  "description": "Check user stories and acceptance criteria before refinement, privately, in your browser.",
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "test": "node --test",
+    "start": "node scripts/serve.mjs"
+  }
+}

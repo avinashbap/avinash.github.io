@@ -1,0 +1,11 @@
+{
+  "name": "backlog-wait-calculator",
+  "version": "0.1.0",
+  "description": "See how long a new item will wait in your backlog, and what would actually shorten it. Little's Law in your browser, privately.",
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "test": "node --test",
+    "start": "node scripts/serve.mjs"
+  }
+}

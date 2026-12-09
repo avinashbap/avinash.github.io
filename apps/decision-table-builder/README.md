@@ -1,0 +1,68 @@
+# Decision Table Builder
+
+Write business rules as a decision table, find the gaps and overlaps, and turn every row into a test.
+
+A [decision table](https://avinashba.com/glossary/decision-table/) lists business rules as rows: the conditions on the left, what happens on the right. Decision Table Builder lets you build one and shows:
+
+- **Gaps**: combinations of condition values that no rule covers, listed case by case. For example, an order 2 or more days late, worth $500 or more, from a new customer.
+- **Overlaps**: cases that two or more rules match. If the rules agree, the overlap is redundant. If they disagree, it's a conflict.
+- **Hit policy**: whether only one rule may match each case, or the first matching rule wins. Under "first match wins" it points out rules that are partly hidden by an earlier rule, or never apply at all.
+- **Rules with no outcome**, and values a rule uses that the condition doesn't list.
+- **Simplify**: merges rows into one that says Any, but only when the decision stays exactly the same for every case. You see a preview first.
+- **Who handles what**: counts of rules handled by a plain Rule, by AI recommends, person decides, or by Person decides. See [human in the loop](https://avinashba.com/glossary/human-in-the-loop/).
+- **Exports** you can copy or download: CSV in the template's layout, a Markdown table, and acceptance criteria with one Given/When/Then scenario per rule.
+
+## Your data never leaves your computer
+
+Decision Table Builder is one static web page with no server behind it. Your table lives in your own browser tab.
+
+You don't have to take that on trust:
+
+- The page sets a Content Security Policy with `connect-src 'none'` and `form-action 'none'`. Your browser blocks every network request the page might try to make, so even a bug couldn't send your rules anywhere. The policy is at the top of [`index.html`](index.html).
+- There are no dependencies, no analytics, no fonts or scripts from other sites, and no build step. What you read in `src/` is exactly what runs.
+- It works offline. Download this repository, open `apps/decision-table-builder/index.html` in a browser, and switch off your Wi-Fi.
+- Nothing is saved. Download an export before you close the tab.
+
+## What it works with
+
+It fits the free [decision table template for Excel](https://avinashba.com/templates/decision-table/):
+
+- The CSV export uses the template's columns: Rule, your conditions, the outcome, Handled by and Notes, followed by the hit policy.
+- You can paste rows copied from the template's Example or Template sheet, or open a CSV. Commas, semicolons and tabs all work, with or without a header row.
+- Any means the condition doesn't matter. Handled by is one of Rule, AI recommends, person decides, or Person decides.
+
+"Generate all combinations" starts a blank table with one row per combination, up to 256 rows. The checks test up to 50,000 combinations.
+
+## Use it
+
+- Online: https://avinashba.com/apps/decision-table-builder/
+- Offline: download the repository (Code, then Download ZIP) and open `apps/decision-table-builder/index.html`.
+- Link straight to a sample with `#sample=<id>`, for example `index.html#sample=late-orders`. The ids are `late-orders`, `free-shipping` and `leave-requests`, defined in [`src/samples.js`](src/samples.js).
+
+## Develop
+
+No install needed. Node.js 18 or later runs the tests and a local server:
+
+```
+node --test
+node scripts/serve.mjs
+```
+
+| File | What it does |
+| --- | --- |
+| `src/table.js` | The table model, the checks (gaps, overlaps, hit policy), Simplify, the summary, the exports and the CSV import. Pure functions with no DOM. |
+| `src/samples.js` | Made-up sample tables |
+| `src/app.js` | The page. It builds everything with DOM methods, never `innerHTML`, because imported rows are untrusted text. |
+| `styles.css` | The page's styles, light theme only |
+| `test/table.test.js` | Tests for `src/table.js` and every sample |
+| `scripts/serve.mjs` | A small local server for development, on port 4303 by default |
+
+Contributions are welcome. Please keep the logic in `src/table.js` and add a test for each change.
+
+## About the samples
+
+The samples are made up. Their amounts, rules and policies only illustrate how decision tables work, and any resemblance to a real company's rules is a coincidence.
+
+## License
+
+[MIT](LICENSE)

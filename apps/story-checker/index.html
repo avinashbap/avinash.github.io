@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  The browser enforces this policy: the page can load its own files and
+  nothing else, and it cannot send data anywhere (connect-src 'none',
+  form-action 'none'). That is what keeps pasted stories on your computer.
+-->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Story Checker: check user stories and acceptance criteria before refinement, privately</title>
+<meta name="description" content="Check user stories and acceptance criteria before refinement, privately, in your browser. Free, open source, and nothing you paste leaves your computer.">
+<link rel="canonical" href="https://avinashba.com/apps/story-checker/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Avinash Palakurthy">
+<meta property="og:title" content="Story Checker: check user stories and acceptance criteria before refinement, privately">
+<meta property="og:description" content="Check user stories and acceptance criteria before refinement, privately, in your browser. Free, open source, and nothing you paste leaves your computer.">
+<meta property="og:url" content="https://avinashba.com/apps/story-checker/">
+<meta property="og:image" content="https://avinashba.com/assets/images/tools/story-checker.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="900">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="styles.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231D2433'/%3E%3Cpath d='M7 11h18M7 16h18M7 21h12' stroke='%23BFD0E6' stroke-width='2.5'/%3E%3Cpath d='M7 6.5h18' stroke='%23CF4F45' stroke-width='2.5'/%3E%3C/svg%3E">
+</head>
+<body>
+<a class="skip-link" href="#output">Skip to results</a>
+
+<header class="site-header">
+  <div class="wrap">
+    <p class="brand">Story Checker</p>
+    <h1>Check user stories before refinement</h1>
+    <p class="lede">Paste user stories with their acceptance criteria. Story Checker points out missing parts, vague words,
+      stories that are too big and criteria nobody could test, with a suggestion for each.</p>
+    <p class="privacy" id="privacy">
+      <strong>Your data stays on your computer.</strong>
+      Everything runs in this browser tab. The page is locked so it can't send anything over the network,
+      and there's no account, upload or tracking. <a href="#how-private">How this works</a>
+    </p>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="input" aria-labelledby="input-title">
+    <h2 id="input-title" class="visually-hidden">Your stories</h2>
+    <div class="toolbar" role="group" aria-label="Input tools">
+      <input type="file" id="file" class="visually-hidden" accept=".txt,.md,.markdown,text/plain,text/markdown">
+      <label class="button" for="file">Open a file</label>
+      <label for="sample" class="visually-hidden">Load a sample</label>
+      <select id="sample">
+        <option value="">Try a sample…</option>
+      </select>
+      <button type="button" id="clear">Clear</button>
+    </div>
+    <label for="stories" class="field-label">User stories and acceptance criteria</label>
+    <p id="hint" class="hint">
+      Start each story with "As a …". Put a blank line before the next story, or a line of three dashes (---).
+      A title just above "As a" is fine. Criteria can be bullets, numbered lines or Given/When/Then.
+    </p>
+    <textarea id="stories" spellcheck="true" autocomplete="off" aria-describedby="hint status"
+      placeholder="As a returning shopper, I want to save an item for later so that I can buy it another time.&#10;&#10;Acceptance criteria:&#10;- …"></textarea>
+    <p id="status" class="status" aria-live="polite"></p>
+  </section>
+
+  <section id="output" class="output" aria-labelledby="results-title" hidden>
+    <div class="results-head">
+      <h2 id="results-title">Results</h2>
+      <div class="actions">
+        <button type="button" id="copy">Copy report</button>
+        <button type="button" id="download">Download report (.md)</button>
+        <span id="report-status" class="status" aria-live="polite"></span>
+      </div>
+    </div>
+    <p class="small results-note">
+      These are prompts for the refinement conversation, not a grade. For the whole picture, check each story against
+      your team's <a href="https://avinashba.com/templates/definition-of-ready/">Definition of Ready</a>.
+    </p>
+    <div id="overview" class="table-wrap"></div>
+    <div id="cards"></div>
+  </section>
+
+  <section class="about" aria-labelledby="how-private">
+    <h2 id="how-private">How this keeps your stories private</h2>
+    <p>
+      Story Checker is a single web page. When you paste or open a file, the page reads it with JavaScript
+      inside your browser. Nothing is uploaded: there's no server that could receive it.
+    </p>
+    <p>
+      You don't have to take that on trust. The page carries a Content Security Policy that tells your
+      browser to block every network request the page might try to make, so even a bug couldn't send your
+      stories anywhere. You can see the policy at the top of the page source, check the Network tab in your
+      browser's developer tools, or download the code and open it with your Wi-Fi switched off.
+    </p>
+
+    <h2>What it checks</h2>
+    <ul>
+      <li><strong>Story shape.</strong> Whether there's a role ("As a …"), a goal ("I want …") and a reason
+        ("so that …"), whether the role is too general, such as "user" or "customer", and whether the reason
+        only repeats the goal.</li>
+      <li><strong>Vague words</strong> such as fast, easy, intuitive, some, appropriate, and/or, TBD and
+        "should be able to". They're marked in the text with an underline as well as a color.</li>
+      <li><strong>Size.</strong> A goal that joins two actions with "and" or "or", more than 8 acceptance
+        criteria, or a very long story sentence.</li>
+      <li><strong>Design in the goal.</strong> Words like button, dropdown, page or API, which settle the design
+        before the team has talked about the need.</li>
+      <li><strong>Dependencies</strong> such as "depends on", "blocked by" or "once the … story is done".</li>
+      <li><strong>Acceptance criteria</strong>, the conditions that must be true for the story to be done:
+        whether there are any, whether each Given/When/Then scenario has a "Then", whether each criterion has a
+        result someone could check, and whether at least one covers the unhappy path, meaning what happens when
+        something goes wrong.</li>
+      <li><strong>INVEST</strong>, a checklist for good stories: Independent, Negotiable, Valuable, Estimable,
+        Small and Testable. Text alone can't settle all six, so the marks only reflect what the words show.</li>
+    </ul>
+
+    <h2>How to read the results</h2>
+    <p>
+      The checks are rules, not AI. The same text always gets the same result, and every rule is a word list
+      you can read in <a href="src/rules.js"><code>src/rules.js</code></a>. Treat them as prompts for refinement,
+      the session where the team talks through upcoming stories, not as a grade. A story can pass every check
+      and still need discussion, and a flag can be fine once the team has talked about it.
+    </p>
+    <ul>
+      <li><strong>Ready for refinement</strong>: nothing flagged.</li>
+      <li><strong>Needs a little work</strong>: no problems, but some things worth a look.</li>
+      <li><strong>Needs rework</strong>: at least one problem, such as no acceptance criteria or something
+        still to be decided.</li>
+    </ul>
+
+    <h2>Learn more</h2>
+    <ul>
+      <li><a href="https://avinashba.com/glossary/user-story/">What a user story is</a></li>
+      <li><a href="https://avinashba.com/glossary/acceptance-criteria/">What acceptance criteria are</a></li>
+      <li><a href="https://avinashba.com/templates/definition-of-ready/">A Definition of Ready checklist</a>
+        for deciding when a story is ready to start</li>
+    </ul>
+    <p class="small">
+      Story Checker reads English stories written as "As a …, I want …, so that …". It matches words, so it
+      can't tell what you meant, and some flags will be wrong for your context: a "table" in a restaurant
+      booking story isn't a design choice, for example. Job stories ("When …, I want …, so I can …") aren't
+      recognized yet.
+    </p>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <p>Story Checker is free and open source under the MIT license: <a href="https://github.com/avinashbap/avinash.github.io/tree/main/apps/story-checker">read the code on GitHub</a>. Made by Avinash Palakurthy, <a href="https://avinashba.com/">avinashba.com</a>, where you'll find <a href="https://avinashba.com/tools/">more free tools</a>.</p>
+  </div>
+</footer>
+
+<script src="src/rules.js"></script>
+<script src="src/parse.js"></script>
+<script src="src/check.js"></script>
+<script src="src/report.js"></script>
+<script src="src/samples.js"></script>
+<script src="src/app.js"></script>
+</body>
+</html>

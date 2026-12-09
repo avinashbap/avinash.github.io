@@ -1,0 +1,11 @@
+{
+  "name": "decision-table-builder",
+  "version": "0.1.0",
+  "description": "Write business rules as a decision table, find the gaps and overlaps, and turn every row into a test.",
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "test": "node --test",
+    "start": "node scripts/serve.mjs"
+  }
+}
