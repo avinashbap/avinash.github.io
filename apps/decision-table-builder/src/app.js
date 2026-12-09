@@ -624,7 +624,9 @@
         h("td", { colspan: String(table.useHandledBy ? 3 : 2), class: "gap-text" },
           cases === 1 ? "No rule covers this case." : `No rule covers these ${fmt(cases)} cases.`),
         h("td", null, h("div", { class: "row-actions" },
-          button("Add rule", { "aria-label": `Add a rule for the gap: ${described}`, "data-action": "add-gap", "data-index": k })))));
+          // The spoken name starts with the visible words, so "click Add rule"
+          // in voice control finds the button.
+          button("Add rule", { "aria-label": `Add rule for the gap: ${described}`, "data-action": "add-gap", "data-index": k })))));
     });
     const more = gapRulesShown.length - GAP_ROWS_SHOWN;
     if (more > 0) {

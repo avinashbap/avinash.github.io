@@ -634,3 +634,15 @@ test("the page has the three how-to steps, the note and one Start over in the to
   assert.match(html, /saved only in this browser's own storage, so a refresh doesn't lose it\. It never leaves your computer\.\s+On a shared computer, press Start over when you're done\./);
   assert.match(html, /<script src="src\/storage\.js"><\/script>\s*<script src="src\/app\.js"><\/script>/, "storage.js loads before the page code");
 });
+
+test("buttons with words on them have a spoken name that starts with those words", () => {
+  // Voice control users say what they see ("click Add rule"), so the
+  // aria-label must start with the visible text. Symbol buttons are exempt.
+  const app = fs.readFileSync(path.join(__dirname, "..", "src", "app.js"), "utf8");
+  const found = [...app.matchAll(/button\("([^"]+)", \{ "aria-label": `([^`]*)`/g)];
+  assert.ok(found.length >= 8);
+  for (const [, text, label] of found) {
+    if (!/[A-Za-z]/.test(text)) continue;
+    assert.ok(label.startsWith(text), `"${label}" should start with "${text}"`);
+  }
+});
