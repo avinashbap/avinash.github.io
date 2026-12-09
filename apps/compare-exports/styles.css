@@ -367,7 +367,10 @@ textarea {
 .field label { font-size: 0.92rem; color: var(--muted); }
 .field input[type="search"] { width: 11rem; }
 
-.table-wrap { overflow-x: auto; margin: 0 0 0.75rem; }
+/* position: relative keeps the screen-reader-only labels in the cells inside
+   the scrolling box. Without it they sit at their place in the wide table and
+   make the whole page scroll sideways on a narrow screen. */
+.table-wrap { position: relative; overflow-x: auto; margin: 0 0 0.75rem; }
 
 table { border-collapse: collapse; width: 100%; font-size: 0.9rem; }
 

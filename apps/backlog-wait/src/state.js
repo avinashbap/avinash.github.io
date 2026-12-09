@@ -21,6 +21,22 @@
  *   toHash(raw)           "#q=30&done=10&per=week&in=12"
  *   fromHash(hash)        { raw } | { sample: id } | null when the hash isn't ours
  *
+ * Saved work. The form is also kept in this browser's localStorage, so a
+ * refresh, or opening the page again later, doesn't lose it. Storage can be
+ * missing, full or blocked, so every call is wrapped and a failure only means
+ * nothing is saved. The storage object is passed in, so tests can fake it.
+ *   STORAGE_KEY, EMPTY, DEFAULT_SAMPLE
+ *   serialize(raw)        '{"version":1,"raw":{...}}'
+ *   parseSaved(text)      raw | null when the text isn't saved work from this version
+ *   loadSaved(storage)    raw | null; removes saved data it can't use
+ *   save(storage, raw)    true when saved
+ *   isBlank(raw)          true when there's nothing worth saying "welcome back" for
+ *   startState(hash, storage, samples)
+ *                         { source, raw, note } for opening the page. A link
+ *                         wins, then saved work, then the example. source is
+ *                         "link", "sample", "saved", "example" or "empty";
+ *                         note is "example", "restored" or null.
+ *
  * Runs in the browser (window.BacklogWait) and in Node (require).
  */
 (function (root, factory) {
@@ -32,8 +48,8 @@
   "use strict";
 
   const DEFAULT_NAME = "stories waiting for sign-off";
-  // The worked example from the About section. Arrivals are left blank so the
-  // field invites people to add their own.
+  // The worked example from the About section. A link that leaves out the
+  // name, period or what-if changes falls back to these.
   const DEFAULTS = Object.freeze({
     name: DEFAULT_NAME, waiting: "30", finished: "10", period: "week", days: "",
     arrivals: "", finishMore: "0", fewerIn: "0", remove: "0",
@@ -42,6 +58,17 @@
   const LIMIT = 1e9;
   const NAME_LENGTH = 80;
   const PERIOD_IDS = ["week", "sprint", "month", "custom"];
+
+  // What Start over leaves: every field blank, ready for your own numbers.
+  const EMPTY = Object.freeze({
+    name: "", waiting: "", finished: "", period: "week", days: "",
+    arrivals: "", finishMore: "0", fewerIn: "0", remove: "0",
+  });
+  const FIELDS = Object.keys(EMPTY);
+  // The sample a first visit opens with, so there are results straight away.
+  const DEFAULT_SAMPLE = "sign-off";
+  const STORAGE_KEY = "avinashba.backlog-wait.v1";
+  const STORAGE_VERSION = 1;
 
   // Short keys keep shared links readable.
   const HASH_KEYS = [
@@ -137,7 +164,10 @@
     for (const [key, field] of HASH_KEYS) {
       let value = String(raw[field] === null || raw[field] === undefined ? "" : raw[field]).trim();
       if (field === "name") value = value.replace(/\s+/g, " ").slice(0, NAME_LENGTH);
-      if (value === "") continue;
+      // A link without a name opens with the default name, so a blank name
+      // is kept as "name=". Otherwise a refresh after Start over would fill
+      // in a name nobody typed.
+      if (value === "" && field !== "name") continue;
       if (field === "days" && raw.period !== "custom") continue;
       if (field === "name" && value === DEFAULT_NAME) continue;
       if (["finishMore", "fewerIn", "remove"].includes(field) && parseNumber(stripPercent(value)).value === 0) continue;
@@ -164,6 +194,90 @@
     if (!found) return null;
     if (!PERIOD_IDS.includes(raw.period)) raw.period = "week";
     return { raw };
+  }
+
+  // ---------------------------------------------------------------------------
+  // Saved work
+
+  function serialize(raw) {
+    const values = {};
+    for (const f of FIELDS) values[f] = String(raw[f] === null || raw[f] === undefined ? "" : raw[f]);
+    return JSON.stringify({ version: STORAGE_VERSION, raw: values });
+  }
+
+  // Anything that isn't exactly what serialize() writes is ignored: another
+  // version, broken JSON, or a field that's missing or not text.
+  function parseSaved(text) {
+    let data;
+    try {
+      data = JSON.parse(text);
+    } catch (err) {
+      return null;
+    }
+    if (!data || typeof data !== "object" || data.version !== STORAGE_VERSION) return null;
+    const values = data.raw;
+    if (!values || typeof values !== "object" || Array.isArray(values)) return null;
+    const raw = {};
+    for (const f of FIELDS) {
+      if (typeof values[f] !== "string") return null;
+      raw[f] = values[f].slice(0, f === "name" ? NAME_LENGTH : 30);
+    }
+    if (!PERIOD_IDS.includes(raw.period)) return null;
+    return raw;
+  }
+
+  function loadSaved(storage) {
+    let text;
+    try {
+      text = storage.getItem(STORAGE_KEY);
+    } catch (err) {
+      return null;
+    }
+    if (text === null || text === undefined) return null;
+    const raw = parseSaved(text);
+    if (!raw) {
+      try {
+        storage.removeItem(STORAGE_KEY);
+      } catch (err) {
+        /* nothing more to do */
+      }
+    }
+    return raw;
+  }
+
+  function save(storage, raw) {
+    try {
+      storage.setItem(STORAGE_KEY, serialize(raw));
+      return true;
+    } catch (err) {
+      return false;
+    }
+  }
+
+  // No name and no numbers: the state Start over leaves. The period alone
+  // isn't worth a "your work is back" note.
+  function isBlank(raw) {
+    const zero = (text) => blank(text) || parseNumber(stripPercent(text)).value === 0;
+    return ["name", "waiting", "finished", "days", "arrivals"].every((f) => blank(raw[f]))
+      && ["finishMore", "fewerIn", "remove"].every((f) => zero(raw[f]));
+  }
+
+  // What the page shows when it opens. A link that carries numbers or names a
+  // sample wins over everything. Without one, saved work comes back. A first
+  // visit gets the example sample, so there are results straight away.
+  function startState(hash, storage, samples) {
+    const list = Array.isArray(samples) ? samples : [];
+    const link = fromHash(hash);
+    if (link && link.raw) return { source: "link", raw: link.raw, note: null };
+    if (link && link.sample !== undefined) {
+      const sample = list.find((s) => s.id === link.sample);
+      if (sample) return { source: "sample", raw: { ...sample.raw }, note: null };
+    }
+    const saved = loadSaved(storage);
+    if (saved) return { source: "saved", raw: saved, note: isBlank(saved) ? null : "restored" };
+    const example = list.find((s) => s.id === DEFAULT_SAMPLE) || list[0];
+    if (example) return { source: "example", raw: { ...example.raw }, note: "example" };
+    return { source: "empty", raw: { ...EMPTY }, note: null };
   }
 
   // ---------------------------------------------------------------------------
@@ -203,5 +317,8 @@
     return String(text === null || text === undefined ? "" : text).trim() === "";
   }
 
-  return { DEFAULT_NAME, DEFAULTS, LIMIT, parseNumber, validate, toHash, fromHash };
+  return {
+    DEFAULT_NAME, DEFAULTS, LIMIT, parseNumber, validate, toHash, fromHash,
+    STORAGE_KEY, EMPTY, DEFAULT_SAMPLE, serialize, parseSaved, loadSaved, save, isBlank, startState,
+  };
 });

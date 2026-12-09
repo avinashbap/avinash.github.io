@@ -1,0 +1,124 @@
+/*
+ * Saving the table in this browser, and deciding what the page opens with.
+ * The storage object (localStorage in the page, a fake in the tests) is
+ * always passed in, and every call to it is wrapped in try/catch: storage
+ * can be missing, full or blocked (private windows, some file:// pages), and
+ * the tool must then work exactly as it does without saving.
+ *
+ * What's stored, under STORAGE_KEY, is JSON:
+ *   { version: 1, table: { ...the table, see src/table.js } }
+ *
+ * API
+ *   STORAGE_KEY, STORAGE_VERSION
+ *   openStorage(win)                 win.localStorage, or null when it's blocked
+ *   serializeWork(table)             the JSON string to store
+ *   parseWork(raw)                   the stored table, cleaned, or null when raw is
+ *                                    missing, malformed, from another version or
+ *                                    missing fields
+ *   loadWork(storage)                the saved table or null; removes bad data
+ *   saveWork(storage, table)         true when it was written
+ *   isBlankWork(table)               true for the empty table Start over leaves
+ *   startingPoint(hash, storage, samples, defaultId)
+ *       { from, table, sampleId }. from is one of:
+ *         "link"     the address names a sample (#sample=<id>); it wins
+ *         "saved"    work saved in this browser
+ *         "empty"    saved work that is just the empty table, after Start over
+ *         "example"  nothing saved: the default sample, as a worked example
+ *
+ * Runs in the browser (window.DecisionTable) and in Node (require).
+ */
+(function (root, factory) {
+  if (typeof module === "object" && module.exports) module.exports = factory(require("./table.js"));
+  else root.DecisionTable = Object.assign(root.DecisionTable || {}, factory(root.DecisionTable));
+})(typeof self !== "undefined" ? self : this, function (T) {
+  "use strict";
+
+  const STORAGE_KEY = "avinashba.decision-table-builder.v1";
+  const STORAGE_VERSION = 1;
+
+  function openStorage(win) {
+    try {
+      return (win && win.localStorage) || null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function serializeWork(table) {
+    return JSON.stringify({ version: STORAGE_VERSION, table: T.normalize(table) });
+  }
+
+  function parseWork(raw) {
+    if (typeof raw !== "string" || !raw) return null;
+    let data;
+    try {
+      data = JSON.parse(raw);
+    } catch (e) {
+      return null;
+    }
+    if (!isObject(data) || data.version !== STORAGE_VERSION || !isObject(data.table)) return null;
+    const t = data.table;
+    if (!Array.isArray(t.conditions) || !Array.isArray(t.rules)) return null;
+    return T.normalize(t);
+  }
+
+  function loadWork(storage) {
+    if (!storage) return null;
+    let raw;
+    try {
+      raw = storage.getItem(STORAGE_KEY);
+    } catch (e) {
+      return null;
+    }
+    if (raw === null || raw === undefined) return null;
+    const table = parseWork(raw);
+    if (!table) {
+      try {
+        storage.removeItem(STORAGE_KEY);
+      } catch (e) {
+        // Nothing more to do: it's ignored either way.
+      }
+    }
+    return table;
+  }
+
+  function saveWork(storage, table) {
+    if (!storage) return false;
+    try {
+      storage.setItem(STORAGE_KEY, serializeWork(table));
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function isBlankWork(table) {
+    return JSON.stringify(T.normalize(table)) === JSON.stringify(T.normalize(T.blankTable()));
+  }
+
+  // A link that names a sample wins over saved work and the example, so a
+  // guide can link to one. Any other hash, such as #how-private, is just a
+  // place on the page.
+  function startingPoint(hash, storage, samples, defaultId) {
+    const list = Array.isArray(samples) ? samples : [];
+    const linked = (String(hash || "").match(/^#sample=([\w-]+)$/) || [])[1];
+    const sample = linked && list.find((s) => s.id === linked);
+    if (sample) return { from: "link", table: T.normalize(sample.table), sampleId: sample.id };
+
+    const saved = loadWork(storage);
+    if (saved) return { from: isBlankWork(saved) ? "empty" : "saved", table: saved, sampleId: null };
+
+    const example = list.find((s) => s.id === defaultId);
+    if (example) return { from: "example", table: T.normalize(example.table), sampleId: example.id };
+    return { from: "empty", table: T.normalize(T.blankTable()), sampleId: null };
+  }
+
+  function isObject(x) {
+    return x !== null && typeof x === "object" && !Array.isArray(x);
+  }
+
+  return {
+    STORAGE_KEY, STORAGE_VERSION,
+    openStorage, serializeWork, parseWork, loadWork, saveWork, isBlankWork, startingPoint,
+  };
+});

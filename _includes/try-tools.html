@@ -1,0 +1,27 @@
+{%- comment -%}
+  "Try it with a free tool": a box for each tool in _data/tools.yml whose
+  `pages` list includes this page's address. Used on glossary terms and
+  templates.
+{%- endcomment -%}
+{%- capture try_items -%}
+{%- for tool in site.data.tools -%}
+  {%- if tool.pages contains page.url %}
+    <li>
+      <a class="try-tool" href="{{ tool.demo | relative_url }}">
+        <span class="try-tool__name">{{ tool.name }}</span>
+        <span class="try-tool__tagline">{{ tool.tagline }} It runs in your browser, and nothing you paste is uploaded.</span>
+        <span class="try-tool__go" aria-hidden="true">Open the tool &rarr;</span>
+      </a>
+    </li>
+  {%- endif -%}
+{%- endfor -%}
+{%- endcapture -%}
+{%- assign try_items = try_items | strip -%}
+{%- if try_items != "" %}
+<section class="linked try-tools" aria-labelledby="try-tools-title">
+  <h2 class="linked__title" id="try-tools-title">Try it with a free tool</h2>
+  <ul class="try-tools__list">
+    {{ try_items }}
+  </ul>
+</section>
+{%- endif -%}

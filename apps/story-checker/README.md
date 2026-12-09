@@ -21,6 +21,7 @@ You don't have to take that on trust:
 - The page sets a [Content Security Policy](https://developer.mozilla.org/en-US/docs/Web/HTTP/CSP) with `connect-src 'none'` and `form-action 'none'`. Your browser blocks every network request the page might try to make, so even a bug couldn't send your stories anywhere. The policy is at the top of [`index.html`](index.html).
 - There are no dependencies, no analytics, no fonts or scripts from other sites, and no build step. What you read in `src/` is exactly what runs.
 - It works offline. Download this repository, open `apps/story-checker/index.html` in a browser, and switch off your Wi-Fi.
+- Your stories are saved only in this browser's own storage, so a refresh doesn't lose them. They never leave your computer. On a shared computer, press Start over when you're done.
 
 ## What it checks
 
@@ -43,7 +44,8 @@ The verdict is simple on purpose: **Needs rework** if there's at least one probl
 
 - Online: https://avinashba.com/apps/story-checker/
 - Offline: download the repository (Code, then Download ZIP) and open `apps/story-checker/index.html`.
-- Link straight to a sample with `#sample=<id>`, for example `index.html#sample=online-shop`. The ids are in [`src/samples.js`](src/samples.js).
+- The first time you open it, it shows a worked example so you can see the results straight away. Press Start over to clear it and use your own stories. After that, it brings back your last stories when you return.
+- Link straight to a sample with `#sample=<id>`, for example `index.html#sample=online-shop`. The ids are in [`src/samples.js`](src/samples.js). A link to a sample shows that sample, even if you have saved stories.
 
 To learn more about the ideas behind the checks, see [what a user story is](https://avinashba.com/glossary/user-story/), [what acceptance criteria are](https://avinashba.com/glossary/acceptance-criteria/) and the [Definition of Ready checklist](https://avinashba.com/templates/definition-of-ready/).
 
@@ -65,6 +67,7 @@ The server listens on port 4301. Pass another port as the first argument if you 
 | `src/check.js` | Runs the checks and builds the findings, the INVEST summary and the verdict for each story |
 | `src/report.js` | Builds the Markdown report |
 | `src/samples.js` | Made-up sample stories |
+| `src/state.js` | Saves your stories in this browser's own storage and decides what the page shows when it opens: a linked sample, your saved stories, or the worked example |
 | `src/app.js` | The page. It builds everything with DOM methods, never `innerHTML`, because pasted text is untrusted. |
 
 ### Adding words and checks

@@ -60,6 +60,11 @@
 
   let runId = 0;
   let timer = null;
+  // Counts Start over presses, so a file still being read when the user
+  // starts over doesn't appear afterwards.
+  let resets = 0;
+
+  const EXAMPLE_NOTE = "This is an example, so you can see how it works. Start over to clear it and use your own.";
 
   // ---------------------------------------------------------------------------
   // Setup
@@ -129,15 +134,8 @@
     schedule(0);
   });
 
-  $("clear").addEventListener("click", () => {
-    for (const side of sides) {
-      setText(side, "", "");
-      side.delimiter.value = "auto";
-    }
-    history.replaceState(null, "", location.pathname + location.search);
-    schedule(0);
-    before.box.focus();
-  });
+  $("start-over").addEventListener("click", startOver);
+  $("state-note-reset").addEventListener("click", startOver);
 
   // Column pairs, key and Compare boxes share one listener; each control says
   // which Before column it belongs to.
@@ -177,13 +175,59 @@
   // ---------------------------------------------------------------------------
   // Loading text
 
-  function loadSample(s) {
+  // A sample the user picks or links to goes in the address, so the link can
+  // be shared. The example on a first visit leaves the address alone.
+  function loadSample(s, asExample) {
     for (const side of sides) {
       setText(side, s[side.id].text, s[side.id].name);
       side.delimiter.value = "auto";
     }
-    history.replaceState(null, "", `#sample=${s.id}`);
+    if (!asExample) {
+      history.replaceState(null, "", `#sample=${s.id}`);
+      X.forgetCleared(storage());
+    }
     schedule(0);
+  }
+
+  // Back to the empty tool: no files, default rules, no results. Only the
+  // fact that the user started over is remembered, never their data.
+  function startOver() {
+    resets++;
+    hideProgress();
+    for (const side of sides) {
+      setText(side, "", "");
+      side.delimiter.value = "auto";
+    }
+    for (const id of ["opt-trim", "opt-case", "opt-numbers", "opt-thousands", "opt-empty", "show-all"]) $(id).checked = false;
+    $("opt-thousands").disabled = true;
+    $("opt-dates").value = "";
+    $("filter-kind").value = "";
+    $("filter-column").value = "";
+    $("filter-key").value = "";
+    $("columns-details").open = false;
+    Object.assign(state, { signature: "", map: [], ignored: new Set(), keys: [], keysChosen: false, result: null, filtered: [], page: 0 });
+    history.replaceState(null, "", location.pathname + location.search);
+    X.rememberCleared(storage());
+    schedule(0);
+    before.box.focus();
+  }
+
+  // localStorage itself can throw when the browser blocks storage.
+  function storage() {
+    try {
+      return window.localStorage;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function showNote(text) {
+    $("state-note-text").textContent = text;
+    $("state-note").hidden = false;
+  }
+
+  function hideNote() {
+    $("state-note").hidden = true;
   }
 
   function setText(side, text, fileName, note) {
@@ -202,9 +246,12 @@
 
   function readFile(side, file, encoding) {
     const reader = new FileReader();
+    const generation = resets;
+    hideNote();
     showProgress(`Opening ${file.name}`, 0);
-    reader.onprogress = (e) => { if (e.lengthComputable) showProgress(`Opening ${file.name}`, e.loaded / e.total); };
+    reader.onprogress = (e) => { if (e.lengthComputable && generation === resets) showProgress(`Opening ${file.name}`, e.loaded / e.total); };
     reader.onload = () => {
+      if (generation !== resets) return;
       const text = String(reader.result);
       // Older systems often export Windows-1252 rather than UTF-8. Read as
       // UTF-8, such a file has replacement characters where accented
@@ -218,6 +265,7 @@
       schedule(0);
     };
     reader.onerror = () => {
+      if (generation !== resets) return;
       hideProgress();
       side.status.textContent = `${file.name} couldn't be read.`;
     };
@@ -231,7 +279,10 @@
   // ---------------------------------------------------------------------------
   // Running
 
+  // Every change to what's compared comes through here, so this is where the
+  // example note goes away.
   function schedule(delay) {
+    hideNote();
     clearTimeout(timer);
     timer = setTimeout(run, delay);
   }
@@ -872,9 +923,16 @@
 
   // ---------------------------------------------------------------------------
   // Start. This runs last, so everything above is defined first.
-  // A sample can be linked to, for example from a guide: #sample=customers
-  const linked = (location.hash.match(/^#sample=([\w-]+)$/) || [])[1];
-  const sample = linked && X.SAMPLES.find((x) => x.id === linked);
-  if (sample) loadSample(sample);
-  else run();
+  // A sample can be linked to, for example from a guide: #sample=customers.
+  // A first visit shows the example; after Start over the page opens empty.
+  // The note starts visible in the page, so showing it doesn't push the tool
+  // down after the first paint. Hide it first; the lines below show it again
+  // when there is something to say. Nothing is painted in between.
+  hideNote();
+  const start = X.startupChoice(location.hash, storage(), X.SAMPLES);
+  if (start.show === "sample") loadSample(start.sample);
+  else if (start.show === "example") {
+    loadSample(start.sample, true);
+    showNote(EXAMPLE_NOTE);
+  } else run();
 })();

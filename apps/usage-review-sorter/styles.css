@@ -97,6 +97,11 @@ h1 {
 
 /* Input */
 
+/* The example or restored note sits where the input starts, so it takes
+   the input's gap below the header. Its look comes from ../shared/tools.css. */
+main > .state-note { margin-top: 1.5rem; }
+.state-note:not([hidden]) + .input { margin-top: 0; }
+
 .input { margin: 1.5rem 0 1rem; }
 .hint { margin: 0 0 0.6rem; font-size: 0.95rem; }
 

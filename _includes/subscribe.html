@@ -17,7 +17,30 @@
     </div>
   </form>
   {%- elsif n.provider == "substack" %}
-  <iframe class="subscribe__embed" src="https://{{ n.username }}.substack.com/embed" title="Subscribe by email" loading="lazy"></iframe>
+  {%- comment -%}
+    Substack's form loads a lot of its own code (more than 200 files), so the
+    frame only loads when a reader scrolls near it. Readers who never reach it
+    don't pay for it. Without JavaScript, the noscript copy loads as before.
+  {%- endcomment %}
+  <iframe class="subscribe__embed" data-src="https://{{ n.username }}.substack.com/embed" title="Subscribe by email"></iframe>
+  <noscript><style>.subscribe__embed[data-src] { display: none; }</style><iframe class="subscribe__embed" src="https://{{ n.username }}.substack.com/embed" title="Subscribe by email" loading="lazy"></iframe></noscript>
+  <script>
+    (function () {
+      var frame = document.querySelector(".subscribe__embed[data-src]");
+      if (!frame) return;
+      function load() {
+        frame.src = frame.getAttribute("data-src");
+        frame.removeAttribute("data-src");
+      }
+      if (!("IntersectionObserver" in window)) return load();
+      var watch = new IntersectionObserver(function (entries) {
+        if (!entries[0].isIntersecting) return;
+        watch.disconnect();
+        load();
+      }, { rootMargin: "600px 0px" });
+      watch.observe(frame);
+    })();
+  </script>
   {%- endif %}
 </section>
 {%- endif -%}

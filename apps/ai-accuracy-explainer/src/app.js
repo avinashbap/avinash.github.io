@@ -14,8 +14,10 @@
   const $ = (id) => document.getElementById(id);
   const KEYS = ["tp", "fp", "fn", "tn"];
   const WORD_FIELDS = ["flags", "action", "one", "many", "real"];
-  const DEFAULT_WORDS = { flags: "orders likely to ship late", action: "a planner reviews the order", one: "order", many: "orders", real: "late" };
-  const DEFAULT_TARGETS = { precision: "80", recall: "70" };
+  // Where each part of the saved state lives on the page (see src/state.js).
+  const COST_BOXES = { unit: "unit", falseAlarm: "cost-fa", miss: "cost-miss" };
+  const TARGET_BOXES = { precision: "target-precision", recall: "target-recall" };
+  const SAVE_DELAY = 400;
   // Same colours as the glyphs in styles.css. They are checked for colour
   // blindness and contrast, and every one also has its own shape.
   const COLOR = { tp: "#1B64BE", fp: "#C47F00", fn: "#B42318", tn: "#7C8594", ink: "#1D2433", muted: "#596173", line: "#E1E5EB" };
@@ -25,6 +27,7 @@
   const output = $("output");
   const status = $("status");
   let timer = null;
+  let saveTimer = null;
   let copyText = "";
 
   // The explorer starts matched to the test results. It is only re-matched
@@ -42,29 +45,24 @@
     if (s) {
       loadSample(s);
       history.replaceState(null, "", `#sample=${s.id}`);
+      hideNote();
+      saveSoon();
     }
     e.target.value = "";
   });
 
-  $("clear").addEventListener("click", () => {
-    for (const k of WORD_FIELDS) $(k).value = DEFAULT_WORDS[k];
-    for (const k of KEYS) $(k).value = "";
-    for (const id of ["unit", "cost-fa", "cost-miss", "pairs"]) $(id).value = "";
-    $("target-precision").value = DEFAULT_TARGETS.precision;
-    $("target-recall").value = DEFAULT_TARGETS.recall;
-    $("pairs-status").textContent = "";
-    document.querySelector('input[name="dots-scope"][value="all"]').checked = true;
-    explorer.key = "";
-    history.replaceState(null, "", location.pathname);
-    update();
-    $("tp").focus();
-  });
+  $("start-over").addEventListener("click", startOver);
+  $("state-note-reset").addEventListener("click", startOver);
 
   // Typing anywhere in the form recalculates, after a short pause so a
   // screen reader isn't told about every keystroke.
   for (const id of [...WORD_FIELDS, ...KEYS, "unit", "cost-fa", "cost-miss", "target-precision", "target-recall"]) {
-    $(id).addEventListener("input", schedule);
+    $(id).addEventListener("input", () => {
+      schedule();
+      edited();
+    });
   }
+  $("pairs").addEventListener("input", edited);
 
   $("count-pairs").addEventListener("click", countPairs);
 
@@ -72,15 +70,26 @@
     radio.addEventListener("change", () => {
       const read = readCounts();
       if (read.counts) renderDots(read.counts, readWords());
+      edited();
     });
   }
 
-  $("threshold").addEventListener("input", drawExplorer);
-  $("separation").addEventListener("input", drawExplorer);
+  for (const id of ["threshold", "separation"]) {
+    $(id).addEventListener("input", () => {
+      drawExplorer();
+      edited();
+    });
+  }
   $("match").addEventListener("click", () => {
     $("threshold").value = explorer.start.threshold;
     $("separation").value = explorer.start.separation;
     drawExplorer();
+    edited();
+  });
+
+  // A change waiting to be saved is saved before the page goes away.
+  window.addEventListener("pagehide", () => {
+    if (saveTimer) saveNow();
   });
 
   $("copy-all").addEventListener("click", (e) => copy(copyText, e.target));
@@ -105,6 +114,93 @@
     $("pairs-status").textContent = "";
     explorer.key = "";
     update();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Saving the user's work in this browser. The rules and the checks on
+  // saved data live in src/state.js; this part reads and fills the page.
+
+  // Some browsers throw just for looking at localStorage when it's blocked.
+  function storage() {
+    try {
+      return window.localStorage || null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  // Called after every change the user makes.
+  function edited() {
+    hideNote();
+    // A #sample= link no longer describes what's on the page, and reloading
+    // it would throw the user's changes away.
+    if (/^#sample=/.test(location.hash)) history.replaceState(null, "", location.pathname + location.search);
+    saveSoon();
+  }
+
+  function saveSoon() {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(saveNow, SAVE_DELAY);
+  }
+
+  function saveNow() {
+    clearTimeout(saveTimer);
+    saveTimer = null;
+    A.saveState(storage(), readState());
+  }
+
+  function readState() {
+    const pick = (boxes) => Object.fromEntries(Object.entries(boxes).map(([k, id]) => [k, $(id).value]));
+    const sameIds = (names) => Object.fromEntries(names.map((k) => [k, k]));
+    return {
+      version: A.STATE_VERSION,
+      words: pick(sameIds(WORD_FIELDS)),
+      counts: pick(sameIds(KEYS)),
+      costs: pick(COST_BOXES),
+      targets: pick(TARGET_BOXES),
+      pairs: $("pairs").value,
+      scope: document.querySelector('input[name="dots-scope"]:checked').value,
+      explorer: { threshold: Number($("threshold").value), separation: Number($("separation").value) },
+    };
+  }
+
+  function applyState(state) {
+    for (const k of WORD_FIELDS) $(k).value = state.words[k];
+    for (const k of KEYS) $(k).value = state.counts[k];
+    for (const [k, id] of Object.entries(COST_BOXES)) $(id).value = state.costs[k];
+    for (const [k, id] of Object.entries(TARGET_BOXES)) $(id).value = state.targets[k];
+    $("pairs").value = state.pairs;
+    if (state.pairs.trim()) document.querySelector(".paste").open = true;
+    $("pairs-status").textContent = "";
+    document.querySelector(`input[name="dots-scope"][value="${state.scope}"]`).checked = true;
+    explorer.key = "";
+    update();
+    // The sliders start matched to the counts; then they go back to where
+    // the user left them.
+    if (state.explorer) {
+      $("threshold").value = state.explorer.threshold;
+      $("separation").value = state.explorer.separation;
+      drawExplorer();
+    }
+  }
+
+  function startOver() {
+    applyState(A.emptyState());
+    document.querySelector(".paste").open = false;
+    history.replaceState(null, "", location.pathname + location.search);
+    hideNote();
+    // Saved straight away, so a reload shows the empty tool, not the example.
+    saveNow();
+    $("tp").focus();
+  }
+
+  function showNote(kind) {
+    $("state-note-text").textContent = A.NOTE_TEXT[kind];
+    $("state-note").hidden = false;
+  }
+
+  function hideNote() {
+    $("state-note").hidden = true;
   }
 
   function readWords() {
@@ -489,6 +585,7 @@
     box.textContent = lines.join(" ");
     explorer.key = "";
     update();
+    edited();
   }
 
   // ---------------------------------------------------------------------------
@@ -563,9 +660,21 @@
 
   // ---------------------------------------------------------------------------
   // Start. This runs last, so everything above is defined first.
-  // A sample can be linked to, for example from a guide: #sample=late-orders
-  const linked = (location.hash.match(/^#sample=([\w-]+)$/) || [])[1];
-  const sample = linked && A.SAMPLES.find((x) => x.id === linked);
-  if (sample) loadSample(sample);
-  else update();
+  // A sample can be linked to, for example from a guide: #sample=late-orders.
+  // Such a link wins. Otherwise the user's saved work comes back, and a first
+  // visit shows a worked example. Neither the link nor the example is saved
+  // until the user changes something.
+  // The note starts visible in the page, so showing it doesn't push the tool
+  // down after the first paint. Hide it first; the lines below show it again
+  // when there is something to say. Nothing is painted in between.
+  hideNote();
+  const start = A.decideStart({ hash: location.hash, storage: storage(), sampleIds: A.SAMPLES.map((x) => x.id) });
+  if (start.kind === "restored") {
+    applyState(start.state);
+    // Saved work that is just the empty tool comes back without a note.
+    if (A.hasWork(start.state)) showNote("restored");
+  } else {
+    loadSample(A.SAMPLES.find((x) => x.id === start.id));
+    if (start.kind === "example") showNote("example");
+  }
 })();

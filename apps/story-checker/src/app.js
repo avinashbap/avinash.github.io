@@ -11,6 +11,9 @@
   const input = $("stories");
   const status = $("status");
   const output = $("output");
+  const note = $("state-note");
+  // Your stories are kept in this browser only. null when storage is blocked.
+  const store = S.storageOf(window);
   // Drawing hundreds of cards gets slow. The report always covers every story.
   const CARD_LIMIT = 200;
 
@@ -31,6 +34,7 @@
   let checked = null;
   let timer = null;
   let sayTimer = null;
+  let saveTimer = null;
 
   // ---------------------------------------------------------------------------
   // Setup
@@ -40,6 +44,10 @@
   input.addEventListener("input", () => {
     clearTimeout(timer);
     timer = setTimeout(update, 250);
+    // The text no longer matches a linked sample, so the address stops
+    // naming one. Otherwise a reload would bring the sample back over your work.
+    if (S.linkedSample(location.hash, S.SAMPLES)) setAddress("");
+    changed();
   });
 
   $("sample").addEventListener("change", (e) => {
@@ -47,7 +55,8 @@
     if (s) {
       input.value = s.text;
       update();
-      history.replaceState(null, "", `#sample=${s.id}`);
+      setAddress(`#sample=${s.id}`);
+      changed();
     }
     e.target.value = "";
   });
@@ -68,11 +77,12 @@
     if (e.dataTransfer.files[0]) readFile(e.dataTransfer.files[0]);
   });
 
-  $("clear").addEventListener("click", () => {
-    input.value = "";
-    history.replaceState(null, "", location.pathname);
-    update();
-    input.focus();
+  $("start-over").addEventListener("click", startOver);
+  $("state-note-reset").addEventListener("click", startOver);
+
+  // A change made less than 400 ms before leaving the page is saved too.
+  window.addEventListener("pagehide", () => {
+    if (saveTimer) saveNow();
   });
 
   $("copy").addEventListener("click", copyReport);
@@ -81,10 +91,13 @@
   // ---------------------------------------------------------------------------
 
   function readFile(file) {
+    hideNote();
     const reader = new FileReader();
     reader.onload = () => {
       input.value = String(reader.result);
       update();
+      if (S.linkedSample(location.hash, S.SAMPLES)) setAddress("");
+      changed();
     };
     reader.onerror = () => {
       status.className = "status status--warn";
@@ -108,6 +121,55 @@
     $("report-status").textContent = "";
     renderOverview();
     renderCards();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Saving, the note above the input, and Start over
+
+  // Something the user did changed the stories: hide the note and save the
+  // work shortly after the last change. The untouched example is never saved.
+  function changed() {
+    hideNote();
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(saveNow, 400);
+  }
+
+  function saveNow() {
+    clearTimeout(saveTimer);
+    saveTimer = null;
+    S.saveWork(store, input.value);
+  }
+
+  function showNote(kind) {
+    if (!kind) return hideNote();
+    $("state-note-text").textContent = S.NOTES[kind];
+    note.hidden = false;
+  }
+
+  function hideNote() {
+    note.hidden = true;
+  }
+
+  // Back to the empty tool. The empty state is saved straight away, so a
+  // reload shows the empty tool rather than the example again.
+  function startOver() {
+    clearTimeout(timer);
+    input.value = "";
+    setAddress("");
+    update();
+    hideNote();
+    saveNow();
+    input.focus();
+  }
+
+  // Changing the address can fail on some pages opened from file://. The
+  // tool works the same without it. An empty hash clears the address.
+  function setAddress(hash) {
+    try {
+      history.replaceState(null, "", hash || location.pathname + location.search);
+    } catch (e) {
+      // Leave the address as it is.
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -316,9 +378,14 @@
 
   // ---------------------------------------------------------------------------
   // Start. This runs last, so everything above is defined first.
-  // A sample can be linked to, for example from a guide: #sample=online-shop
-  const linked = (location.hash.match(/^#sample=([\w-]+)$/) || [])[1];
-  const sample = linked && S.SAMPLES.find((x) => x.id === linked);
-  if (sample) input.value = sample.text;
+  // A #sample=<id> link wins, then your saved work, then the worked example
+  // for a first visit. See startState() in state.js.
+  // The note starts visible in the page, so showing it doesn't push the tool
+  // down after the first paint. Hide it first; the lines below show it again
+  // when there is something to say. Nothing is painted in between.
+  hideNote();
+  const start = S.startState({ hash: location.hash, storage: store, samples: S.SAMPLES, defaultId: S.DEFAULT_SAMPLE });
+  input.value = start.text;
   update();
+  showNote(start.note);
 })();

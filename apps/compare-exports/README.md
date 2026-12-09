@@ -19,6 +19,7 @@ You don't have to take that on trust:
 - The page sets a [Content Security Policy](https://developer.mozilla.org/en-US/docs/Web/HTTP/CSP) with `connect-src 'none'` and `form-action 'none'`. Your browser blocks every network request the page might try to make, so even a bug couldn't send your data anywhere. The policy is at the top of [`index.html`](index.html).
 - There are no dependencies, no analytics, no fonts or scripts from other sites, and no build step. What you read in `src/` is exactly what runs.
 - It works offline. Download this repository, open `apps/compare-exports/index.html` in a browser, and switch off your Wi-Fi.
+- Nothing you load is saved. Exports often hold customer data, so when you close the tab, it's gone. The only thing the page remembers, in this browser's own storage, is that you pressed Start over, so it opens empty next time instead of showing the example.
 
 ## What it does
 
@@ -34,6 +35,7 @@ You don't have to take that on trust:
 
 - Online: https://avinashba.com/apps/compare-exports/
 - Offline: download the repository (Code, then Download ZIP) and open `apps/compare-exports/index.html`.
+- A first visit opens with the Customer list sample, so you can see how it works. Press Start over to clear it and load your own exports.
 - Link straight to a sample with `#sample=<id>`, for example `index.html#sample=customers`. The ids are in [`src/samples.js`](src/samples.js).
 
 ## Develop
@@ -52,6 +54,7 @@ The server listens on http://localhost:4304. Pass another port as an argument if
 | `src/csv.js` | Reads CSV (quotes, line breaks, delimiter detection, row numbers) and writes it, with a guard against spreadsheet formula injection |
 | `src/compare.js` | Pairs columns, suggests a key, normalizes values under the rules, finds the differences and builds the export |
 | `src/samples.js` | Made-up sample files |
+| `src/state.js` | Decides what the page shows when it opens: a linked sample, the example, or the empty tool after Start over. The only thing it stores is a flag that you started over, never your data. |
 | `src/app.js` | The page. It builds everything with DOM methods, never `innerHTML`, because the files are untrusted text. Big files are processed in slices so the page stays responsive. |
 
 Contributions are welcome, especially more date and number formats, and real-world CSV quirks that trip the reader up. Please add a test with each change.

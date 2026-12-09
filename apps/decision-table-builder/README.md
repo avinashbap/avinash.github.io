@@ -14,14 +14,14 @@ A [decision table](https://avinashba.com/glossary/decision-table/) lists busines
 
 ## Your data never leaves your computer
 
-Decision Table Builder is one static web page with no server behind it. Your table lives in your own browser tab.
+Decision Table Builder is one static web page with no server behind it. Your table stays in your own browser.
 
 You don't have to take that on trust:
 
 - The page sets a Content Security Policy with `connect-src 'none'` and `form-action 'none'`. Your browser blocks every network request the page might try to make, so even a bug couldn't send your rules anywhere. The policy is at the top of [`index.html`](index.html).
 - There are no dependencies, no analytics, no fonts or scripts from other sites, and no build step. What you read in `src/` is exactly what runs.
 - It works offline. Download this repository, open `apps/decision-table-builder/index.html` in a browser, and switch off your Wi-Fi.
-- Nothing is saved. Download an export before you close the tab.
+- Your table is saved only in this browser's own storage, so a refresh doesn't lose it. It never leaves your computer. On a shared computer, press Start over when you're done.
 
 ## What it works with
 
@@ -37,7 +37,9 @@ It fits the free [decision table template for Excel](https://avinashba.com/templ
 
 - Online: https://avinashba.com/apps/decision-table-builder/
 - Offline: download the repository (Code, then Download ZIP) and open `apps/decision-table-builder/index.html`.
-- Link straight to a sample with `#sample=<id>`, for example `index.html#sample=late-orders`. The ids are `late-orders`, `free-shipping` and `leave-requests`, defined in [`src/samples.js`](src/samples.js).
+- The first time you open it, it shows the `late-orders` sample as a worked example. Press Start over to clear it and build your own table.
+- After that, it opens with the table you were working on, saved in this browser under the key `avinashba.decision-table-builder.v1`. Start over saves an empty table in its place.
+- Link straight to a sample with `#sample=<id>`, for example `index.html#sample=late-orders`. A sample link opens that sample and leaves your saved table alone until you change the sample. The ids are `late-orders`, `free-shipping` and `leave-requests`, defined in [`src/samples.js`](src/samples.js).
 
 ## Develop
 
@@ -52,9 +54,11 @@ node scripts/serve.mjs
 | --- | --- |
 | `src/table.js` | The table model, the checks (gaps, overlaps, hit policy), Simplify, the summary, the exports and the CSV import. Pure functions with no DOM. |
 | `src/samples.js` | Made-up sample tables |
+| `src/storage.js` | Saving the table in this browser, and choosing what the page opens with: a sample link, the saved table or the example |
 | `src/app.js` | The page. It builds everything with DOM methods, never `innerHTML`, because imported rows are untrusted text. |
 | `styles.css` | The page's styles, light theme only |
-| `test/table.test.js` | Tests for `src/table.js` and every sample |
+| `test/table.test.js` | Tests for `src/table.js`, every sample and the page's links |
+| `test/storage.test.js` | Tests for `src/storage.js`, including storage that is blocked or full |
 | `scripts/serve.mjs` | A small local server for development, on port 4303 by default |
 
 Contributions are welcome. Please keep the logic in `src/table.js` and add a test for each change.

@@ -589,10 +589,48 @@ test("the page code uses no unsafe HTML APIs or network calls", () => {
     // the code itself is checked.
     const code = text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/<!--[\s\S]*?-->/g, "").replace(/^\s*\/\/.*$/gm, "");
     assert.doesNotMatch(code, banned, f);
-    // Links may only go to this site or to the code on GitHub. The SVG
-    // namespace in the favicon is a name, not a link.
-    for (const url of (text.match(/https?:\/\/[^\s"'<>)]+/g) || []).filter((u) => u !== "http://www.w3.org/2000/svg")) {
-      assert.match(url, /^https:\/\/(avinashba\.com|github\.com\/avinashbap)\//, `${f}: ${url}`);
-    }
+    // Links may only go to this site, the code on GitHub, the author's other
+    // tools on GitHub Pages (listed under More free tools) or the author's
+    // LinkedIn page. The SVG namespace in the favicon is a name, not a link.
+    // schema.org names the vocabulary of the JSON-LD data block, which the
+    // browser never runs, so it's allowed only inside that block.
+    const data = (text.match(JSON_LD) || []).join("\n");
+    for (const url of urls(text.replace(JSON_LD, ""))) assert.match(url, SITE_URL, `${f}: ${url}`);
+    for (const url of urls(data)) assert.ok(SITE_URL.test(url) || url === "https://schema.org", `${f}: ${url}`);
   }
+});
+
+const JSON_LD = /<script type="application\/ld\+json">[\s\S]*?<\/script>/g;
+const SITE_URL = /^https:\/\/(avinashba\.com\/|github\.com\/avinashbap\/|avinashbap\.github\.io\/|www\.linkedin\.com\/in\/avinash-palakurthy\/$)/;
+
+function urls(text) {
+  return (text.match(/https?:\/\/[^\s"'<>)]+/g) || []).filter((u) => u !== "http://www.w3.org/2000/svg");
+}
+
+test("the only inline script is the JSON-LD data block, and it's valid JSON", () => {
+  const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
+  const tags = html.match(/<script\b[^>]*>/g) || [];
+  for (const tag of tags) assert.ok(/\ssrc="src\/[\w-]+\.js"/.test(tag) || tag === '<script type="application/ld+json">', tag);
+  const blocks = html.match(JSON_LD) || [];
+  assert.equal(blocks.length, 1);
+  const data = JSON.parse(blocks[0].replace(/^<script[^>]*>|<\/script>$/g, ""));
+  assert.equal(data["@context"], "https://schema.org");
+  assert.deepEqual(urls(html).filter((u) => /linkedin/.test(u)), ["https://www.linkedin.com/in/avinash-palakurthy/"]);
+});
+
+test("the page has the three how-to steps, the note and one Start over in the toolbar", () => {
+  const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
+  const howTo = (html.match(/<ol class="how-to" aria-label="How to use it">([\s\S]*?)<\/ol>/) || [])[1];
+  assert.ok(howTo, "how-to strip");
+  const steps = howTo.match(/<li><strong>[^<]+\.<\/strong> [^<]+\.<\/li>/g) || [];
+  assert.equal(steps.length, 3);
+  assert.equal((howTo.match(/<li>/g) || []).length, 3);
+  assert.ok(html.indexOf('class="how-to"') > html.indexOf('class="lede"') && html.indexOf('class="how-to"') < html.indexOf('class="privacy"'));
+  const main = html.slice(html.indexOf("<main"), html.indexOf("</main>"));
+  assert.ok(main.indexOf('id="state-note"') < main.indexOf('class="block"'), "the note comes before the first section");
+  assert.match(main, /<div class="state-note" id="state-note" role="status">\s*<p id="state-note-text">This is an example, so you can see how it works\. Start over to clear it and use your own\.<\/p>\s*<button type="button" id="state-note-reset">Start over<\/button>/);
+  assert.match(main, /<button type="button" id="start-over">Start over<\/button>/);
+  assert.doesNotMatch(html, /New table|Nothing is saved/);
+  assert.match(html, /saved only in this browser's own storage, so a refresh doesn't lose it\. It never leaves your computer\.\s+On a shared computer, press Start over when you're done\./);
+  assert.match(html, /<script src="src\/storage\.js"><\/script>\s*<script src="src\/app\.js"><\/script>/, "storage.js loads before the page code");
 });

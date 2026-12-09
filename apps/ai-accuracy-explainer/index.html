@@ -8,31 +8,56 @@
   nothing else, and it cannot send data anywhere (connect-src 'none',
   form-action 'none'). That is what keeps your test results on your computer.
 -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'">
 <meta name="referrer" content="no-referrer">
 <title>AI Accuracy Explainer: AI test results in plain English, privately</title>
 <meta name="description" content="Enter how an AI feature did on a test set and get every number explained in plain English: precision, recall, false alarms, the accuracy trap, the cost of mistakes and a draft acceptance criterion. Free, open source, and it runs entirely in your browser.">
+<!-- share:start -->
 <link rel="canonical" href="https://avinashba.com/apps/ai-accuracy-explainer/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Avinash Palakurthy">
 <meta property="og:title" content="AI Accuracy Explainer: AI test results in plain English, privately">
 <meta property="og:description" content="Enter how an AI feature did on a test set and get every number explained in plain English: precision, recall, false alarms, the accuracy trap, the cost of mistakes and a draft acceptance criterion. Free, open source, and it runs entirely in your browser.">
 <meta property="og:url" content="https://avinashba.com/apps/ai-accuracy-explainer/">
-<meta property="og:image" content="https://avinashba.com/assets/images/tools/ai-accuracy-explainer.png">
+<meta property="og:image" content="https://avinashba.com/assets/images/tools/share/ai-accuracy-explainer.png">
 <meta property="og:image:width" content="1200">
-<meta property="og:image:height" content="900">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="AI Accuracy Explainer: AI test results, in plain English.">
 <meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"AI Accuracy Explainer","description":"Enter how an AI feature did on a test set and get every number explained in plain English: precision, recall, false alarms, the accuracy trap, the cost of mistakes and a draft acceptance criterion. Free, open source, and it runs entirely in your browser.","url":"https://avinashba.com/apps/ai-accuracy-explainer/","image":"https://avinashba.com/assets/images/tools/share/ai-accuracy-explainer.png","applicationCategory":"BusinessApplication","operatingSystem":"Any, in a web browser","browserRequirements":"A modern web browser. Works offline.","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@type":"Person","name":"Avinash Palakurthy","url":"https://avinashba.com/about/"},"license":"https://github.com/avinashbap/avinash.github.io/blob/main/apps/ai-accuracy-explainer/LICENSE"}</script>
+<!-- share:end -->
+<!-- fonts:start -->
+<link rel="preload" href="../../assets/fonts/literata-latin-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../../assets/fonts/atkinson-hyperlegible-next-latin-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../../assets/fonts/atkinson-hyperlegible-next-latin-700.woff2" as="font" type="font/woff2" crossorigin>
+<!-- fonts:end -->
 <link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="../shared/tools.css">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231D2433'/%3E%3Cpath d='M7 11h18M7 16h18M7 21h12' stroke='%23BFD0E6' stroke-width='2.5'/%3E%3Cpath d='M7 6.5h18' stroke='%23CF4F45' stroke-width='2.5'/%3E%3C/svg%3E">
 </head>
 <body>
 <a class="skip-link" href="#output">Skip to results</a>
+<!-- site-bar:start -->
+<nav class="site-bar" aria-label="avinashba.com">
+  <div class="site-bar__inner">
+    <a class="site-bar__home" href="https://avinashba.com/">avinashba.com <span>· Avinash Palakurthy</span></a>
+    <a href="https://avinashba.com/tools/">Free tools</a>
+    <a href="https://avinashba.com/">Articles</a>
+    <a href="#feedback">Feedback</a>
+  </div>
+</nav>
+<!-- site-bar:end -->
 
 <header class="site-header">
   <div class="wrap">
     <p class="brand">AI Accuracy Explainer</p>
     <h1>Turn AI test results into plain English</h1>
     <p class="lede">Enter how an AI feature did on past cases and get every number as a plain sentence, so the business can decide if it's good enough.</p>
+    <ol class="how-to" aria-label="How to use it">
+      <li><strong>Describe the feature.</strong> Say what the AI flags and what one item is called.</li>
+      <li><strong>Enter the test results.</strong> Type the four counts, or paste two columns of yes/no answers.</li>
+      <li><strong>Read what the results mean.</strong> Every number gets a plain sentence you can copy and share.</li>
+    </ol>
     <p class="privacy" id="privacy">
       <strong>Your data stays on your computer.</strong>
       Everything runs in this browser tab. The page is locked so it can't send anything over the network,
@@ -47,7 +72,12 @@
     <select id="sample">
       <option value="">Try a sample…</option>
     </select>
-    <button type="button" id="clear">Clear</button>
+    <button type="button" id="start-over">Start over</button>
+  </div>
+
+  <div class="state-note" id="state-note" role="status">
+    <p id="state-note-text">This is an example, so you can see how it works. Start over to clear it and use your own.</p>
+    <button type="button" id="state-note-reset">Start over</button>
   </div>
 
   <div class="steps">
@@ -253,6 +283,10 @@
       your browser. Nothing is uploaded: there's no server that could receive it.
     </p>
     <p>
+      Your work is saved only in this browser's own storage, so a refresh doesn't lose it. It never leaves
+      your computer. On a shared computer, press Start over when you're done.
+    </p>
+    <p>
       You don't have to take that on trust. The page carries a Content Security Policy that tells your
       browser to block every network request the page might try to make, so even a bug couldn't send your
       data anywhere. You can see the policy at the top of the page source, check the Network tab in your
@@ -291,6 +325,52 @@
   </section>
 </main>
 
+<!-- more-tools:start -->
+<div class="wrap">
+  <section class="feedback" id="feedback" aria-labelledby="feedback-title">
+    <h2 id="feedback-title">Feedback or an idea?</h2>
+    <p>Tell me what worked, what didn't, or what you'd like AI Accuracy Explainer to do next.
+      <a href="https://www.linkedin.com/in/avinash-palakurthy/">Message me on LinkedIn</a>, or <a href="https://github.com/avinashbap/avinash.github.io/issues/new?title=AI%20Accuracy%20Explainer%3A%20">open an issue on GitHub</a>.
+      Please don't include real company data.</p>
+  </section>
+
+  <nav class="more-tools" aria-labelledby="more-tools-title">
+    <h2 id="more-tools-title">More free tools</h2>
+    <ul class="more-tools__list">
+      <li><a href="https://avinashba.com/apps/story-checker/">
+        <span class="more-tools__name">Story Checker</span>
+        <span class="more-tools__tagline">Check user stories before refinement.</span>
+      </a></li>
+      <li><a href="https://avinashba.com/apps/decision-table-builder/">
+        <span class="more-tools__name">Decision Table Builder</span>
+        <span class="more-tools__tagline">Find the gaps and conflicts in business rules.</span>
+      </a></li>
+      <li><a href="https://avinashba.com/apps/text-diagram/">
+        <span class="more-tools__name">Text to Diagram</span>
+        <span class="more-tools__tagline">Type a few lines, get a clean diagram.</span>
+      </a></li>
+      <li><a href="https://avinashba.com/apps/backlog-wait/">
+        <span class="more-tools__name">Backlog Wait Calculator</span>
+        <span class="more-tools__tagline">How long will a new item wait?</span>
+      </a></li>
+      <li><a href="https://avinashba.com/apps/usage-review-sorter/">
+        <span class="more-tools__name">Usage Review Sorter</span>
+        <span class="more-tools__tagline">Decide what to migrate, redesign, automate or retire.</span>
+      </a></li>
+      <li><a href="https://avinashba.com/apps/compare-exports/">
+        <span class="more-tools__name">Compare Two Exports</span>
+        <span class="more-tools__tagline">Compare two CSV exports, row by row.</span>
+      </a></li>
+      <li><a href="https://avinashbap.github.io/plain-edi/">
+        <span class="more-tools__name">Plain EDI</span>
+        <span class="more-tools__tagline">Read X12 and EDIFACT in plain English.</span>
+      </a></li>
+    </ul>
+    <p class="more-tools__all"><a href="https://avinashba.com/tools/">See every tool, with screenshots</a></p>
+  </nav>
+</div>
+<!-- more-tools:end -->
+
 <footer class="site-footer">
   <div class="wrap">
     <p>AI Accuracy Explainer is free and open source under the MIT license: <a href="https://github.com/avinashbap/avinash.github.io/tree/main/apps/ai-accuracy-explainer">read the code on GitHub</a>. Made by Avinash Palakurthy, <a href="https://avinashba.com/">avinashba.com</a>, where you'll find <a href="https://avinashba.com/tools/">more free tools</a>.</p>
@@ -299,6 +379,7 @@
 
 <script src="src/metrics.js"></script>
 <script src="src/samples.js"></script>
+<script src="src/state.js"></script>
 <script src="src/app.js"></script>
 </body>
 </html>

@@ -7,6 +7,10 @@
  * One list of rows is the source of truth. The input box, the Edit rows
  * table and the group pickers all change that list, and everything else is
  * drawn from it.
+ *
+ * After any change, the rows (with your edits and group choices) and any
+ * rule changes are saved in this browser's own storage. src/store.js does
+ * the reading, writing and checking.
  */
 (function () {
   "use strict";
@@ -31,6 +35,15 @@
   let inputTimer = null;
   let editTimer = null;
   let rulesTimer = null;
+  let saveTimer = null;
+
+  const EXAMPLE = "order-system";
+  const NOTES = {
+    example: "This is an example, so you can see how it works. Start over to clear it and use your own.",
+    restored: "Your work from last time is back. It's saved only in this browser, on this computer.",
+  };
+  const note = $("state-note");
+  const storage = browserStorage();
 
   // ---------------------------------------------------------------------------
   // Setup
@@ -40,14 +53,23 @@
   for (const t of S.LISTS.type.values) $("filter-type").append(h("option", { value: t }, t));
 
   input.addEventListener("input", () => {
-    forgetSample();
+    changed();
     clearTimeout(inputTimer);
-    inputTimer = setTimeout(() => importText(input.value), 250);
+    inputTimer = setTimeout(() => {
+      inputTimer = null;
+      importText(input.value);
+    }, 250);
   });
 
   $("sample").addEventListener("change", (e) => {
     const s = S.SAMPLES.find((x) => x.id === e.target.value);
-    if (s) loadSample(s);
+    if (s) {
+      // A sample is for looking at, so it isn't saved until you change it.
+      // Until then, your own work stays saved.
+      flushSave();
+      hideNote();
+      loadSample(s);
+    }
     e.target.value = "";
   });
 
@@ -70,12 +92,11 @@
   $("add-row").addEventListener("click", addRow);
   $("add-row-2").addEventListener("click", addRow);
 
-  $("clear").addEventListener("click", () => {
-    input.value = "";
-    forgetSample();
-    importText("");
-    input.focus();
-  });
+  $("start-over").addEventListener("click", startOver);
+  $("state-note-reset").addEventListener("click", startOver);
+
+  // Closing the tab or reloading straight after a change still keeps it.
+  window.addEventListener("pagehide", flushSave);
 
   VIEWS.forEach((name, i) => {
     const tab = $(`tab-${name}`);
@@ -121,11 +142,13 @@
   // ---------------------------------------------------------------------------
   // Reading input
 
-  function loadSample(s) {
+  // The first-visit example stays out of the address, so a reload shows the
+  // example again, or your saved work once you've changed something.
+  function loadSample(s, asExample) {
     input.value = s.text;
     importText(s.text);
     selectTab("board");
-    history.replaceState(null, "", `#sample=${s.id}`);
+    if (!asExample) history.replaceState(null, "", `#sample=${s.id}`);
   }
 
   // Once your own rows are in, a reload shouldn't bring the sample back.
@@ -134,6 +157,7 @@
   }
 
   function readFile(file) {
+    hideNote();
     forgetSample();
     if (/\.xlsx?$/i.test(file.name)) {
       setStatus("That's an Excel workbook. In Excel, select the rows on the Inventory sheet, copy them and paste them here, or save the sheet as CSV first.", "warn");
@@ -143,6 +167,7 @@
     reader.onload = () => {
       input.value = String(reader.result);
       importText(input.value);
+      scheduleSave();
     };
     reader.onerror = () => setStatus("That file couldn't be read.", "warn");
     reader.readAsText(file);
@@ -167,6 +192,7 @@
   function addRow() {
     const row = S.blankRow(format);
     rows.push(row);
+    changed();
     syncInput();
     renderEditor();
     refresh();
@@ -180,6 +206,7 @@
     if (index < 0) return;
     const name = rows[index].item || `item ${index + 1}`;
     rows.splice(index, 1);
+    changed();
     syncInput();
     renderEditor();
     refresh();
@@ -196,6 +223,7 @@
     if (!row || !key) return;
     if (key.startsWith("extra:")) row.extra[Number(key.slice(6))] = el.value;
     else row[key] = el.value;
+    changed();
     clearTimeout(editTimer);
     editTimer = setTimeout(() => {
       syncInput();
@@ -207,6 +235,7 @@
     const row = rows.find((r) => r.id === id);
     if (!row) return;
     row.group = value;
+    changed();
     syncInput();
     renderEditor();
     refresh();
@@ -522,6 +551,7 @@
     const reset = h("button", { type: "button", class: "rules-reset" }, "Reset the rules to the defaults");
     reset.addEventListener("click", () => {
       rules = S.cloneRules(S.DEFAULT_RULES);
+      changed();
       view.replaceChildren();
       renderRules();
       refresh();
@@ -531,7 +561,7 @@
 
     view.replaceChildren(
       h("p", { class: "rules-intro" },
-        "The suggestions come from these points and phrase lists. Change them to fit the words your team uses, and the suggestions update straight away. Changes last until you reload the page; to change the defaults for good, edit src/rules.js. ",
+        "The suggestions come from these points and phrase lists. Change them to fit the words your team uses, and the suggestions update straight away. Your changes are saved in this browser with your rows; to change the defaults for good, edit src/rules.js. ",
         h("a", { href: "#how-it-works" }, "How the points are added up")),
       h("p", { class: "small" }, "Phrases match whole words, with or without endings such as s, ed, ing or ly, so “re-key” also finds “re-keyed”. A * stands for up to three words, so “copy * into excel” finds “copy the list into Excel”."),
       reset,
@@ -545,8 +575,99 @@
   }
 
   function rulesChanged() {
+    changed();
     clearTimeout(rulesTimer);
     rulesTimer = setTimeout(refresh, 300);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Saving your work, the note and Start over
+
+  // Anything you change: the note goes, a reload keeps your version rather
+  // than a sample named in the address, and your work is saved shortly after.
+  function changed() {
+    hideNote();
+    forgetSample();
+    scheduleSave();
+  }
+
+  function scheduleSave() {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(saveNow, 400);
+  }
+
+  // Saves a change that is still waiting, including text typed in the last
+  // moment before the box was read.
+  function flushSave() {
+    if (!saveTimer) return;
+    if (inputTimer) {
+      clearTimeout(inputTimer);
+      inputTimer = null;
+      importText(input.value);
+    }
+    saveNow();
+  }
+
+  function saveNow() {
+    clearTimeout(saveTimer);
+    saveTimer = null;
+    S.saveState(storage, { rows, format, text: input.value, rules });
+  }
+
+  function restore(state) {
+    rules = state.rules;
+    if (!state.rows.length) {
+      input.value = state.text;
+      importText(state.text);
+      return;
+    }
+    rows = state.rows;
+    format = state.format;
+    issues = [];
+    $("opt-header").checked = format.hasHeader;
+    syncInput();
+    renderEditor();
+    refresh();
+    showStatus();
+  }
+
+  // Back to the empty page, with the default rules, and saved that way so a
+  // reload doesn't bring the example back.
+  function startOver() {
+    for (const t of [inputTimer, editTimer, rulesTimer, saveTimer]) clearTimeout(t);
+    inputTimer = editTimer = rulesTimer = saveTimer = null;
+    input.value = "";
+    forgetSample();
+    rules = S.cloneRules(S.DEFAULT_RULES);
+    $("view-rules").replaceChildren(); // drawn again when rows come back
+    $("search").value = "";
+    $("filter-group").value = "";
+    $("filter-type").value = "";
+    $("filter-discuss").checked = false;
+    $("opt-notes").checked = true;
+    selectTab("board");
+    importText("");
+    saveNow();
+    hideNote();
+    input.focus();
+  }
+
+  function showNote(kind) {
+    $("state-note-text").textContent = NOTES[kind];
+    note.hidden = false;
+  }
+
+  function hideNote() {
+    note.hidden = true;
+  }
+
+  // Even reading localStorage throws in some blocked or file:// pages.
+  function browserStorage() {
+    try {
+      return window.localStorage || null;
+    } catch (e) {
+      return null;
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -623,9 +744,24 @@
 
   // ---------------------------------------------------------------------------
   // Start. This runs last, so everything above is defined first.
-  // A sample can be linked to, for example from a guide: #sample=order-system
-  const linked = (location.hash.match(/^#sample=([\w-]+)$/) || [])[1];
-  const sample = linked && S.SAMPLES.find((x) => x.id === linked);
-  if (sample) loadSample(sample);
-  else if (input.value.trim()) importText(input.value); // text kept by the browser after a reload
+  // A sample can be linked to, for example from a guide: #sample=order-system.
+  // Without one, your saved work comes back; on a first visit, the example.
+  // The note and the results start visible in the page, so filling them in
+  // doesn't push the rest of the page down after the first paint. Hide them
+  // first; the lines below show them again when there is something to show.
+  // Nothing is painted in between.
+  hideNote();
+  output.hidden = true;
+  const plan = S.startPlan({ hash: location.hash, storage, keptText: input.value, samples: S.SAMPLES, example: EXAMPLE });
+  if (plan.kind === "sample") {
+    loadSample(plan.sample);
+  } else if (plan.kind === "saved") {
+    restore(plan.state);
+    if (plan.state.hasWork) showNote("restored");
+  } else if (plan.kind === "kept") {
+    importText(input.value); // text kept by the browser after a reload
+  } else if (plan.kind === "example") {
+    loadSample(plan.sample, true);
+    showNote("example");
+  }
 })();

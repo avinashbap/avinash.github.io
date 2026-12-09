@@ -25,6 +25,14 @@ const port = args.includes("--serve") ? Number(args[args.indexOf("--serve") + 1]
 const config = yaml.load(readFileSync(join(root, "_config.yml"), "utf8"));
 const site = { ...config, time: new Date(), posts: [], tags: {} };
 
+// _data/*.yml becomes site.data.<name>, as in Jekyll.
+site.data = {};
+if (existsSync(join(root, "_data"))) {
+  for (const name of readdirSync(join(root, "_data")).filter((n) => /\.ya?ml$/.test(n))) {
+    site.data[name.replace(/\.ya?ml$/, "")] = yaml.load(readFileSync(join(root, "_data", name), "utf8"));
+  }
+}
+
 const engine = new Liquid({
   root: [join(root, "_includes")],
   extname: ".html",
@@ -91,6 +99,13 @@ const pageFiles = readdirSync(root).filter((n) => /\.(md|html)$/.test(n) && n !=
 if (existsSync(join(root, "templates"))) {
   pageFiles.push(...readdirSync(join(root, "templates")).filter((n) => n.endsWith(".md")).map((n) => `templates/${n}`));
 }
+// site.pages, front matter and address only (enough for the search page)
+site.pages = pageFiles.map((file) => {
+  const raw = readFileSync(join(root, file), "utf8");
+  if (!raw.startsWith("---")) return null;
+  const { data } = matter(raw);
+  return { ...data, url: data.permalink || (file === "index.html" ? "/" : `/${file.replace(/\.(md|html)$/, "")}/`) };
+}).filter(Boolean);
 let pageCount = 0;
 for (const file of pageFiles) {
   const raw = readFileSync(join(root, file), "utf8");
@@ -110,7 +125,7 @@ for (const file of pageFiles) {
 console.log(`Preview built in ${out} (${site.posts.length} posts${includeFuture ? ", including future ones" : ""}, ${site.glossary.length} glossary terms, ${pageCount} pages)`);
 
 if (port) {
-  const types = { ".html": "text/html; charset=utf-8", ".css": "text/css", ".js": "text/javascript", ".png": "image/png", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".jpg": "image/jpeg", ".webmanifest": "application/manifest+json" };
+  const types = { ".html": "text/html; charset=utf-8", ".css": "text/css", ".js": "text/javascript", ".json": "application/json", ".png": "image/png", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".jpg": "image/jpeg", ".webmanifest": "application/manifest+json" };
   createServer((req, res) => {
     let path = join(out, decodeURIComponent(new URL(req.url, "http://x").pathname));
     if (existsSync(path) && statSync(path).isDirectory()) path = join(path, "index.html");

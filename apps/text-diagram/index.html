@@ -11,31 +11,56 @@
   already allows, so the policy didn't need loosening for it. Downloads are
   links to in-memory Blobs, which the policy doesn't need to allow either.
 -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'">
 <meta name="referrer" content="no-referrer">
 <title>Text to Diagram: sequence and state diagrams from plain text, privately</title>
 <meta name="description" content="Type a few lines and get a clean sequence or state diagram. Download it as SVG or PNG. Free, open source, and it runs entirely in your browser.">
+<!-- share:start -->
 <link rel="canonical" href="https://avinashba.com/apps/text-diagram/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Avinash Palakurthy">
 <meta property="og:title" content="Text to Diagram: sequence and state diagrams from plain text, privately">
 <meta property="og:description" content="Type a few lines and get a clean sequence or state diagram. Download it as SVG or PNG. Free, open source, and it runs entirely in your browser.">
 <meta property="og:url" content="https://avinashba.com/apps/text-diagram/">
-<meta property="og:image" content="https://avinashba.com/assets/images/tools/text-diagram.png">
+<meta property="og:image" content="https://avinashba.com/assets/images/tools/share/text-diagram.png">
 <meta property="og:image:width" content="1200">
-<meta property="og:image:height" content="900">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Text to Diagram: Type a few lines, get a clean diagram.">
 <meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"Text to Diagram","description":"Type a few lines and get a clean sequence or state diagram. Download it as SVG or PNG. Free, open source, and it runs entirely in your browser.","url":"https://avinashba.com/apps/text-diagram/","image":"https://avinashba.com/assets/images/tools/share/text-diagram.png","applicationCategory":"BusinessApplication","operatingSystem":"Any, in a web browser","browserRequirements":"A modern web browser. Works offline.","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@type":"Person","name":"Avinash Palakurthy","url":"https://avinashba.com/about/"},"license":"https://github.com/avinashbap/avinash.github.io/blob/main/apps/text-diagram/LICENSE"}</script>
+<!-- share:end -->
+<!-- fonts:start -->
+<link rel="preload" href="../../assets/fonts/literata-latin-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../../assets/fonts/atkinson-hyperlegible-next-latin-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../../assets/fonts/atkinson-hyperlegible-next-latin-700.woff2" as="font" type="font/woff2" crossorigin>
+<!-- fonts:end -->
 <link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="../shared/tools.css">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231D2433'/%3E%3Cpath d='M7 11h18M7 16h18M7 21h12' stroke='%23BFD0E6' stroke-width='2.5'/%3E%3Cpath d='M7 6.5h18' stroke='%23CF4F45' stroke-width='2.5'/%3E%3C/svg%3E">
 </head>
 <body>
 <a class="skip-link" href="#source">Skip to the diagram text</a>
+<!-- site-bar:start -->
+<nav class="site-bar" aria-label="avinashba.com">
+  <div class="site-bar__inner">
+    <a class="site-bar__home" href="https://avinashba.com/">avinashba.com <span>· Avinash Palakurthy</span></a>
+    <a href="https://avinashba.com/tools/">Free tools</a>
+    <a href="https://avinashba.com/">Articles</a>
+    <a href="#feedback">Feedback</a>
+  </div>
+</nav>
+<!-- site-bar:end -->
 
 <header class="site-header">
   <div class="wrap">
     <p class="brand">Text to Diagram</p>
     <h1>Turn a few lines of text into a diagram</h1>
     <p class="lede">Type a few lines and get a clean sequence or state diagram, privately, in your browser.</p>
+    <ol class="how-to" aria-label="How to use it">
+      <li><strong>Type your diagram.</strong> Write one line per arrow in the Diagram text box, or pick one from Try a sample.</li>
+      <li><strong>Check the picture.</strong> It redraws as you type, and lists any mistakes by line.</li>
+      <li><strong>Download or share it.</strong> Press Download SVG or Download PNG, or Copy link to send the text.</li>
+    </ol>
     <p class="privacy" id="privacy">
       <strong>Your data stays on your computer.</strong>
       Everything runs in this browser tab. The page is locked so it can't send anything over the network,
@@ -45,6 +70,11 @@
 </header>
 
 <main class="wrap">
+  <div class="state-note" id="state-note" role="status">
+    <p id="state-note-text">This is an example, so you can see how it works. Start over to clear it and use your own.</p>
+    <button type="button" id="state-note-reset">Start over</button>
+  </div>
+
   <div class="workspace">
     <section class="editor" aria-labelledby="source-label">
       <div class="panel-head">
@@ -60,7 +90,7 @@
       <div class="toolbar toolbar--below" role="toolbar" aria-label="Text tools">
         <button type="button" id="copy-text">Copy text</button>
         <button type="button" id="copy-link">Copy link</button>
-        <button type="button" id="clear">Clear</button>
+        <button type="button" id="start-over">Start over</button>
       </div>
       <p id="status" class="status" aria-live="polite"></p>
       <div id="problems" class="problems" hidden>
@@ -205,7 +235,13 @@ Waiting -> [*]</code></pre>
       <strong>Share links</strong> carry the diagram text inside the link itself, after the <code>#</code>.
       Browsers never send that part to a server. Anyone you give the link to can read the text, and your
       browser history keeps the link like any other, so only share what you would paste in a message.
-      The link only changes when you press Copy link.
+      Your text goes into the address only when you press Copy link. If you then change the text, the link
+      comes out of the address, so a refresh shows your latest version.
+    </p>
+    <p>
+      <strong>Saved in this browser.</strong> Your diagram is saved only in this browser's own storage, so a
+      refresh doesn't lose it. It never leaves your computer. On a shared computer, press Start over when
+      you're done.
     </p>
     <h2>What it draws</h2>
     <ul>
@@ -220,6 +256,52 @@ Waiting -> [*]</code></pre>
   </section>
 </main>
 
+<!-- more-tools:start -->
+<div class="wrap">
+  <section class="feedback" id="feedback" aria-labelledby="feedback-title">
+    <h2 id="feedback-title">Feedback or an idea?</h2>
+    <p>Tell me what worked, what didn't, or what you'd like Text to Diagram to do next.
+      <a href="https://www.linkedin.com/in/avinash-palakurthy/">Message me on LinkedIn</a>, or <a href="https://github.com/avinashbap/avinash.github.io/issues/new?title=Text%20to%20Diagram%3A%20">open an issue on GitHub</a>.
+      Please don't include real company data.</p>
+  </section>
+
+  <nav class="more-tools" aria-labelledby="more-tools-title">
+    <h2 id="more-tools-title">More free tools</h2>
+    <ul class="more-tools__list">
+      <li><a href="https://avinashba.com/apps/story-checker/">
+        <span class="more-tools__name">Story Checker</span>
+        <span class="more-tools__tagline">Check user stories before refinement.</span>
+      </a></li>
+      <li><a href="https://avinashba.com/apps/decision-table-builder/">
+        <span class="more-tools__name">Decision Table Builder</span>
+        <span class="more-tools__tagline">Find the gaps and conflicts in business rules.</span>
+      </a></li>
+      <li><a href="https://avinashba.com/apps/backlog-wait/">
+        <span class="more-tools__name">Backlog Wait Calculator</span>
+        <span class="more-tools__tagline">How long will a new item wait?</span>
+      </a></li>
+      <li><a href="https://avinashba.com/apps/ai-accuracy-explainer/">
+        <span class="more-tools__name">AI Accuracy Explainer</span>
+        <span class="more-tools__tagline">AI test results, in plain English.</span>
+      </a></li>
+      <li><a href="https://avinashba.com/apps/usage-review-sorter/">
+        <span class="more-tools__name">Usage Review Sorter</span>
+        <span class="more-tools__tagline">Decide what to migrate, redesign, automate or retire.</span>
+      </a></li>
+      <li><a href="https://avinashba.com/apps/compare-exports/">
+        <span class="more-tools__name">Compare Two Exports</span>
+        <span class="more-tools__tagline">Compare two CSV exports, row by row.</span>
+      </a></li>
+      <li><a href="https://avinashbap.github.io/plain-edi/">
+        <span class="more-tools__name">Plain EDI</span>
+        <span class="more-tools__tagline">Read X12 and EDIFACT in plain English.</span>
+      </a></li>
+    </ul>
+    <p class="more-tools__all"><a href="https://avinashba.com/tools/">See every tool, with screenshots</a></p>
+  </nav>
+</div>
+<!-- more-tools:end -->
+
 <footer class="site-footer">
   <div class="wrap">
     <p>Text to Diagram is free and open source under the MIT license: <a href="https://github.com/avinashbap/avinash.github.io/tree/main/apps/text-diagram">read the code on GitHub</a>. Made by Avinash Palakurthy, <a href="https://avinashba.com/">avinashba.com</a>, where you'll find <a href="https://avinashba.com/tools/">more free tools</a>.</p>
@@ -231,6 +313,7 @@ Waiting -> [*]</code></pre>
 <script src="src/render.js"></script>
 <script src="src/share.js"></script>
 <script src="src/samples.js"></script>
+<script src="src/storage.js"></script>
 <script src="src/app.js"></script>
 </body>
 </html>

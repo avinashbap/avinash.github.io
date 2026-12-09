@@ -102,6 +102,11 @@ h1 {
 
 .top-tools { margin: 1.25rem 0 0; }
 
+/* The "This is an example" note sits at the top of the page's main area,
+   so it needs the same space above it as the toolbar. Its look comes from
+   ../shared/tools.css. */
+main > .state-note { margin-top: 1.25rem; }
+
 button,
 .button,
 select,

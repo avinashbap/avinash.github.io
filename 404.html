@@ -11,7 +11,14 @@ sitemap: false
   <div class="prose">
     <p>
       There's no page at this address. If you followed an older link, the post may have moved.
-      Go to the <a href="{{ '/' | relative_url }}">list of posts</a> to find it.
+      Go to the <a href="{{ '/' | relative_url }}">list of posts</a> to find it, or search for it.
     </p>
+    <form class="search-form" role="search" action="{{ '/search/' | relative_url }}" method="get">
+      <label class="search-form__label" for="search-input">Search the site</label>
+      <div class="search-form__row">
+        <input type="search" id="search-input" name="q" autocomplete="off" spellcheck="false">
+        <button type="submit">Search</button>
+      </div>
+    </form>
   </div>
 </article>

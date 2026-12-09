@@ -15,6 +15,8 @@ layout: default
 
   <p><a class="button" href="{{ page.download | relative_url }}" download>{{ page.download_label }}</a></p>
 
+  {% include try-tools.html %}
+
   {% include linked-posts.html title="Read the article behind it" %}
 
   {%- if page.terms and page.terms.size > 0 %}

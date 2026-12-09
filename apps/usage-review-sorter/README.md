@@ -21,6 +21,7 @@ You don't have to take that on trust:
 - The page sets a [Content Security Policy](https://developer.mozilla.org/en-US/docs/Web/HTTP/CSP) with `connect-src 'none'` and `form-action 'none'`. Your browser blocks every network request the page might try to make, so even a bug couldn't send your data anywhere. The policy is at the top of [`index.html`](index.html).
 - There are no dependencies, no analytics, no fonts or scripts from other sites, and no build step. What you read in `src/` is exactly what runs.
 - It works offline. Download this repository, open `apps/usage-review-sorter/index.html` in a browser, and switch off your Wi-Fi.
+- Your work is saved only in this browser's own storage, so a refresh doesn't lose it: your rows, the groups you picked and any changes to the rules. It never leaves your computer. On a shared computer, press **Start over** when you're done.
 
 ## What it works with
 
@@ -46,7 +47,7 @@ Each answer adds points to one side: **Retire** (used Never or Rarely, no uses i
 5. **Migrate** when the need is clear, the task is described and the frequency is known.
 6. Otherwise **Not decided**.
 
-Every point and phrase is in [`src/rules.js`](src/rules.js), and the page's Rules view lets you change them for a session to fit the words your team uses.
+Every point and phrase is in [`src/rules.js`](src/rules.js), and the page's Rules view lets you change them to fit the words your team uses. Those changes are saved in your browser with your rows.
 
 ## Export
 
@@ -60,6 +61,7 @@ Cells that start with `=`, `+`, `-` or `@` get a leading apostrophe in exports, 
 
 - Online: https://avinashba.com/apps/usage-review-sorter/
 - Offline: download the repository (Code, then Download ZIP) and open `apps/usage-review-sorter/index.html`.
+- The first visit shows the made-up order system as a worked example. **Start over** clears it so you can use your own.
 - Link straight to a sample with `#sample=<id>`, for example `index.html#sample=order-system`. The ids are in [`src/samples.js`](src/samples.js).
 
 Learn more about the method in [Before AI rewrites your legacy app, find out how people actually use it](https://avinashba.com/legacy-modernization-usage-review/) and the glossary entry for [usage review](https://avinashba.com/glossary/usage-review/).
@@ -78,8 +80,9 @@ node scripts/serve.mjs
 | `src/rules.js` | The editable part: template columns and lists, points for each signal, phrase lists and thresholds |
 | `src/sorter.js` | Reads rows, normalizes list answers, applies the rules with reasons, and builds the summary and exports |
 | `src/samples.js` | Made-up sample inventories |
+| `src/store.js` | Saves your work in this browser's own storage, checks it on the way back, and decides what the page shows when it opens |
 | `src/app.js` | The page. It builds everything with DOM methods, never `innerHTML`, because pasted rows are untrusted text. |
-| `test/` | Tests for the rules, the sorter and every sample |
+| `test/` | Tests for the rules, the sorter, every sample and the saved work |
 | `scripts/serve.mjs` | A small local server on port 4305 |
 
 Contributions are welcome, especially phrases that teams really use for manual work, workarounds and "nobody needs this", in any field.

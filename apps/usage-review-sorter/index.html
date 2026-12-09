@@ -10,31 +10,56 @@
   computer. Downloads are made in the page from a Blob, which needs no
   network access, so the policy doesn't have to allow anything for them.
 -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'">
 <meta name="referrer" content="no-referrer">
 <title>Usage Review Sorter: decide what to migrate, redesign, automate or retire</title>
 <meta name="description" content="Paste a usage review inventory of an old system and get a suggested group for every screen, report and job, with the reasons. Free, open source, and it runs entirely in your browser.">
+<!-- share:start -->
 <link rel="canonical" href="https://avinashba.com/apps/usage-review-sorter/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Avinash Palakurthy">
 <meta property="og:title" content="Usage Review Sorter: decide what to migrate, redesign, automate or retire">
 <meta property="og:description" content="Paste a usage review inventory of an old system and get a suggested group for every screen, report and job, with the reasons. Free, open source, and it runs entirely in your browser.">
 <meta property="og:url" content="https://avinashba.com/apps/usage-review-sorter/">
-<meta property="og:image" content="https://avinashba.com/assets/images/tools/usage-review-sorter.png">
+<meta property="og:image" content="https://avinashba.com/assets/images/tools/share/usage-review-sorter.png">
 <meta property="og:image:width" content="1200">
-<meta property="og:image:height" content="900">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Usage Review Sorter: Decide what to migrate, redesign, automate or retire.">
 <meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"Usage Review Sorter","description":"Paste a usage review inventory of an old system and get a suggested group for every screen, report and job, with the reasons. Free, open source, and it runs entirely in your browser.","url":"https://avinashba.com/apps/usage-review-sorter/","image":"https://avinashba.com/assets/images/tools/share/usage-review-sorter.png","applicationCategory":"BusinessApplication","operatingSystem":"Any, in a web browser","browserRequirements":"A modern web browser. Works offline.","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@type":"Person","name":"Avinash Palakurthy","url":"https://avinashba.com/about/"},"license":"https://github.com/avinashbap/avinash.github.io/blob/main/apps/usage-review-sorter/LICENSE"}</script>
+<!-- share:end -->
+<!-- fonts:start -->
+<link rel="preload" href="../../assets/fonts/literata-latin-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../../assets/fonts/atkinson-hyperlegible-next-latin-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../../assets/fonts/atkinson-hyperlegible-next-latin-700.woff2" as="font" type="font/woff2" crossorigin>
+<!-- fonts:end -->
 <link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="../shared/tools.css">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231D2433'/%3E%3Cpath d='M7 11h18M7 16h18M7 21h12' stroke='%23BFD0E6' stroke-width='2.5'/%3E%3Cpath d='M7 6.5h18' stroke='%23CF4F45' stroke-width='2.5'/%3E%3C/svg%3E">
 </head>
 <body>
 <a class="skip-link" href="#output">Skip to results</a>
+<!-- site-bar:start -->
+<nav class="site-bar" aria-label="avinashba.com">
+  <div class="site-bar__inner">
+    <a class="site-bar__home" href="https://avinashba.com/">avinashba.com <span>· Avinash Palakurthy</span></a>
+    <a href="https://avinashba.com/tools/">Free tools</a>
+    <a href="https://avinashba.com/">Articles</a>
+    <a href="#feedback">Feedback</a>
+  </div>
+</nav>
+<!-- site-bar:end -->
 
 <header class="site-header">
   <div class="wrap">
     <p class="brand">Usage Review Sorter</p>
     <h1>Decide what to migrate, redesign, automate or retire</h1>
     <p class="lede">Sort every screen, report and job of an old system into migrate, redesign, automate or retire, before you rebuild it. Each item gets a suggested group with the reasons in plain words.</p>
+    <ol class="how-to" aria-label="How to use it">
+      <li><strong>Paste your inventory.</strong> Copy the rows from the template's Inventory sheet, or choose Open a CSV file.</li>
+      <li><strong>Check each group.</strong> Read the reasons on the Board, and change any Group you disagree with.</li>
+      <li><strong>Copy the rows back.</strong> Choose Copy rows for the Inventory sheet, then paste them into Excel.</li>
+    </ol>
     <p class="privacy" id="privacy">
       <strong>Your data stays on your computer.</strong>
       Everything runs in this browser tab. The page is locked so it can't send anything over the network,
@@ -44,6 +69,11 @@
 </header>
 
 <main class="wrap">
+  <div class="state-note" id="state-note" role="status">
+    <p id="state-note-text">This is an example, so you can see how it works. Start over to clear it and use your own.</p>
+    <button type="button" id="state-note-reset">Start over</button>
+  </div>
+
   <section class="input" aria-labelledby="input-title">
     <h2 id="input-title" class="visually-hidden">Your inventory</h2>
     <p class="hint">
@@ -59,7 +89,7 @@
         <option value="">Try a sample…</option>
       </select>
       <button type="button" id="add-row">Add a row</button>
-      <button type="button" id="clear">Clear</button>
+      <button type="button" id="start-over">Start over</button>
     </div>
     <label for="rows" class="visually-hidden">Inventory rows, tab-separated or CSV</label>
     <textarea id="rows" spellcheck="false" autocomplete="off" autocapitalize="off"
@@ -68,7 +98,7 @@
     <p id="status" class="status" aria-live="polite"></p>
   </section>
 
-  <section id="output" class="output" aria-labelledby="results-title" hidden>
+  <section id="output" class="output" aria-labelledby="results-title">
     <h2 id="results-title" class="visually-hidden">Results</h2>
     <p id="headline" class="headline"></p>
     <p class="callout">
@@ -158,6 +188,11 @@
       data anywhere. You can see the policy at the top of the page source, check the Network tab in your
       browser's developer tools, or download the code and open it with your Wi-Fi switched off.
     </p>
+    <p>
+      Your work is saved only in this browser's own storage, so a refresh doesn't lose it: your rows, the
+      groups you picked and any changes to the rules. It never leaves your computer. On a shared computer,
+      press Start over when you're done.
+    </p>
 
     <h2 id="how-it-works">How the suggestions work</h2>
     <p>
@@ -226,6 +261,52 @@
   </section>
 </main>
 
+<!-- more-tools:start -->
+<div class="wrap">
+  <section class="feedback" id="feedback" aria-labelledby="feedback-title">
+    <h2 id="feedback-title">Feedback or an idea?</h2>
+    <p>Tell me what worked, what didn't, or what you'd like Usage Review Sorter to do next.
+      <a href="https://www.linkedin.com/in/avinash-palakurthy/">Message me on LinkedIn</a>, or <a href="https://github.com/avinashbap/avinash.github.io/issues/new?title=Usage%20Review%20Sorter%3A%20">open an issue on GitHub</a>.
+      Please don't include real company data.</p>
+  </section>
+
+  <nav class="more-tools" aria-labelledby="more-tools-title">
+    <h2 id="more-tools-title">More free tools</h2>
+    <ul class="more-tools__list">
+      <li><a href="https://avinashba.com/apps/story-checker/">
+        <span class="more-tools__name">Story Checker</span>
+        <span class="more-tools__tagline">Check user stories before refinement.</span>
+      </a></li>
+      <li><a href="https://avinashba.com/apps/decision-table-builder/">
+        <span class="more-tools__name">Decision Table Builder</span>
+        <span class="more-tools__tagline">Find the gaps and conflicts in business rules.</span>
+      </a></li>
+      <li><a href="https://avinashba.com/apps/text-diagram/">
+        <span class="more-tools__name">Text to Diagram</span>
+        <span class="more-tools__tagline">Type a few lines, get a clean diagram.</span>
+      </a></li>
+      <li><a href="https://avinashba.com/apps/backlog-wait/">
+        <span class="more-tools__name">Backlog Wait Calculator</span>
+        <span class="more-tools__tagline">How long will a new item wait?</span>
+      </a></li>
+      <li><a href="https://avinashba.com/apps/ai-accuracy-explainer/">
+        <span class="more-tools__name">AI Accuracy Explainer</span>
+        <span class="more-tools__tagline">AI test results, in plain English.</span>
+      </a></li>
+      <li><a href="https://avinashba.com/apps/compare-exports/">
+        <span class="more-tools__name">Compare Two Exports</span>
+        <span class="more-tools__tagline">Compare two CSV exports, row by row.</span>
+      </a></li>
+      <li><a href="https://avinashbap.github.io/plain-edi/">
+        <span class="more-tools__name">Plain EDI</span>
+        <span class="more-tools__tagline">Read X12 and EDIFACT in plain English.</span>
+      </a></li>
+    </ul>
+    <p class="more-tools__all"><a href="https://avinashba.com/tools/">See every tool, with screenshots</a></p>
+  </nav>
+</div>
+<!-- more-tools:end -->
+
 <footer class="site-footer">
   <div class="wrap">
     <p>Usage Review Sorter is free and open source under the MIT license: <a href="https://github.com/avinashbap/avinash.github.io/tree/main/apps/usage-review-sorter">read the code on GitHub</a>. Made by Avinash Palakurthy, <a href="https://avinashba.com/">avinashba.com</a>, where you'll find <a href="https://avinashba.com/tools/">more free tools</a>.</p>
@@ -235,6 +316,7 @@
 <script src="src/rules.js"></script>
 <script src="src/sorter.js"></script>
 <script src="src/samples.js"></script>
+<script src="src/store.js"></script>
 <script src="src/app.js"></script>
 </body>
 </html>

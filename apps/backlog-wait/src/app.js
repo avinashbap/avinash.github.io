@@ -24,10 +24,16 @@
 
   const inputs = Object.fromEntries(FIELDS.map((f) => [f, $(f)]));
   const sliders = Object.fromEntries(LEVERS.map((f) => [f, $(`${f}-range`)]));
+  const NOTES = {
+    example: "This is an example, so you can see how it works. Start over to clear it and use your own.",
+    restored: "Your work from last time is back. It's saved only in this browser, on this computer.",
+  };
+  const storage = getStorage();
 
   let timer = null;
   let liveTimer = null;
   let statusTimer = null;
+  let saveTimer = null;
   let charts = [];
   let current = null; // the last good result, for "Copy summary"
 
@@ -36,13 +42,19 @@
 
   for (const s of B.SAMPLES) $("sample").append(h("option", { value: s.id }, s.label));
 
-  for (const f of FIELDS) inputs[f].addEventListener("input", schedule);
+  for (const f of FIELDS) {
+    inputs[f].addEventListener("input", () => {
+      edited();
+      schedule();
+    });
+  }
   inputs.period.addEventListener("change", () => update(true));
 
   for (const f of LEVERS) {
     // Sliders update straight away so dragging feels connected to the numbers.
     sliders[f].addEventListener("input", () => {
       inputs[f].value = sliders[f].value;
+      edited();
       update(true);
     });
   }
@@ -53,17 +65,18 @@
       writeRaw(s.raw);
       update(false);
       setHash(`#sample=${s.id}`);
+      edited();
       say(`Loaded the sample: ${s.label}.`);
     }
     e.target.value = "";
   });
 
-  $("reset").addEventListener("click", () => {
-    writeRaw(B.DEFAULTS);
-    update(false);
-    setHash(location.pathname + location.search);
-    say("Back to the worked example.");
-    inputs.waiting.focus();
+  $("reset").addEventListener("click", startOver);
+  $("state-note-reset").addEventListener("click", startOver);
+
+  // A change made just before the page closes is saved straight away.
+  window.addEventListener("pagehide", () => {
+    if (saveTimer !== null) saveNow();
   });
 
   $("copy-link").addEventListener("click", () => {
@@ -102,7 +115,10 @@
 
   // Someone may paste a new link into the same tab.
   window.addEventListener("hashchange", () => {
-    if (loadFromHash()) update(false);
+    if (loadFromHash()) {
+      update(false);
+      hideNote();
+    }
   });
 
   if (typeof ResizeObserver === "function") {
@@ -121,6 +137,55 @@
   function schedule() {
     clearTimeout(timer);
     timer = setTimeout(() => update(true), 150);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Saved work and the note above the form. Only changes people make are
+  // saved, so the untouched example never is.
+
+  function edited() {
+    hideNote();
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(saveNow, 400);
+  }
+
+  function saveNow() {
+    clearTimeout(saveTimer);
+    saveTimer = null;
+    if (storage) B.save(storage, readRaw());
+  }
+
+  // Back to a blank form. The blank form is saved too, so a refresh doesn't
+  // bring the example back.
+  function startOver() {
+    clearTimeout(saveTimer);
+    saveTimer = null;
+    writeRaw(B.EMPTY);
+    update(false);
+    setHash(location.pathname + location.search);
+    if (storage) B.save(storage, B.EMPTY);
+    hideNote();
+    say("Cleared. Enter your own numbers.");
+    inputs.waiting.focus();
+  }
+
+  function showNote(kind) {
+    if (!NOTES[kind]) return;
+    $("state-note-text").textContent = NOTES[kind];
+    $("state-note").hidden = false;
+  }
+
+  function hideNote() {
+    $("state-note").hidden = true;
+  }
+
+  // Reading localStorage itself can throw when the browser blocks it.
+  function getStorage() {
+    try {
+      return window.localStorage || null;
+    } catch (err) {
+      return null;
+    }
   }
 
   function readRaw() {
@@ -600,7 +665,14 @@
   // ---------------------------------------------------------------------------
   // Start. This runs last, so everything above is defined first.
   // A link can carry the numbers (#q=30&done=10&per=week&in=12) or name a
-  // sample (#sample=sign-off).
-  if (!loadFromHash()) writeRaw(B.DEFAULTS);
+  // sample (#sample=sign-off), and wins over saved work. Without one, saved
+  // work comes back, and a first visit opens with the example.
+  // The note starts visible in the page, so showing it doesn't push the tool
+  // down after the first paint. Hide it first; the lines below show it again
+  // when there is something to say. Nothing is painted in between.
+  hideNote();
+  const start = B.startState(location.hash, storage, B.SAMPLES);
+  writeRaw(start.raw);
   update(false);
+  showNote(start.note);
 })();

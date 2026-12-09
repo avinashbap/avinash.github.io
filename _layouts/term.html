@@ -12,6 +12,8 @@ layout: default
 {{ content }}
   </div>
 
+  {% include try-tools.html %}
+
   {% include linked-posts.html title="Where this comes up" %}
 
   {%- if page.see_also and page.see_also.size > 0 %}

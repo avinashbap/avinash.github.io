@@ -142,6 +142,11 @@ button:disabled {
 
 .workspace > section { min-width: 0; }
 
+/* The "This is an example" or "Your work is back" note, above both panels.
+   Its look comes from ../shared/tools.css; only the spacing is set here. */
+main > .state-note { margin-top: 1.5rem; }
+main > .state-note:not([hidden]) + .workspace { margin-top: 0; }
+
 @media (min-width: 62rem) {
   .workspace {
     grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);

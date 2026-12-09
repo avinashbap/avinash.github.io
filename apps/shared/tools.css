@@ -1,0 +1,322 @@
+/*
+  Shared look for the tools in apps/. Each tool loads this after its own
+  styles.css, so the tools use the blog's fonts and colours and share one
+  bar, how-to strip, notes, feedback box and "More free tools" list.
+
+  The markup for the bar, the phone note, the More free tools list and the
+  feedback box is written into each page by tools/apps-chrome.mjs, between
+  <!-- ...:start --> and <!-- ...:end --> comments. Edit _data/tools.yml or
+  that script, not the copies in the pages.
+
+  Fonts load from the site (../../assets/fonts). Opened offline from a
+  downloaded copy of the repository they still load; without them the
+  system fonts below take over.
+*/
+
+@font-face {
+  font-family: "Literata";
+  font-style: normal;
+  font-weight: 200 900;
+  font-display: swap;
+  src: url("../../assets/fonts/literata-latin-normal.woff2") format("woff2-variations"),
+       url("../../assets/fonts/literata-latin-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Atkinson Hyperlegible Next";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("../../assets/fonts/atkinson-hyperlegible-next-latin-400.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Atkinson Hyperlegible Next";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("../../assets/fonts/atkinson-hyperlegible-next-latin-700.woff2") format("woff2");
+}
+
+/* The blog's palette and type (assets/css/main.css) */
+:root {
+  --paper: #F5F7FB;
+  --tag: #EEF3FB;
+  --night: #141B2D;
+  --story: linear-gradient(90deg, #E0574B, #B44A9A 50%, #3567B8);
+  --action: linear-gradient(90deg, #B23A30, #8A3E86 50%, #23508A);
+  --serif: "Literata", Georgia, "Times New Roman", serif;
+  --sans: "Atkinson Hyperlegible Next", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --mono: ui-monospace, "Cascadia Code", "SF Mono", Menlo, Consolas, monospace;
+}
+
+/* Page header: the blog's serif heading under the story gradient */
+.site-header {
+  position: relative;
+  border-top: 0;
+}
+
+.site-header::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 4px;
+  background: var(--story);
+}
+
+.site-header .brand {
+  font-family: var(--mono);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #B23A30;
+}
+
+.site-header h1 {
+  font-family: var(--serif);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+/* The bar above every tool, linking back to the site */
+.site-bar {
+  background: var(--night);
+  color: #DCE3F0;
+  font-size: 0.9375rem;
+}
+
+.site-bar__inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 1.25rem;
+  width: min(72rem, 100% - 2.5rem);
+  margin-inline: auto;
+  padding: 0.6rem 0;
+}
+
+.site-bar a {
+  color: #DCE3F0;
+  text-decoration: none;
+  text-underline-offset: 0.2em;
+}
+
+.site-bar a:hover {
+  color: #FFFFFF;
+  text-decoration: underline;
+}
+
+.site-bar a:focus-visible {
+  outline: 2px solid #DCE3F0;
+  outline-offset: 2px;
+}
+
+.site-bar__home {
+  margin-right: auto;
+  font-weight: 700;
+}
+
+.site-bar__home span {
+  font-weight: 400;
+  color: #AEB8CC;
+}
+
+/* On a phone, keep the bar on one line: the site name is enough */
+@media (max-width: 30rem) {
+  .site-bar__home span {
+    display: none;
+  }
+
+  .site-bar__inner {
+    gap: 0.35rem 1rem;
+  }
+}
+
+/* Shown on phones only, for tools that need room */
+.phone-note {
+  display: none;
+  margin: 0;
+  padding: 0.7rem 1.25rem;
+  background: #FFF6DC;
+  border-bottom: 1px solid #EBD9A6;
+  color: #5C4100;
+  font-size: 0.9375rem;
+}
+
+@media (max-width: 40rem) {
+  .phone-note {
+    display: block;
+  }
+}
+
+/* How to use it: three steps under the introduction */
+.how-to {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem;
+  max-width: 60rem;
+  margin: 1.1rem 0 1rem;
+  padding: 0;
+  list-style: none;
+  counter-reset: how-to;
+}
+
+.how-to li {
+  position: relative;
+  margin: 0;
+  padding: 0.75rem 0.9rem 0.8rem 3.1rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--paper);
+  font-size: 0.9375rem;
+  line-height: 1.45;
+  counter-increment: how-to;
+}
+
+.how-to li::before {
+  content: counter(how-to);
+  position: absolute;
+  left: 0.8rem;
+  top: 0.75rem;
+  display: grid;
+  place-items: center;
+  width: 1.7rem;
+  height: 1.7rem;
+  border-radius: 50%;
+  background: var(--action);
+  color: #FFFFFF;
+  font-weight: 700;
+  font-size: 0.875rem;
+}
+
+.how-to strong {
+  display: block;
+  color: var(--ink);
+}
+
+@media (max-width: 48rem) {
+  .how-to {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* "This is an example" and "Restored your last session" notes */
+.state-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  margin: 0 0 1rem;
+  padding: 0.6rem 0.9rem;
+  border: 1px solid var(--rule);
+  border-left: 4px solid var(--link);
+  border-radius: 8px;
+  background: var(--tag);
+  font-size: 0.9375rem;
+}
+
+.state-note[hidden] {
+  display: none;
+}
+
+.state-note p {
+  flex: 1 1 18rem;
+  margin: 0;
+}
+
+/* More free tools, above the footer */
+.more-tools {
+  margin-top: 3rem;
+  padding: 2rem 0 0.5rem;
+  border-top: 1px solid var(--line);
+}
+
+.more-tools h2 {
+  margin: 0 0 1rem;
+  font-family: var(--serif);
+  font-size: 1.5rem;
+}
+
+.more-tools__list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.more-tools__list li {
+  margin: 0;
+}
+
+.more-tools__list a {
+  display: block;
+  height: 100%;
+  padding: 0.8rem 1rem 0.9rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.more-tools__list a:hover {
+  border-color: var(--rule);
+  box-shadow: 0 12px 24px -18px rgba(53, 103, 184, 0.6);
+}
+
+.more-tools__list a:hover .more-tools__name {
+  text-decoration: underline;
+}
+
+.more-tools__name {
+  display: block;
+  font-weight: 700;
+  color: var(--link);
+}
+
+.more-tools__tagline {
+  display: block;
+  margin-top: 0.15rem;
+  color: var(--muted);
+  font-size: 0.9375rem;
+}
+
+.more-tools__all {
+  margin: 1rem 0 0;
+}
+
+/* Feedback, above the footer */
+.feedback {
+  margin-top: 2rem;
+  padding: 1.25rem 1.4rem;
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  background: var(--card);
+}
+
+.feedback h2 {
+  margin: 0 0 0.35rem;
+  font-family: var(--serif);
+  font-size: 1.25rem;
+}
+
+.feedback p {
+  margin: 0;
+}
+
+/* Footer: the blog's dark band */
+.site-footer {
+  margin-top: 3rem;
+  border-top: 0;
+  background: var(--night);
+  color: #DCE3F0;
+}
+
+.site-footer a {
+  color: #FFFFFF;
+}
+
+.site-footer a:focus-visible {
+  outline-color: #DCE3F0;
+}

@@ -17,6 +17,7 @@ You don't have to take that on trust:
 - The page sets a [Content Security Policy](https://developer.mozilla.org/en-US/docs/Web/HTTP/CSP) with `connect-src 'none'` and `form-action 'none'`. Your browser blocks every network request the page might try to make, so even a bug couldn't send your numbers anywhere. The policy is at the top of [`index.html`](index.html).
 - There are no dependencies, no analytics, no fonts or scripts from other sites, and no build step. What you read in `src/` is exactly what runs.
 - It works offline. Download this repository, open `apps/backlog-wait/index.html` in a browser, and switch off your Wi-Fi.
+- Your numbers are saved only in this browser's own storage, so a refresh doesn't lose them. They never leave your computer. On a shared computer, press Start over when you're done.
 
 To make links shareable, the numbers are kept in the address after the `#` sign, for example `index.html#q=30&done=10&per=week&in=12`. Browsers never send that part of an address to a server. Anyone you share a link with can see the numbers in it.
 
@@ -41,6 +42,8 @@ Its limits, also explained on the page: it works with long-run averages, assumes
 
 - Online: https://avinashba.com/apps/backlog-wait/
 - Offline: download the repository (Code, then Download ZIP) and open `apps/backlog-wait/index.html`.
+- The first time you open it, it shows the `sign-off` sample as an example. After that it opens with your own numbers from last time. Start over clears the form.
+- A link that carries numbers or names a sample always wins over your saved numbers, and opening one doesn't change what's saved until you edit it.
 - Link straight to a sample with `#sample=<id>`, for example `index.html#sample=sign-off`. The ids are in [`src/samples.js`](src/samples.js).
 - Link to your own numbers with the keys `q` (waiting), `done` (finished per period), `per` (`week`, `sprint`, `month` or `custom` with `days`), `in` (arriving per period), `more`, `fewer`, `stale` (the what-if levers) and `name`.
 
@@ -59,7 +62,7 @@ The server listens on port 4302 by default; pass another port as an argument.
 | --- | --- |
 | `src/queue.js` | The maths: wait, trend, clearing time, the 12-period projection, what-if levers, and turning days into words |
 | `src/explain.js` | The sentences the page shows, built from the maths, so the wording is tested too |
-| `src/state.js` | Reads and checks what you type, with friendly messages, and keeps it in the address |
+| `src/state.js` | Reads and checks what you type, with friendly messages, keeps it in the address and in this browser's storage, and decides what the page opens with |
 | `src/samples.js` | Made-up samples |
 | `src/app.js` | The page, including the SVG charts. It builds everything with DOM methods, never `innerHTML`, because the queue name and the address can contain anything. |
 | `test/` | Tests for the maths, the sentences, the form checks and every sample |

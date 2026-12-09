@@ -17,8 +17,9 @@
  *                     toward ("Retire", "Need", "Automate" or "Redesign")
  *   PHRASE_LISTS      what each phrase list is for and which answers it searches
  *   DEFAULT_RULES     { points, phrases, thresholds }: the part you can change.
- *                     The page lets people edit points and phrases for one
- *                     session; edit this file to change the defaults for good.
+ *                     The page lets people edit points and phrases, saved
+ *                     only in their own browser; edit this file to change the
+ *                     defaults for good.
  *
  * How phrases match: case doesn't matter, hyphens count as spaces ("re-key"
  * also finds "re key"), and each word may end in s, es, d, ed, ing or ly, so

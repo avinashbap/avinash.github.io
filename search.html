@@ -1,0 +1,62 @@
+---
+layout: page
+title: Search
+description: Search every article, glossary term, template and free tool on avinashba.com.
+permalink: /search/
+sitemap: false
+---
+{%- comment -%}
+  Search runs in the browser (assets/js/search.js) over the list below, which
+  Jekyll writes at build time: every article, glossary term, template, tool
+  and page, with a short piece of each article's text. No search service.
+{%- endcomment -%}
+<form class="search-form" role="search" action="{{ '/search/' | relative_url }}" method="get">
+  <label class="search-form__label" for="search-input">Search articles, the glossary, templates and tools</label>
+  <div class="search-form__row">
+    <input type="search" id="search-input" name="q" autocomplete="off" spellcheck="false" placeholder="For example: acceptance criteria">
+    <button type="submit">Search</button>
+  </div>
+</form>
+
+<p class="search-status" id="search-status" role="status" aria-live="polite"></p>
+<ol class="search-results" id="search-results"></ol>
+
+<div class="search-ideas" id="search-ideas">
+  <h2 class="linked__title">Try searching for</h2>
+  <ul class="term-links">
+    <li><a href="?q=user+story">user story</a></li>
+    <li><a href="?q=acceptance+criteria">acceptance criteria</a></li>
+    <li><a href="?q=backlog">backlog</a></li>
+    <li><a href="?q=decision+table">decision table</a></li>
+    <li><a href="?q=AI">AI</a></li>
+    <li><a href="?q=legacy+modernization">legacy modernization</a></li>
+  </ul>
+</div>
+
+<noscript>
+  <p>Search needs JavaScript. You can also browse <a href="{{ '/topics/' | relative_url }}">all topics</a>, the <a href="{{ '/glossary/' | relative_url }}">glossary</a>, the <a href="{{ '/templates/' | relative_url }}">templates</a> and the <a href="{{ '/tools/' | relative_url }}">tools</a>.</p>
+</noscript>
+
+<script type="application/json" id="search-data">
+[
+{%- for post in site.posts %}
+{"type":"Article","title":{{ post.title | smartify | jsonify }},"url":{{ post.url | relative_url | jsonify }},"description":{{ post.description | default: post.excerpt | strip_html | strip_newlines | jsonify }},"tags":{{ post.tags | jsonify }},"text":{{ post.content | strip_html | strip_newlines | truncatewords: 150, "" | jsonify }}},
+{%- endfor %}
+{%- for term in site.glossary %}
+{"type":"Glossary","title":{{ term.title | jsonify }},"url":{{ term.url | relative_url | jsonify }},"description":{{ term.description | jsonify }},"tags":[],"text":{{ term.content | strip_html | strip_newlines | truncatewords: 80, "" | jsonify }}},
+{%- endfor %}
+{%- for tool in site.data.tools %}
+{"type":"Tool","title":{{ tool.name | jsonify }},"url":{{ tool.demo | relative_url | jsonify }},"description":{{ tool.tagline | append: " " | append: tool.summary | jsonify }},"tags":{{ tool.kicker | split: " · " | jsonify }},"text":{{ tool.covers | jsonify }}},
+{%- endfor %}
+{%- for p in site.pages %}
+  {%- if p.title and p.description and p.sitemap != false and p.url != page.url %}
+    {%- unless p.url contains "." %}
+      {%- if p.url contains "/templates/" and p.url != "/templates/" %}{% assign kind = "Template" %}{% else %}{% assign kind = "Page" %}{% endif %}
+{"type":{{ kind | jsonify }},"title":{{ p.title | jsonify }},"url":{{ p.url | relative_url | jsonify }},"description":{{ p.description | strip_newlines | jsonify }},"tags":[],"text":""},
+    {%- endunless %}
+  {%- endif %}
+{%- endfor %}
+null
+]
+</script>
+<script src="{{ '/assets/js/search.js' | relative_url }}?v={{ site.time | date: '%s' }}" defer></script>

@@ -21,6 +21,7 @@ You don't have to take that on trust:
 - The page sets a [Content Security Policy](https://developer.mozilla.org/en-US/docs/Web/HTTP/CSP) with `connect-src 'none'` and `form-action 'none'`. Your browser blocks every network request the page might try to make, so even a bug couldn't send your data anywhere. The policy is at the top of [`index.html`](index.html).
 - There are no dependencies, no analytics, no fonts or scripts from other sites, and no build step. What you read in `src/` is exactly what runs.
 - It works offline. Download this repository, open `apps/ai-accuracy-explainer/index.html` in a browser, and switch off your Wi-Fi.
+- Your work is saved only in this browser's own storage, so a refresh doesn't lose it. It never leaves your computer. On a shared computer, press Start over when you're done.
 
 ## What it understands
 
@@ -38,7 +39,8 @@ Rates that can't be worked out, because the test had nothing to count, are shown
 
 - Online: https://avinashba.com/apps/ai-accuracy-explainer/
 - Offline: download the repository (Code, then Download ZIP) and open `apps/ai-accuracy-explainer/index.html`.
-- Link straight to a sample with `#sample=<id>`, for example `index.html#sample=late-orders`. The ids are in [`src/samples.js`](src/samples.js).
+- The first visit shows a worked example. Press Start over to clear it and use your own numbers.
+- Link straight to a sample with `#sample=<id>`, for example `index.html#sample=late-orders`. The ids are in [`src/samples.js`](src/samples.js). A sample link wins over saved work, until you change something.
 
 Read more about the ideas in the glossary on avinashba.com: [precision and recall](https://avinashba.com/glossary/precision-and-recall/) and [human in the loop](https://avinashba.com/glossary/human-in-the-loop/).
 
@@ -57,9 +59,11 @@ The server listens on port 4306. Pass another port as an argument if you need on
 | --- | --- |
 | `src/metrics.js` | All the maths and wording: counts to rates with safe handling of zero denominators, the "N in 10" sentences, the likely range, the 100-dot shares, the accuracy trap, the cost comparison, the acceptance criterion and the threshold simulation |
 | `src/samples.js` | Made-up sample test results |
+| `src/state.js` | Saving your work in this browser's storage, checking saved data, and choosing what the page shows when it opens |
 | `src/app.js` | The page. It builds everything with DOM methods and `textContent`, never HTML strings, because whatever you type is untrusted text. |
 | `styles.css` | The look, shared with the other free tools on avinashba.com |
 | `test/metrics.test.js` | Tests for the maths, the sentences and every sample, run with `node --test` |
+| `test/state.test.js` | Tests for saving and restoring your work, including broken data and blocked storage |
 | `scripts/serve.mjs` | A tiny local server for development. Opening `index.html` directly works too. |
 
 Contributions are welcome, especially clearer wording for the sentences and more edge cases in the tests.

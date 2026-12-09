@@ -1,8 +1,8 @@
 /*
  * The page: reads the text as you type, draws the diagram, and handles the
- * samples, share links and downloads. All output is built with DOM methods
- * and textContent, never innerHTML, because the diagram text is untrusted:
- * it may have come from someone else's link.
+ * samples, share links, saved work and downloads. All output is built with
+ * DOM methods and textContent, never innerHTML, because the diagram text is
+ * untrusted: it may have come from someone else's link.
  */
 (function () {
   "use strict";
@@ -14,10 +14,27 @@
   const problems = $("problems");
   const view = $("diagram");
   const direction = $("direction");
+  const note = $("state-note");
+  const sampleIds = T.SAMPLES.map((s) => s.id);
+
+  const NOTES = {
+    example: "This is an example, so you can see how it works. Start over to clear it and use your own.",
+    restored: "Your work from last time is back. It's saved only in this browser, on this computer.",
+  };
+
+  // Storage can be missing or blocked (private windows, some pages opened
+  // from a file). Then nothing is saved and the tool works as before.
+  let storage = null;
+  try {
+    storage = window.localStorage;
+  } catch (e) {
+    storage = null;
+  }
 
   let parsed = null; // the latest parse, good or not
   let good = null; // the latest diagram without problems: { diagram, layout, tree }
   let timer = null;
+  let saveTimer = null;
   // The address hash this page last loaded or wrote. Going back to it, for
   // example after following the "How this works" link, must not replace
   // what has been typed since.
@@ -32,11 +49,16 @@
   input.addEventListener("input", () => {
     clearTimeout(timer);
     timer = setTimeout(update, 250);
+    edited();
   });
 
+  // A sample isn't saved: the address holds it, and the work saved earlier
+  // stays as it was until the sample is edited.
   $("sample").addEventListener("change", (e) => {
     const s = T.SAMPLES.find((x) => x.id === e.target.value);
     if (s) {
+      flushSave();
+      hideNote();
       input.value = s.text;
       update();
       lastHash = `sample=${s.id}`;
@@ -45,13 +67,9 @@
     e.target.value = "";
   });
 
-  $("clear").addEventListener("click", () => {
-    input.value = "";
-    lastHash = "";
-    history.replaceState(null, "", location.pathname + location.search);
-    update();
-    input.focus();
-  });
+  $("start-over").addEventListener("click", startOver);
+  $("state-note-reset").addEventListener("click", startOver);
+  window.addEventListener("pagehide", flushSave);
 
   $("copy-text").addEventListener("click", (e) => {
     if (!input.value.trim()) return say("There is no text to copy yet.", "warn");
@@ -80,6 +98,7 @@
     }
     input.value = lines.join("\n");
     update();
+    edited();
   });
 
   $("download-svg").addEventListener("click", () => {
@@ -96,8 +115,61 @@
 
   window.addEventListener("hashchange", () => {
     const hash = location.hash.slice(1);
-    if (hash !== lastHash && /^(sample|t|z)=/.test(hash)) loadFromAddress();
+    if (hash !== lastHash && /^(sample|t|z)=/.test(hash)) {
+      flushSave();
+      hideNote();
+      loadFromAddress();
+    }
   });
+
+  // ---------------------------------------------------------------------------
+  // Saved work and the note above the text
+
+  // The text is the person's own now: hide the note, and save it shortly
+  // after the last change. A sample or share link in the address no longer
+  // matches the text, so it comes out of the address, and a refresh brings
+  // back these changes instead of the link.
+  function edited() {
+    hideNote();
+    if (T.addressHasState(location.hash, sampleIds)) {
+      lastHash = "";
+      history.replaceState(null, "", location.pathname + location.search);
+    }
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(flushSave, 400);
+  }
+
+  function flushSave() {
+    if (saveTimer === null) return;
+    clearTimeout(saveTimer);
+    saveTimer = null;
+    T.writeWork(storage, input.value);
+  }
+
+  // Back to the empty tool. The empty text is saved too, so a refresh shows
+  // the empty tool rather than the example again.
+  function startOver() {
+    clearTimeout(timer);
+    clearTimeout(saveTimer);
+    saveTimer = null;
+    input.value = "";
+    lastHash = "";
+    history.replaceState(null, "", location.pathname + location.search);
+    update();
+    hideNote();
+    T.writeWork(storage, "");
+    input.focus();
+  }
+
+  function showNote(kind) {
+    if (!NOTES[kind]) return hideNote();
+    $("state-note-text").textContent = NOTES[kind];
+    note.hidden = false;
+  }
+
+  function hideNote() {
+    note.hidden = true;
+  }
 
   // ---------------------------------------------------------------------------
   // Drawing
@@ -310,7 +382,23 @@
   // ---------------------------------------------------------------------------
   // Start. This runs last, so everything above is defined first.
   // The address can hold a sample (#sample=online-order) or a shared
-  // diagram (#t=... or #z=..., made by Copy link).
+  // diagram (#t=... or #z=..., made by Copy link), and that always wins.
+  // Otherwise the work saved last time comes back, and on a first visit an
+  // example shows, so there is something to see straight away. Nothing is
+  // saved until the text is edited.
+  function start() {
+    // The note starts visible in the page, so showing it doesn't push the tool
+    // down after the first paint. Hide it first; the lines below show it again
+    // when there is something to say. Nothing is painted in between.
+    hideNote();
+    const plan = T.startPlan(location.hash, storage, sampleIds);
+    if (plan.from === "address") return loadFromAddress();
+    const example = T.SAMPLES.find((s) => s.id === plan.sample);
+    input.value = plan.from === "saved" ? plan.text : example ? example.text : "";
+    update();
+    showNote(plan.note);
+  }
+
   async function loadFromAddress() {
     const hash = location.hash.slice(1);
     lastHash = hash;
@@ -330,5 +418,5 @@
     }
   }
 
-  loadFromAddress();
+  start();
 })();

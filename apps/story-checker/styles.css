@@ -93,6 +93,11 @@ h1 {
 
 .input { margin: 1.5rem 0 1rem; }
 
+/* The example and restored note (styled in ../shared/tools.css) takes the
+   space above the input while it shows. */
+main > .state-note { margin-top: 1.5rem; }
+.state-note:not([hidden]) + .input { margin-top: 0; }
+
 .toolbar {
   display: flex;
   flex-wrap: wrap;

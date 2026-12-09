@@ -24,7 +24,8 @@ You don't have to take that on trust:
 - The page sets a [Content Security Policy](https://developer.mozilla.org/en-US/docs/Web/HTTP/CSP) with `connect-src 'none'` and `form-action 'none'`. Your browser blocks every network request the page might try to make, so even a bug couldn't send your text anywhere. The policy is at the top of [`index.html`](index.html).
 - There are no dependencies, no analytics, no fonts or scripts from other sites, and no build step. The parser, the layout and the SVG drawing are all in `src/`, and what you read there is exactly what runs.
 - It works offline. Download this repository, open `apps/text-diagram/index.html` in a browser, and switch off your Wi-Fi.
-- Share links keep the diagram text inside the link, after the `#`. Browsers never send that part to a server. The link only changes when you press Copy link.
+- Share links keep the diagram text inside the link, after the `#`. Browsers never send that part to a server. Your text goes into the address only when you press Copy link. If you then change the text, the link comes out of the address, so a refresh shows your latest version.
+- Your work is saved only in this browser's own storage, so a refresh doesn't lose it. It never leaves your computer. On a shared computer, press Start over when you're done.
 
 ## What it understands
 
@@ -55,6 +56,8 @@ State diagrams are laid out in layers, by each state's longest distance from the
 
 - Online: https://avinashba.com/apps/text-diagram/
 - Offline: download the repository (Code, then Download ZIP) and open `apps/text-diagram/index.html`.
+- The first time you open it, it shows the online order sample, so you can see how it works. Start over clears it. After that, it opens with the diagram you had last time, saved in this browser under `avinashba.text-diagram.v1`.
+- A sample or share link in the address always wins over saved work, and opening one doesn't replace your saved diagram until you edit.
 - Link straight to a sample with `#sample=<id>`, for example `index.html#sample=online-order`. The ids are in [`src/samples.js`](src/samples.js).
 - Copy link makes a link with the diagram text inside it: `#t=` followed by the text in base64url, or `#z=` for longer text, compressed with the browser's built-in `CompressionStream`. Browsers without it make uncompressed links.
 
@@ -76,8 +79,9 @@ The server listens on port 4307; pass another port as an argument if you need to
 | `src/render.js` | Turns a layout into SVG: as a file, with all text escaped, or as elements on the page |
 | `src/share.js` | Packs the text into a share link and unpacks it again |
 | `src/samples.js` | Made-up samples |
+| `src/storage.js` | Saves your work in this browser, reads it back, and decides what the page shows when it opens |
 | `src/app.js` | The page. It builds everything with DOM methods, never `innerHTML`, because the diagram text may come from someone else's link. |
-| `test/*.test.js` | Tests for the parser, layout, SVG and share links |
+| `test/*.test.js` | Tests for the parser, layout, SVG, share links and saved work |
 
 Contributions are welcome, especially ideas for keeping the text format small and forgiving, and layouts that look wrong. Please include the diagram text that shows the problem.
 

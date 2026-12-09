@@ -21,6 +21,29 @@ layout: default
   or <a href="{{ site.linkedin }}">connect on LinkedIn</a>.
 </p>
 
+<section class="home-tools" aria-labelledby="home-tools-title">
+  <h2 class="section-title" id="home-tools-title">Free tools</h2>
+  <p class="home-tools__lede">Small tools for everyday analysis work. They run in your browser, and nothing you paste is uploaded.</p>
+  <ul class="home-tools__list">
+    {%- for tool in site.data.tools %}{% if tool.featured %}
+    <li>
+      <a class="home-tool" href="{{ tool.demo | relative_url }}">
+        {%- assign webp = tool.image | replace: '/tools/', '/tools/webp/' | remove: '.png' %}
+        <picture>
+          <source type="image/webp" srcset="{{ webp | append: '-400.webp' | relative_url }}">
+          <img class="home-tool__shot" src="{{ tool.image | relative_url }}" alt="" width="1200" height="900" loading="lazy">
+        </picture>
+        <span class="home-tool__body">
+          <span class="home-tool__name">{{ tool.name }}</span>
+          <span class="home-tool__tagline">{{ tool.tagline }}</span>
+        </span>
+      </a>
+    </li>
+    {%- endif %}{% endfor %}
+  </ul>
+  <p class="home-tools__all"><a href="{{ '/tools/' | relative_url }}">See all {{ site.data.tools.size }} free tools</a></p>
+</section>
+
 <section aria-labelledby="writing">
   <h2 class="section-title" id="writing">Writing</h2>
   {% if site.posts.size > 0 %}
@@ -40,3 +63,5 @@ layout: default
   <p class="empty">The first post is on its way.</p>
   {% endif %}
 </section>
+
+{% include subscribe.html %}

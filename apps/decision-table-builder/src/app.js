@@ -8,6 +8,10 @@
  * renderRules rebuild their inputs only after structural changes (a row
  * added, moved or deleted), while refresh() redraws everything that depends
  * on the checks and leaves the inputs alone.
+ *
+ * Every change is saved in this browser's own storage shortly after it's
+ * made (src/storage.js), so a refresh doesn't lose the table. A first visit
+ * opens a sample as a worked example, which isn't saved until it's changed.
  */
 (function () {
   "use strict";
@@ -17,6 +21,12 @@
   const CASES_SHOWN = 20;
   const GAP_ROWS_SHOWN = 5;
   const LEVEL = { error: "Problem", warning: "Warning", info: "Note" };
+  const DEFAULT_SAMPLE = "late-orders";
+  const SAVE_DELAY = 400;
+  const NOTE = {
+    example: "This is an example, so you can see how it works. Start over to clear it and use your own.",
+    saved: "Your work from last time is back. It's saved only in this browser, on this computer.",
+  };
 
   let table = T.blankTable();
   let analysis = T.analyze(table);
@@ -26,33 +36,48 @@
   let preview = null;          // { json, result } while a simplify preview is open
   let refreshTimer = null;
   let statusTimer = null;
+  let saveTimer = null;        // set while a change waits to be saved
+  let saveFailed = false;      // true when the last save didn't work
+  const storage = T.openStorage(window);
   const undoStack = [];
 
   // ---------------------------------------------------------------------------
-  // Toolbar: samples, new, import, undo
+  // Toolbar: samples, start over, import, undo
 
   for (const s of T.SAMPLES) $("sample").append(h("option", { value: s.id }, s.label));
 
+  // A sample is named in the address (#sample=<id>) and isn't saved, so the
+  // work saved in this browser stays as it was until the sample is changed.
   $("sample").addEventListener("change", (e) => {
     const s = T.SAMPLES.find((x) => x.id === e.target.value);
     e.target.value = "";
     if (!s) return;
     const had = hasWork();
-    if (had) record(`loading the ${s.label.toLowerCase()} sample`);
+    flushSave();
+    if (had) pushUndo(`loading the ${s.label.toLowerCase()} sample`, JSON.stringify(table));
+    hideNote();
     load(s.table);
     history.replaceState(null, "", `#sample=${s.id}`);
     say(`Loaded the sample “${s.label}”. It's made up.${had ? " Undo brings back your table." : ""}`);
   });
 
-  $("new").addEventListener("click", () => {
+  $("start-over").addEventListener("click", startOver);
+  $("state-note-reset").addEventListener("click", startOver);
+
+  // Back to the empty table, saved at once, so a reload shows the empty
+  // table and not the example. Like every other change, Undo brings the old
+  // table back while the tab is open.
+  function startOver() {
     const had = hasWork();
-    if (had) record("starting a new table");
+    if (had) record("starting over");
     load(T.blankTable());
     history.replaceState(null, "", location.pathname + location.search);
-    say(`Started a new table with two Yes/No conditions.${had ? " Undo brings back the old one." : ""}`);
+    hideNote();
+    saveNow();
+    say(`Started over with a new table of two Yes/No conditions.${had ? " Undo brings back the old one." : ""}`);
     $("cond-name-0").focus();
     $("cond-name-0").select();
-  });
+  }
 
   $("file").addEventListener("change", (e) => {
     const file = e.target.files[0];
@@ -89,6 +114,7 @@
     table = JSON.parse(last.json);
     closePreview();
     renderAll();
+    changed();
     say(`Undid ${last.label}.`);
   });
 
@@ -106,8 +132,21 @@
     editStart = now;
   });
 
+  // Every typed edit is saved. These run after the field handlers, so the
+  // table already holds the edit.
+  main.addEventListener("input", (e) => {
+    if (isTableField(e.target)) changed();
+  });
+  main.addEventListener("change", (e) => {
+    if (isTableField(e.target)) changed();
+  });
+
+  // The table is saved in this browser, so leaving only needs a warning when
+  // saving failed and there are changes that weren't exported.
+  window.addEventListener("pagehide", flushSave);
   window.addEventListener("beforeunload", (e) => {
-    if (table.rules.length && JSON.stringify(table) !== savedJson) {
+    flushSave();
+    if (saveFailed && table.rules.length && JSON.stringify(table) !== savedJson) {
       e.preventDefault();
       e.returnValue = "";
     }
@@ -767,6 +806,7 @@
     if (had) record(fileName ? `opening ${fileName}` : "importing rows");
     if (fileName && !result.table.name) result.table.name = fileName.replace(/\.[^.]+$/, "").replace(/[-_]+/g, " ").trim();
     load(result.table);
+    changed();
     showNotes(result.notes);
     say(`Imported ${count(table.rules.length, "rule")} with ${count(table.conditions.length, "condition")}.${had ? " Undo brings back the table you had." : ""}`, "ok");
     return true;
@@ -805,8 +845,46 @@
     }
   }
 
+  // Called just before a change made with a button, so Undo can go back to
+  // the table as it is now. The change itself happens straight after, before
+  // the save runs.
   function record(label) {
     pushUndo(label, JSON.stringify(table));
+    changed();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Saving in this browser
+
+  // The table has been changed by the user: hide the note, drop a sample
+  // link from the address (it no longer describes what's on screen, and it
+  // would win over the saved table on reload) and save shortly.
+  function changed() {
+    hideNote();
+    if (/^#sample=/.test(location.hash)) history.replaceState(null, "", location.pathname + location.search);
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(saveNow, SAVE_DELAY);
+  }
+
+  function saveNow() {
+    clearTimeout(saveTimer);
+    saveTimer = null;
+    saveFailed = !T.saveWork(storage, table);
+  }
+
+  // Saves a change that's still waiting, and nothing otherwise, so the
+  // untouched example is never saved.
+  function flushSave() {
+    if (saveTimer !== null) saveNow();
+  }
+
+  function showNote(text) {
+    $("state-note-text").textContent = text;
+    $("state-note").hidden = false;
+  }
+
+  function hideNote() {
+    $("state-note").hidden = true;
   }
 
   function pushUndo(label, json) {
@@ -897,8 +975,15 @@
 
   // ---------------------------------------------------------------------------
   // Start. This runs last, so everything above is defined first.
-  // A sample can be linked to, for example from a guide: #sample=late-orders
-  const linked = (location.hash.match(/^#sample=([\w-]+)$/) || [])[1];
-  const sample = linked && T.SAMPLES.find((x) => x.id === linked);
-  load(sample ? sample.table : T.blankTable());
+  // A sample can be linked to, for example from a guide: #sample=late-orders.
+  // Otherwise the page opens with the work saved in this browser, or, on a
+  // first visit, with the default sample as a worked example.
+  // The note starts visible in the page, so showing it doesn't push the tool
+  // down after the first paint. Hide it first; the lines below show it again
+  // when there is something to say. Nothing is painted in between.
+  hideNote();
+  const start = T.startingPoint(location.hash, storage, T.SAMPLES, DEFAULT_SAMPLE);
+  load(start.table);
+  if (start.from === "example") showNote(NOTE.example);
+  else if (start.from === "saved") showNote(NOTE.saved);
 })();

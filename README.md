@@ -13,7 +13,10 @@ The source for [avinashba.com](https://avinashba.com). GitHub Pages builds and p
 | `glossary.html` | The glossary index |
 | `templates.md`, `templates/` | The free templates pages. The files themselves are in `assets/downloads/` |
 | `.github/workflows/indexnow.yml` | Tells Bing and other IndexNow search engines about the site's pages after every publish |
-| `index.html` | The home page and list of posts |
+| `index.html` | The home page: three featured tools, the list of posts and the newsletter signup |
+| `free-tools.html`, `_data/tools.yml` | The Tools page at `/tools/`, and the list of tools it shows (also used by the home page, search and the "Try it with a free tool" boxes) |
+| `apps/` | The free tools themselves, one folder each, served at `/apps/<name>/`. Each has its own README and tests. `apps/shared/tools.css` gives them the site's fonts and colours |
+| `search.html`, `assets/js/search.js` | Site search at `/search/`. It runs in the browser over a list Jekyll writes at build time |
 | `_layouts/`, `_includes/` | Page templates |
 | `assets/css/main.css` | The design |
 | `assets/images/` | Link-preview pictures and site icons |
@@ -65,6 +68,12 @@ see_also: [other-term, another-term]
 A few short paragraphs explaining the term.
 ```
 
+## Adding a tool
+
+1. Put the tool in `apps/<name>/` with its own `index.html`, and add it to `_data/tools.yml` (the comments there explain each field).
+2. List the glossary terms and templates it belongs with under `pages:`. Those pages then show a "Try it with a free tool" box.
+3. In `tools/`, run `node tool-cards.mjs` to make its link-preview picture and small home-page picture, then `node apps-chrome.mjs` to write the shared bar, feedback box, "More free tools" list and sharing details into every tool page.
+
 ## Publishing on a set date and time
 
 Give the post its real publish date and time, for example `date: 2026-12-10 10:00:00 +0530`, and push it whenever it's ready. Jekyll leaves out posts whose date is still in the future, so the post stays hidden until then.
@@ -81,6 +90,8 @@ These run on your own computer and need [Node.js](https://nodejs.org) and Chrome
 | --- | --- |
 | `node carousel.mjs ../_carousels/<name>.md --png` | A LinkedIn carousel: a PDF of 1080 × 1350 index-card slides, in `_carousels/out/`. Upload it to LinkedIn as a document post. See `_carousels/README.md` for the format. |
 | `node share-card.mjs` | The 1200 × 630 link-preview picture for every post that doesn't have one yet, in `assets/images/posts/`, and the matching `image:` line in the post. Add `--force` to remake them all, or `--title "Any title" --out card.png` for a one-off card. |
+| `node tool-cards.mjs` | The 1200 × 630 link-preview picture for every tool in `_data/tools.yml` that doesn't have one yet, in `assets/images/tools/share/`, plus a small WebP copy of each tool's screenshot for the home page. Add `--force` to remake them. |
+| `node apps-chrome.mjs` | Updates the shared parts of every tool page from `_data/tools.yml`. Run it after adding or renaming a tool. |
 
 Every article ends with an author box and three LinkedIn buttons: **Join the discussion** (when the post has a `linkedin_url`), **Follow me** and **Share**. Add a photo to the author box by setting `author_photo` in `_config.yml`.
 
@@ -112,6 +123,8 @@ If you turn on Google Analytics, Clarity or AdSense and get visitors from Europe
 - A "Read next" list at the end of every article, picking the posts that share the most topics
 - A glossary, where each term can list the articles it appears in (`related:` with post slugs) and related terms (`see_also:`)
 - Free templates with download pages
+- Free browser tools in `apps/`, listed on `/tools/` and on the home page, and linked from the glossary terms and templates they belong with
+- Site search at `/search/`, from the magnifier in the header
 
 - Search and sharing details on every page: titles, descriptions, canonical addresses, Open Graph and X link previews, and structured data describing each article and its author
 - `sitemap.xml` for search engines and `robots.txt` pointing to it
