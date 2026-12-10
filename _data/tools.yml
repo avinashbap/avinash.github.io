@@ -372,6 +372,248 @@
     - /glossary/backlog-refinement/
   image_alt: >-
     Notes to Stories with the returns workshop sample: pasted meeting notes on one side and the sorted user stories, decisions, action items and open questions on the other.
+- id: story-map
+  name: User Story Map
+  kicker: User stories · Story mapping
+  tagline: 'Plan releases along the user''s journey.'
+  summary: >-
+    Build a story map with activities across the top, steps under each one and stories under each step, then slice it into releases such as MVP and Release 2. It counts the stories in each release and flags any activity with nothing in the first release.
+  covers: >-
+    Export Markdown by release, CSV for your backlog tool, or print the map.
+  tags:
+    - Runs in your browser
+    - Nothing is uploaded
+    - Works offline
+    - Open source (MIT)
+  demo: /apps/story-map/
+  updated: 2026-12-10
+  repo: >-
+    https://github.com/avinashbap/avinash.github.io/tree/main/apps/story-map
+  image: /assets/images/tools/story-map.png
+  share_image: /assets/images/tools/share/story-map.png
+  wide: true
+  pages:
+    - /glossary/user-story/
+    - /glossary/backlog-refinement/
+  image_alt: >-
+    User Story Map with its built-in example loaded.
+- id: prioritization
+  name: Prioritization Calculator
+  kicker: Backlog · Prioritization
+  tagline: 'Rank your backlog, and see why.'
+  summary: >-
+    Rank backlog items with RICE, WSJF, MoSCoW or Value vs Effort, and see how each score was worked out. Ties, missing values and too many Musts are flagged.
+  covers: >-
+    Includes a value and effort chart with a matching table. Paste items from a spreadsheet, then export Markdown or CSV, or print.
+  tags:
+    - Runs in your browser
+    - Nothing is uploaded
+    - Works offline
+    - Open source (MIT)
+  demo: /apps/prioritization/
+  updated: 2026-12-10
+  repo: >-
+    https://github.com/avinashbap/avinash.github.io/tree/main/apps/prioritization
+  image: /assets/images/tools/prioritization.png
+  share_image: /assets/images/tools/share/prioritization.png
+  pages:
+    - /glossary/backlog-refinement/
+    - /glossary/definition-of-ready/
+  image_alt: >-
+    Prioritization Calculator with its built-in example loaded.
+- id: roadmap
+  name: Now, Next, Later Roadmap
+  kicker: Roadmaps · Outcomes
+  tagline: 'Outcomes, not features, in three columns.'
+  summary: >-
+    Add goals as themes and put each item in Now, Next or Later with a "so that" outcome and a confidence level, and see a clean three-column roadmap grouped by theme. Checks flag items with no outcome, too much in Now and themes with nothing planned.
+  covers: >-
+    Export Markdown or CSV, or print it on one landscape page.
+  tags:
+    - Runs in your browser
+    - Nothing is uploaded
+    - Works offline
+    - Open source (MIT)
+  demo: /apps/roadmap/
+  updated: 2026-12-10
+  repo: >-
+    https://github.com/avinashbap/avinash.github.io/tree/main/apps/roadmap
+  image: /assets/images/tools/roadmap.png
+  share_image: /assets/images/tools/share/roadmap.png
+  pages:
+    - /glossary/continuous-discovery/
+    - /glossary/backlog-refinement/
+  image_alt: >-
+    Now, Next, Later Roadmap with its built-in example loaded.
+- id: sprint-capacity
+  name: Sprint Capacity Planner
+  kicker: Sprint planning · Capacity
+  tagline: 'How much fits in this sprint?'
+  summary: >-
+    Work out the hours each person really has this sprint, after days off, meetings and focus time, and compare the total with a normal sprint. Past velocity scaled by that gives a points forecast and a range to check your planned stories against.
+  covers: >-
+    Warns about anyone with no hours, capacity below 70% of normal, a short velocity history, and plans above the forecast. Export Markdown or CSV, or print.
+  tags:
+    - Runs in your browser
+    - Nothing is uploaded
+    - Works offline
+    - Open source (MIT)
+  demo: /apps/sprint-capacity/
+  updated: 2026-12-10
+  repo: >-
+    https://github.com/avinashbap/avinash.github.io/tree/main/apps/sprint-capacity
+  image: /assets/images/tools/sprint-capacity.png
+  share_image: /assets/images/tools/share/sprint-capacity.png
+  pages:
+    - /glossary/backlog-refinement/
+    - /glossary/definition-of-ready/
+  image_alt: >-
+    Sprint Capacity Planner with its built-in example loaded.
+- id: story-splitter
+  name: Story Splitter
+  kicker: User stories · Splitting
+  tagline: 'Split a big user story into smaller ones.'
+  summary: >-
+    Paste a big user story with its acceptance criteria, and it suggests smaller stories using well-known patterns: workflow steps, business rules, data variations, operations, interfaces, simple case first and performance later. Each suggestion says which pattern found it and why.
+  covers: >-
+    Keep, edit or drop each suggestion, with a warning when a story may give no value on its own. Export Markdown or CSV. The rules are written by hand, not AI.
+  tags:
+    - Runs in your browser
+    - Nothing is uploaded
+    - Works offline
+    - Open source (MIT)
+  demo: /apps/story-splitter/
+  updated: 2026-12-10
+  repo: >-
+    https://github.com/avinashbap/avinash.github.io/tree/main/apps/story-splitter
+  image: /assets/images/tools/story-splitter.png
+  share_image: /assets/images/tools/share/story-splitter.png
+  pages:
+    - /glossary/user-story/
+    - /glossary/backlog-refinement/
+  image_alt: >-
+    Story Splitter with its built-in example loaded.
+- id: risk-register
+  name: Risk Register
+  kicker: Risks · Heat map
+  tagline: 'Score risks and see which need attention first.'
+  summary: >-
+    List your risks, rate likelihood and impact from 1 to 5, and get a score band, a 5x5 heat map and a ranked list, filtered by open, closed or all. Checks point out high or critical risks with no owner or action, overdue actions, and accepted high risks.
+  covers: >-
+    Scores are likelihood times impact, banded low, medium, high and critical. Export Markdown or CSV, or print.
+  tags:
+    - Runs in your browser
+    - Nothing is uploaded
+    - Works offline
+    - Open source (MIT)
+  demo: /apps/risk-register/
+  updated: 2026-12-10
+  repo: >-
+    https://github.com/avinashbap/avinash.github.io/tree/main/apps/risk-register
+  image: /assets/images/tools/risk-register.png
+  share_image: /assets/images/tools/share/risk-register.png
+  pages:
+    - /glossary/gap-analysis/
+    - /glossary/legacy-modernization/
+  image_alt: >-
+    Risk Register with its built-in example loaded.
+- id: gantt-chart
+  name: Gantt Chart Maker
+  kicker: Project plans · Timelines
+  tagline: 'Turn a task list into a timeline.'
+  summary: >-
+    List tasks with a start date, working days, what each depends on and milestones, and get a Gantt chart that skips weekends, moves dependent tasks after the ones they wait for, and shows the critical path. Checks flag clashing dates, loops and missing dates.
+  covers: >-
+    Paste tasks from a spreadsheet, then download the chart as SVG, export CSV or Markdown, or print it landscape.
+  tags:
+    - Runs in your browser
+    - Nothing is uploaded
+    - Works offline
+    - Open source (MIT)
+  demo: /apps/gantt-chart/
+  updated: 2026-12-10
+  repo: >-
+    https://github.com/avinashbap/avinash.github.io/tree/main/apps/gantt-chart
+  image: /assets/images/tools/gantt-chart.png
+  share_image: /assets/images/tools/share/gantt-chart.png
+  wide: true
+  pages:
+    - /glossary/littles-law/
+    - /glossary/definition-of-ready/
+  image_alt: >-
+    Gantt Chart Maker with its built-in example loaded.
+- id: interview-questions
+  name: Interview Question Builder
+  kicker: Elicitation · Workshops
+  tagline: 'Plan the questions for a requirements meeting.'
+  summary: >-
+    Pick from 152 requirements questions on 13 topics, filtered by meeting type and audience, and build an ordered agenda with your own questions added. Type answers during the meeting, and see which topics you haven't covered yet.
+  covers: >-
+    Export the agenda as Markdown with space for answers or as CSV, or print it.
+  tags:
+    - Runs in your browser
+    - Nothing is uploaded
+    - Works offline
+    - Open source (MIT)
+  demo: /apps/interview-questions/
+  updated: 2026-12-10
+  repo: >-
+    https://github.com/avinashbap/avinash.github.io/tree/main/apps/interview-questions
+  image: /assets/images/tools/interview-questions.png
+  share_image: /assets/images/tools/share/interview-questions.png
+  pages:
+    - /glossary/user-story/
+    - /glossary/gap-analysis/
+  image_alt: >-
+    Interview Question Builder with its built-in example loaded.
+- id: release-notes
+  name: Release Notes Formatter
+  kicker: Releases · Release notes
+  tagline: 'Turn finished work into readable release notes.'
+  summary: >-
+    Paste finished items, one per line or as backlog export rows, and they're sorted into New, Improved, Fixed or Internal, with ticket ids and prefixes stripped and each line rewritten in plain words. Lines that look too technical for customers are flagged.
+  covers: >-
+    Set the product, version, date and audience, then copy Markdown, a plain text email, an HTML snippet or CSV.
+  tags:
+    - Runs in your browser
+    - Nothing is uploaded
+    - Works offline
+    - Open source (MIT)
+  demo: /apps/release-notes/
+  updated: 2026-12-10
+  repo: >-
+    https://github.com/avinashbap/avinash.github.io/tree/main/apps/release-notes
+  image: /assets/images/tools/release-notes.png
+  share_image: /assets/images/tools/share/release-notes.png
+  pages:
+    - /glossary/user-story/
+    - /glossary/acceptance-criteria/
+  image_alt: >-
+    Release Notes Formatter with its built-in example loaded.
+- id: persona
+  name: Persona and Empathy Map
+  kicker: Personas · Empathy maps
+  tagline: 'Know who you are designing for, and check it.'
+  summary: >-
+    Build personas with goals, frustrations, tasks and a quote, next to an empathy map for each: says, thinks, does, feels, pains and gains. The checks point out goals that are really features, empty quadrants and personas with no research behind them.
+  covers: >-
+    Printable persona cards with initials instead of photos, one per page, plus Markdown and CSV export.
+  tags:
+    - Runs in your browser
+    - Nothing is uploaded
+    - Works offline
+    - Open source (MIT)
+  demo: /apps/persona/
+  updated: 2026-12-10
+  repo: >-
+    https://github.com/avinashbap/avinash.github.io/tree/main/apps/persona
+  image: /assets/images/tools/persona.png
+  share_image: /assets/images/tools/share/persona.png
+  pages:
+    - /glossary/user-story/
+    - /glossary/continuous-discovery/
+  image_alt: >-
+    Persona and Empathy Map with its built-in example loaded.
 - id: plain-edi
   name: Plain EDI
   kicker: EDI · X12 · EDIFACT

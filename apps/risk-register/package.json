@@ -1,0 +1,11 @@
+{
+  "name": "risk-register",
+  "version": "0.1.0",
+  "description": "Keep a risk register, score each risk by likelihood and impact, see it on a heat map, and check it for missing owners, overdue actions and accepted high risks.",
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "test": "node --test",
+    "start": "node scripts/serve.mjs"
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "name": "story-map",
+  "version": "0.1.0",
+  "description": "Build a user story map of activities, steps and stories, slice it into releases, and check the first release for holes.",
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "test": "node --test",
+    "start": "node scripts/serve.mjs"
+  }
+}

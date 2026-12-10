@@ -1,0 +1,301 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  The browser enforces this policy: the page can load its own files and
+  nothing else, and it cannot send data anywhere (connect-src 'none',
+  form-action 'none'). That is what keeps your story on your computer.
+  Downloads are made in the page from a Blob, which needs no network access.
+-->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Story Splitter: break a big user story into smaller ones, privately</title>
+<meta name="description" content="Split a big user story into smaller ones using well-known patterns such as workflow steps, business rules, data variations and simple case first. Free, open source, and it runs entirely in your browser.">
+<!-- share:start -->
+<link rel="canonical" href="https://avinashba.com/apps/story-splitter/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Avinash Palakurthy">
+<meta property="og:title" content="Story Splitter: break a big user story into smaller ones, privately">
+<meta property="og:description" content="Split a big user story into smaller ones using well-known patterns such as workflow steps, business rules, data variations and simple case first. Free, open source, and it runs entirely in your browser.">
+<meta property="og:url" content="https://avinashba.com/apps/story-splitter/">
+<meta property="og:image" content="https://avinashba.com/assets/images/tools/share/story-splitter.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Story Splitter: Split a big user story into smaller ones.">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"Story Splitter","description":"Split a big user story into smaller ones using well-known patterns such as workflow steps, business rules, data variations and simple case first. Free, open source, and it runs entirely in your browser.","url":"https://avinashba.com/apps/story-splitter/","image":"https://avinashba.com/assets/images/tools/share/story-splitter.png","applicationCategory":"BusinessApplication","operatingSystem":"Any, in a web browser","browserRequirements":"A modern web browser. Works offline.","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@type":"Person","name":"Avinash Palakurthy","url":"https://avinashba.com/about/"},"license":"https://github.com/avinashbap/avinash.github.io/blob/main/apps/story-splitter/LICENSE"}</script>
+<!-- share:end -->
+<!-- fonts:start -->
+<link rel="preload" href="../../assets/fonts/literata-latin-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../../assets/fonts/atkinson-hyperlegible-next-latin-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../../assets/fonts/atkinson-hyperlegible-next-latin-700.woff2" as="font" type="font/woff2" crossorigin>
+<!-- fonts:end -->
+<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="../shared/tools.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231D2433'/%3E%3Cpath d='M7 11h18M7 16h18M7 21h12' stroke='%23BFD0E6' stroke-width='2.5'/%3E%3Cpath d='M7 6.5h18' stroke='%23CF4F45' stroke-width='2.5'/%3E%3C/svg%3E">
+</head>
+<body>
+<a class="skip-link" href="#story-title">Skip to the story</a>
+<!-- site-bar:start -->
+<nav class="site-bar" aria-label="avinashba.com">
+  <div class="site-bar__inner">
+    <a class="site-bar__home" href="https://avinashba.com/">avinashba.com <span>· Avinash Palakurthy</span></a>
+    <a href="https://avinashba.com/tools/">Free tools</a>
+    <a href="https://avinashba.com/">Articles</a>
+    <a href="#feedback">Feedback</a>
+  </div>
+</nav>
+<!-- site-bar:end -->
+
+<header class="site-header">
+  <div class="wrap">
+    <p class="brand">Story Splitter</p>
+    <h1>Split a big user story into smaller ones</h1>
+    <p class="lede">Paste a story that's too big for one sprint. Story Splitter looks for well-known ways to split it, such as workflow steps, business rules, data variations and simple case first, and says why each split might work.</p>
+    <ol class="how-to" aria-label="How to use it">
+      <li><strong>Paste your story.</strong> Use the As a / I want / So that form, and add the acceptance criteria and any notes.</li>
+      <li><strong>Review the smaller stories.</strong> Each one says which pattern found it and why. Keep, edit or drop each one, and add your own.</li>
+      <li><strong>Watch the warnings.</strong> Then copy or download the stories you kept as Markdown or CSV, or print them.</li>
+    </ol>
+    <p class="privacy" id="privacy">
+      <strong>Your data stays on your computer.</strong>
+      Everything runs in this browser tab. The page is locked so it can't send anything over the network,
+      and there's no account, upload, tracking or AI service. <a href="#how-private">How this works</a>
+    </p>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="state-note" id="state-note" role="status">
+    <p id="state-note-text">This is an example, so you can see how it works. Start over to clear it and use your own.</p>
+    <button type="button" id="state-note-reset">Start over</button>
+  </div>
+
+  <div class="toolbar top-tools" role="toolbar" aria-label="Story tools">
+    <label for="sample" class="visually-hidden">Load a sample</label>
+    <select id="sample">
+      <option value="">Try a sample…</option>
+    </select>
+    <button type="button" id="start-over">Start over</button>
+  </div>
+
+  <p id="status" class="status" aria-live="polite"></p>
+
+  <section class="block" aria-labelledby="story-title">
+    <h2 id="story-title" tabindex="-1"><span class="step">1</span> Your story</h2>
+    <div class="story-fields">
+      <div class="field name-field">
+        <label for="title">Short name</label>
+        <input type="text" id="title" autocomplete="off" placeholder="For example: Online checkout">
+      </div>
+      <div class="field">
+        <label for="story">User story</label>
+        <p class="hint" id="story-hint">As a … I want … so that …</p>
+        <textarea id="story" spellcheck="true" aria-describedby="story-hint story-parse" placeholder="As a shopper, I want to pay for my order, so that it gets sent to me."></textarea>
+        <p class="parse-note" id="story-parse" aria-live="polite"></p>
+      </div>
+      <div class="field">
+        <label for="criteria">Acceptance criteria (optional)</label>
+        <p class="hint" id="criteria-hint">One per line. Rules, customer types, error cases and speed targets here all help find splits.</p>
+        <textarea id="criteria" spellcheck="true" aria-describedby="criteria-hint"></textarea>
+      </div>
+      <div class="field">
+        <label for="notes">Notes (optional)</label>
+        <p class="hint" id="notes-hint">Anything else, such as channels, devices or volumes.</p>
+        <textarea id="notes" spellcheck="true" aria-describedby="notes-hint"></textarea>
+      </div>
+    </div>
+  </section>
+
+  <section class="block" aria-labelledby="splits-title">
+    <div class="block-head">
+      <h2 id="splits-title" tabindex="-1"><span class="step">2</span> Smaller stories</h2>
+      <p id="split-status" class="check-status" aria-live="polite"></p>
+    </div>
+    <p class="hint">Patterns found are highlighted. The suggestions update as you type, and your edits to a suggestion are kept.</p>
+    <ul id="patterns" class="patterns" aria-label="Splitting patterns"></ul>
+    <ol id="splits" class="splits" aria-label="Proposed stories"></ol>
+    <ol id="print-list" class="print-list" aria-hidden="true"></ol>
+    <div class="toolbar">
+      <button type="button" id="add-story">Add your own story</button>
+    </div>
+  </section>
+
+  <section class="block" aria-labelledby="export-title">
+    <h2 id="export-title"><span class="step">3</span> Export</h2>
+    <p class="hint">Only the stories you keep are numbered. Dropped ones are listed at the end of the Markdown.</p>
+    <div class="toolbar export-tools">
+      <label for="format">Format</label>
+      <select id="format">
+        <option value="md">Markdown</option>
+        <option value="csv">CSV for Excel</option>
+      </select>
+      <button type="button" id="copy">Copy</button>
+      <button type="button" id="download">Download</button>
+      <button type="button" id="print">Print</button>
+    </div>
+    <label for="export" class="visually-hidden">Export preview</label>
+    <textarea id="export" class="export" readonly spellcheck="false"></textarea>
+  </section>
+
+  <section class="about" aria-labelledby="how-it-works">
+    <h2 id="how-it-works">How it works</h2>
+    <p>
+      A story is easier to plan, build and test when it fits in a few days. Story Splitter reads your story with simple rules, not AI, and looks for these patterns:
+    </p>
+    <ul>
+      <li><strong>Workflow steps:</strong> words like then, next, finally or after. Build one step at a time, in order.</li>
+      <li><strong>Business rule variations:</strong> if, when or unless, and different kinds of customers or accounts. Add each rule as its own story.</li>
+      <li><strong>Data variations:</strong> lists such as “card, gift voucher or bank transfer”. Support one first.</li>
+      <li><strong>Operations:</strong> “manage” hides add, view, change and remove. Each can be its own story.</li>
+      <li><strong>Interface variations:</strong> website, phone, email, text message. Start with one channel.</li>
+      <li><strong>Simple case first:</strong> error cases, or a long list of criteria. Ship the happy path first.</li>
+      <li><strong>Defer performance:</strong> words like fast or at scale. Make it work, then make it fast.</li>
+    </ul>
+    <p>
+      Each smaller story should still give a user something they can see or try. A story that is only a database table or only a screen
+      design gets a warning, because on its own nobody can use it. These are suggestions: keep the ones that make sense and drop the rest.
+    </p>
+    <p>
+      Read more about <a href="https://avinashba.com/glossary/user-story/">user stories</a>, <a href="https://avinashba.com/glossary/backlog-refinement/">backlog refinement</a>
+      and the <a href="https://avinashba.com/glossary/definition-of-ready/">definition of ready</a>.
+    </p>
+
+    <h2 id="how-private">How this keeps your data private</h2>
+    <p>
+      Story Splitter is a single web page. Your story stays in this browser and is never uploaded:
+      there's no server that could receive it, and no AI service reads it.
+    </p>
+    <p>
+      Your work is saved only in this browser's own storage, so a refresh doesn't lose it. It never leaves your computer.
+      On a shared computer, press Start over when you're done.
+    </p>
+    <p>
+      You don't have to take that on trust. The page carries a Content Security Policy that tells your browser
+      to block every network request the page might try to make, so even a bug couldn't send your story anywhere.
+      You can see the policy at the top of the page source, check the Network tab in your browser's developer tools,
+      or download the code and open it with your Wi-Fi switched off.
+    </p>
+    <p class="small">The samples are made up. They only illustrate how story splitting works.</p>
+  </section>
+</main>
+
+<!-- more-tools:start -->
+<div class="wrap">
+  <section class="feedback" id="feedback" aria-labelledby="feedback-title">
+    <h2 id="feedback-title">Feedback or an idea?</h2>
+    <p>Tell me what worked, what didn't, or what you'd like Story Splitter to do next.
+      <a href="https://www.linkedin.com/in/avinash-palakurthy/">Message me on LinkedIn</a>, or <a href="https://github.com/avinashbap/avinash.github.io/issues/new?title=Story%20Splitter%3A%20">open an issue on GitHub</a>.
+      Please don't include real company data.</p>
+  </section>
+
+  <nav class="more-tools" aria-labelledby="more-tools-title">
+    <h2 id="more-tools-title">More free tools</h2>
+    <ul class="more-tools__list">
+      <li><a href="https://avinashba.com/apps/story-checker/">
+        <span class="more-tools__name">Story Checker</span>
+        <span class="more-tools__tagline">Check user stories before refinement.</span>
+      </a></li>
+      <li><a href="https://avinashba.com/apps/decision-table-builder/">
+        <span class="more-tools__name">Decision Table Builder</span>
+        <span class="more-tools__tagline">Find the gaps and conflicts in business rules.</span>
+      </a></li>
+      <li><a href="https://avinashba.com/apps/text-diagram/">
+        <span class="more-tools__name">Text to Diagram</span>
+        <span class="more-tools__tagline">Type a few lines, get a clean diagram.</span>
+      </a></li>
+      <li><a href="https://avinashba.com/apps/backlog-wait/">
+        <span class="more-tools__name">Backlog Wait Calculator</span>
+        <span class="more-tools__tagline">How long will a new item wait?</span>
+      </a></li>
+      <li><a href="https://avinashba.com/apps/ai-accuracy-explainer/">
+        <span class="more-tools__name">AI Accuracy Explainer</span>
+        <span class="more-tools__tagline">AI test results, in plain English.</span>
+      </a></li>
+      <li><a href="https://avinashba.com/apps/usage-review-sorter/">
+        <span class="more-tools__name">Usage Review Sorter</span>
+        <span class="more-tools__tagline">Decide what to migrate, redesign, automate or retire.</span>
+      </a></li>
+      <li><a href="https://avinashba.com/apps/compare-exports/">
+        <span class="more-tools__name">Compare Two Exports</span>
+        <span class="more-tools__tagline">Compare two CSV exports, row by row.</span>
+      </a></li>
+      <li><a href="https://avinashba.com/apps/acceptance-criteria-generator/">
+        <span class="more-tools__name">Acceptance Criteria Generator</span>
+        <span class="more-tools__tagline">Turn a user story into Given/When/Then.</span>
+      </a></li>
+      <li><a href="https://avinashba.com/apps/traceability-matrix/">
+        <span class="more-tools__name">Traceability Matrix</span>
+        <span class="more-tools__tagline">See which requirements have a story and a test.</span>
+      </a></li>
+      <li><a href="https://avinashba.com/apps/stakeholder-map/">
+        <span class="more-tools__name">Stakeholder Map</span>
+        <span class="more-tools__tagline">See who to involve, and how often.</span>
+      </a></li>
+      <li><a href="https://avinashba.com/apps/raci-chart/">
+        <span class="more-tools__name">RACI Chart Maker</span>
+        <span class="more-tools__tagline">Make it clear who does what, and check it.</span>
+      </a></li>
+      <li><a href="https://avinashba.com/apps/notes-to-stories/">
+        <span class="more-tools__name">Notes to Stories</span>
+        <span class="more-tools__tagline">Turn meeting notes into user stories.</span>
+      </a></li>
+      <li><a href="https://avinashba.com/apps/story-map/">
+        <span class="more-tools__name">User Story Map</span>
+        <span class="more-tools__tagline">Plan releases along the user's journey.</span>
+      </a></li>
+      <li><a href="https://avinashba.com/apps/prioritization/">
+        <span class="more-tools__name">Prioritization Calculator</span>
+        <span class="more-tools__tagline">Rank your backlog, and see why.</span>
+      </a></li>
+      <li><a href="https://avinashba.com/apps/roadmap/">
+        <span class="more-tools__name">Now, Next, Later Roadmap</span>
+        <span class="more-tools__tagline">Outcomes, not features, in three columns.</span>
+      </a></li>
+      <li><a href="https://avinashba.com/apps/sprint-capacity/">
+        <span class="more-tools__name">Sprint Capacity Planner</span>
+        <span class="more-tools__tagline">How much fits in this sprint?</span>
+      </a></li>
+      <li><a href="https://avinashba.com/apps/risk-register/">
+        <span class="more-tools__name">Risk Register</span>
+        <span class="more-tools__tagline">Score risks and see which need attention first.</span>
+      </a></li>
+      <li><a href="https://avinashba.com/apps/gantt-chart/">
+        <span class="more-tools__name">Gantt Chart Maker</span>
+        <span class="more-tools__tagline">Turn a task list into a timeline.</span>
+      </a></li>
+      <li><a href="https://avinashba.com/apps/interview-questions/">
+        <span class="more-tools__name">Interview Question Builder</span>
+        <span class="more-tools__tagline">Plan the questions for a requirements meeting.</span>
+      </a></li>
+      <li><a href="https://avinashba.com/apps/release-notes/">
+        <span class="more-tools__name">Release Notes Formatter</span>
+        <span class="more-tools__tagline">Turn finished work into readable release notes.</span>
+      </a></li>
+      <li><a href="https://avinashba.com/apps/persona/">
+        <span class="more-tools__name">Persona and Empathy Map</span>
+        <span class="more-tools__tagline">Know who you are designing for, and check it.</span>
+      </a></li>
+      <li><a href="https://avinashbap.github.io/plain-edi/">
+        <span class="more-tools__name">Plain EDI</span>
+        <span class="more-tools__tagline">Read X12 and EDIFACT in plain English.</span>
+      </a></li>
+    </ul>
+    <p class="more-tools__all"><a href="https://avinashba.com/tools/">See every tool, with screenshots</a></p>
+  </nav>
+</div>
+<!-- more-tools:end -->
+
+<footer class="site-footer">
+  <div class="wrap">
+    <p>Story Splitter is free and open source under the MIT license: <a href="https://github.com/avinashbap/avinash.github.io/tree/main/apps/story-splitter">read the code on GitHub</a>. Made by Avinash Palakurthy, <a href="https://avinashba.com/">avinashba.com</a>, where you'll find <a href="https://avinashba.com/tools/">more free tools</a>.</p>
+  </div>
+</footer>
+
+<script src="src/splitter.js"></script>
+<script src="src/samples.js"></script>
+<script src="src/app.js"></script>
+</body>
+</html>

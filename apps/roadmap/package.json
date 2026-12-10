@@ -1,0 +1,11 @@
+{
+  "name": "roadmap",
+  "version": "0.1.0",
+  "description": "Make a Now, Next, Later roadmap grouped by theme, with an outcome for every item, and check it for missing outcomes, an overloaded Now and stalled goals.",
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "test": "node --test",
+    "start": "node scripts/serve.mjs"
+  }
+}

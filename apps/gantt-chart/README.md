@@ -1,0 +1,52 @@
+# Gantt Chart Maker
+
+Turn a list of tasks into a Gantt chart with working-day dates, dependencies, the critical path and checks for tasks that start too early or wait for each other.
+
+List each task with a start date or a task it waits for, a length in working days (or an end date), an optional group or phase, a milestone flag and how much is done. Gantt Chart Maker works out the dates and draws the plan:
+
+- **Working days.** Lengths count Monday to Friday. A start on a weekend moves to the Monday.
+- **Dependencies.** A task that depends on another starts the working day after that one ends. Refer to tasks by name or row number (`#3`), several separated by commas. A task can start on the same day as a milestone it waits for.
+- **Tasks that start too early** are moved after the task they wait for, and the checks say so.
+- **Loops** of tasks that wait for each other are named, and the links in the loop are ignored so the rest still draws.
+- **The critical path**: from the task that ends last, back through the task that set each start date. Those bars are red.
+- **The chart** has a week scale, weekend shading, a today line, milestones as diamonds, progress inside each bar and arrows for the links. A table below it holds the same plan for screen readers and for copying.
+- **Exports** you can copy or download: CSV for Excel and a Markdown table, the chart as an SVG image, and a print layout in landscape.
+
+You can paste tasks from a spreadsheet. A header row with any of Task, Group, Start, Working days, End, Depends on, Milestone and % done is matched by name, in any order. The CSV export pastes straight back in.
+
+## Your data never leaves your computer
+
+Gantt Chart Maker is one static web page with no server behind it. Your plan stays in your own browser.
+
+- The page sets a Content Security Policy with `connect-src 'none'` and `form-action 'none'`. Your browser blocks every network request the page might try to make. The policy is at the top of [`index.html`](index.html).
+- There are no dependencies, no analytics, no fonts or scripts from other sites, and no build step. What you read in `src/` is exactly what runs.
+- It works offline. Download this repository, open `apps/gantt-chart/index.html` in a browser, and switch off your Wi-Fi.
+- Your plan is saved only in this browser's own storage, so a refresh doesn't lose it. On a shared computer, press Start over when you're done.
+
+## Use it
+
+- Online: https://avinashba.com/apps/gantt-chart/
+- Offline: download the repository (Code, then Download ZIP) and open `apps/gantt-chart/index.html`.
+- The first time you open it, it shows the `website-relaunch` sample as a worked example. Press Start over to clear it and make your own.
+- After that, it opens with the plan you were working on, saved in this browser under the key `avinashba.gantt-chart.v1`.
+- Link straight to a sample with `#sample=<id>`, for example `index.html#sample=office-move`. A sample link wins over saved work and leaves it alone until you change the sample. The ids are `website-relaunch` and `office-move`, defined in [`src/samples.js`](src/samples.js).
+
+Public holidays aren't skipped. Add a day to the tasks that cross one.
+
+## Develop
+
+No install needed. Node.js 18 or later runs the tests and a local server:
+
+```
+node --test
+node scripts/serve.mjs
+```
+
+| File | What it does |
+| --- | --- |
+| `src/gantt.js` | Working-day dates, the plan model, the schedule, the critical path, the chart layout and SVG, the exports, the paste import and saving in this browser. Pure functions with no DOM. |
+| `src/samples.js` | Made-up sample plans |
+| `src/app.js` | The page. It builds everything with DOM methods, never `innerHTML`, because pasted rows are untrusted text. |
+| `styles.css` | The page's styles, light theme only, with a landscape print layout |
+| `test/gantt.test.js` | Tests for dates, the schedule, loops, the critical path, the layout, exports, import and every sample |
+| `test/storage.test.js` | Tests for saving and choosing what the page opens with, including blocked storage |

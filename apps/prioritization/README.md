@@ -1,0 +1,60 @@
+# Prioritization Calculator
+
+Rank backlog items with RICE, WSJF, MoSCoW or Value vs Effort, with each score explained and ties and missing values flagged.
+
+List your items, pick a method and fill in the values. The ranking updates as you type:
+
+- **RICE**: Reach × Impact × Confidence ÷ Effort. Impact uses 3, 2, 1, 0.5 or 0.25; other values are flagged. Confidence can be typed as 80, 80% or 0.8.
+- **WSJF**: (business value + time criticality + risk reduction or opportunity) ÷ job size. Values off the 1, 2, 3, 5, 8, 13, 20 scale are flagged.
+- **MoSCoW**: Must, Should, Could and Won't, with a check that Musts stay under 60% of the planned effort (Must + Should + Could).
+- **Value vs Effort**: value ÷ effort, and a 2×2 chart of quick wins, big bets, fill-ins and money pits. Value is high above 5; effort is split at the median of your items. The chart has a table of the same items beside it.
+- **Ties and gaps.** Equal scores (to 2 decimal places) share a rank and are flagged. Items missing a value go to the bottom, unranked, with the missing field outlined.
+- **Exports** you can copy or download: a Markdown table and CSV for Excel. Print gives a clean page with the ranking.
+
+Your values for every method are kept, so you can switch methods and compare. You can paste items from a spreadsheet: with column names in the first row they're matched by name; without, the columns are read as the item, then the current method's values.
+
+## Your data never leaves your computer
+
+Prioritization Calculator is one static web page with no server behind it. Your backlog stays in your own browser.
+
+- The page sets a Content Security Policy with `connect-src 'none'` and `form-action 'none'`. Your browser blocks every network request the page might try to make. The policy is at the top of [`index.html`](index.html).
+- There are no dependencies, no analytics, no fonts or scripts from other sites, and no build step. What you read in `src/` is exactly what runs.
+- It works offline. Download this repository, open `apps/prioritization/index.html` in a browser, and switch off your Wi-Fi.
+- Your backlog is saved only in this browser's own storage, so a refresh doesn't lose it. On a shared computer, press Start over when you're done.
+
+## Use it
+
+- Online: https://avinashba.com/apps/prioritization/
+- Offline: download the repository (Code, then Download ZIP) and open `apps/prioritization/index.html`.
+- The first time you open it, it shows the `website-features` sample as a worked example. Press Start over to clear it and make your own.
+- After that, it opens with the backlog you were working on, saved in this browser under the key `avinashba.prioritization.v1`.
+- Link straight to a sample with `#sample=<id>`, for example `index.html#sample=internal-tool-requests`. A sample link wins over saved work and leaves it alone until you change the sample. The ids are `website-features` and `internal-tool-requests`, defined in [`src/samples.js`](src/samples.js).
+
+## Develop
+
+No install needed. Node.js 18 or later runs the tests and a local server:
+
+```
+node --test
+node scripts/serve.mjs
+```
+
+| File | What it does |
+| --- | --- |
+| `src/prioritize.js` | The methods, scoring, ranking, ties, the MoSCoW check, the chart layout, the exports, the paste import and saving in this browser. Pure functions with no DOM. |
+| `src/samples.js` | Made-up sample backlogs |
+| `src/app.js` | The page. It builds everything with DOM methods, never `innerHTML`, because pasted rows are untrusted text. |
+| `styles.css` | The page's styles, light theme only, with a print layout |
+| `test/prioritize.test.js` | Tests for the model, every method, ranking and ties, the chart layout, exports, import and every sample |
+| `test/storage.test.js` | Tests for saving and choosing what the page opens with, including blocked storage |
+| `scripts/serve.mjs` | A small local server for development, on port 4322 by default |
+
+Contributions are welcome. Please keep the logic in `src/prioritize.js` and add a test for each change.
+
+## About the samples
+
+The samples are made up. Their items and values only illustrate how the methods work.
+
+## License
+
+[MIT](LICENSE)

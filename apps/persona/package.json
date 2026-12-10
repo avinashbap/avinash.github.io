@@ -1,0 +1,11 @@
+{
+  "name": "persona",
+  "version": "0.1.0",
+  "description": "Make personas and empathy maps, and check them for feature-shaped goals, empty quadrants, unmatched frustrations and missing evidence.",
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "test": "node --test",
+    "start": "node scripts/serve.mjs"
+  }
+}

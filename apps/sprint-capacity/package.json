@@ -1,0 +1,11 @@
+{
+  "name": "sprint-capacity",
+  "version": "0.1.0",
+  "description": "Work out the hours your team really has this sprint and forecast how many points fit, from past velocity.",
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "test": "node --test",
+    "start": "node scripts/serve.mjs"
+  }
+}

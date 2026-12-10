@@ -1,0 +1,11 @@
+{
+  "name": "interview-questions",
+  "version": "0.1.0",
+  "description": "Pick requirements interview questions by meeting type, audience and topic, build an agenda, take notes and export it.",
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "test": "node --test",
+    "start": "node scripts/serve.mjs"
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "name": "story-splitter",
+  "version": "0.1.0",
+  "description": "Split a big user story into smaller ones using well-known splitting patterns, and see why each split was suggested.",
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "test": "node --test",
+    "start": "node scripts/serve.mjs"
+  }
+}

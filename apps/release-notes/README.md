@@ -1,0 +1,58 @@
+# Release Notes Formatter
+
+Turn a list of finished work items into release notes grouped as New, Improved and Fixed, with plain wording and flags for lines that are too technical.
+
+Paste one item per line, or rows from a backlog export with id, title and type columns. Release Notes Formatter uses plain rules, not AI:
+
+- **Sorting.** A type column decides first (Bug is Fixed, Feature is New, Enhancement is Improved, Task or Tech Debt is Internal). Conventional commit prefixes such as `feat:` and `fix:` come next, then words in the title: refactor, upgrade or tech debt mean Internal; fix, bug or error mean Fixed; add or new mean New; improve, faster or update mean Improved. Anything else is New.
+- **Rewriting.** Ticket ids (`ABC-123`, `#45`) and prefixes (`FE:`, `[API]`) are removed, the line is put in sentence case, the first verb goes into the past tense, and it ends with a full stop. Optionally, new items become “You can now…”.
+- **Too technical.** Lines for customers that use words such as API, endpoint, cache or exception, or code-like names, are flagged for a rewrite.
+- **Audience.** For customers, ticket ids are left out and internal items are hidden unless you include them. For the internal team, everything is shown with its ticket id.
+- **Your edits stay.** Change any line's group or text. Edited lines are never rewritten; ↺ brings back the rewritten original.
+- **Exports** you can copy or download: Markdown, a plain text email, an HTML snippet (as text to paste) and CSV with every item. Print gives a clean page with just the notes.
+
+## Your data never leaves your computer
+
+Release Notes Formatter is one static web page with no server behind it. Your items stay in your own browser.
+
+- The page sets a Content Security Policy with `connect-src 'none'` and `form-action 'none'`. Your browser blocks every network request the page might try to make. The policy is at the top of [`index.html`](index.html).
+- There are no dependencies, no analytics, no fonts or scripts from other sites, and no build step. What you read in `src/` is exactly what runs.
+- It works offline. Download this repository, open `apps/release-notes/index.html` in a browser, and switch off your Wi-Fi.
+- Your work is saved only in this browser's own storage, so a refresh doesn't lose it. On a shared computer, press Start over when you're done.
+
+## Use it
+
+- Online: https://avinashba.com/apps/release-notes/
+- Offline: download the repository (Code, then Download ZIP) and open `apps/release-notes/index.html`.
+- The first time you open it, it shows the `customer-portal-2-4` sample as a worked example. Press Start over to clear it and make your own.
+- After that, it opens with the notes you were working on, saved in this browser under the key `avinashba.release-notes.v1`.
+- Link straight to a sample with `#sample=<id>`, for example `index.html#sample=internal-sprint-12`. A sample link wins over saved work and leaves it alone until you change the sample. The ids are `customer-portal-2-4` and `internal-sprint-12`, defined in [`src/samples.js`](src/samples.js).
+
+## Develop
+
+No install needed. Node.js 18 or later runs the tests and a local server:
+
+```
+node --test
+node scripts/serve.mjs
+```
+
+| File | What it does |
+| --- | --- |
+| `src/notes.js` | Reading pasted items, the sorting and rewriting rules, the jargon list, the exports and saving in this browser. Pure functions with no DOM. |
+| `src/samples.js` | Made-up sample lists |
+| `src/app.js` | The page. It builds everything with DOM methods, never `innerHTML`, because pasted rows are untrusted text. |
+| `styles.css` | The page's styles, light theme only, with a print layout |
+| `test/notes.test.js` | Tests for the rules, the import, editing, the exports and every sample |
+| `test/storage.test.js` | Tests for saving and choosing what the page opens with, including blocked storage |
+| `scripts/serve.mjs` | A small local server for development, on port 4329 by default |
+
+Contributions are welcome. Please keep the logic in `src/notes.js` and add a test for each change.
+
+## About the samples
+
+The samples are made up. Their items only illustrate how the rules work.
+
+## License
+
+[MIT](LICENSE)

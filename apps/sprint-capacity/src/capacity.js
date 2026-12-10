@@ -1,0 +1,392 @@
+/*
+ * The sprint capacity model, the hours and points forecast, the warnings,
+ * the exports and saving in this browser. Pure functions with no DOM.
+ *
+ * A plan is:
+ *   { name: "", days: 10, normalDays: 10, meetingHours: 6, lowCapacity: 70,
+ *     members: [{ name: "Sam", role: "Developer", availability: 80, daysOff: 1, hoursPerDay: 8 }],
+ *     velocity: [30, 34, 28],            // last sprints, in points; may be blank
+ *     stories: [{ name: "Order history page", points: 5 }] }
+ *
+ * For each person:
+ *   days present  = sprint days - days off (never below 0)
+ *   hours present = days present x hours per day
+ *   meetings      = meeting hours per sprint, scaled by the share of days present
+ *   available     = (hours present - meetings) x availability %
+ * "Normal" is the same team in a sprint of normalDays (the usual length)
+ * with no days off. The points forecast is the
+ * average velocity x (this sprint's hours / normal hours), and the range uses
+ * the lowest and highest past sprints the same way.
+ *
+ * Runs in the browser (window.Capacity) and in Node (require).
+ */
+(function (root, factory) {
+  const api = factory();
+  if (typeof module === "object" && module.exports) module.exports = api;
+  else root.Capacity = Object.assign(root.Capacity || {}, api);
+})(typeof self !== "undefined" ? self : this, function () {
+  "use strict";
+
+  const DEFAULTS = { days: 10, hoursPerDay: 8, availability: 80, meetingHours: 6, lowCapacity: 70 };
+  const LIMITS = { days: 60, hoursPerDay: 24, meetingHours: 400, points: 10000 };
+  const MAX_MEMBERS = 50;
+  const MAX_STORIES = 200;
+  const VELOCITY_SPRINTS = 3;
+
+  const STORAGE_KEY = "avinashba.sprint-capacity.v1";
+  const STORAGE_VERSION = 1;
+
+  // ---------------------------------------------------------------------------
+  // Model
+
+  function blankMember() {
+    return { name: "", role: "", availability: DEFAULTS.availability, daysOff: 0, hoursPerDay: DEFAULTS.hoursPerDay };
+  }
+
+  function blankPlan() {
+    return {
+      name: "",
+      days: DEFAULTS.days,
+      normalDays: DEFAULTS.days,
+      meetingHours: DEFAULTS.meetingHours,
+      lowCapacity: DEFAULTS.lowCapacity,
+      members: [blankMember()],
+      velocity: ["", "", ""],
+      stories: [],
+    };
+  }
+
+  // Reads a number typed by a person. Blank, words or negative numbers
+  // give the fallback; values are kept between min and max.
+  function num(value, fallback, min, max) {
+    if (value === "" || value === null || value === undefined) return fallback;
+    const n = typeof value === "number" ? value : Number(String(value).replace(/[,%\s]/g, ""));
+    if (!Number.isFinite(n)) return fallback;
+    return Math.min(max, Math.max(min, n));
+  }
+
+  // Like num, but blank stays blank (for velocity and story points).
+  function optional(value, max) {
+    if (value === "" || value === null || value === undefined) return "";
+    const n = num(value, NaN, 0, max);
+    return Number.isFinite(n) ? n : "";
+  }
+
+  function text(v) {
+    return String(v == null ? "" : v).replace(/\s+/g, " ").trim().slice(0, 120);
+  }
+
+  function normalizeMember(m) {
+    const x = isObject(m) ? m : {};
+    return {
+      name: text(x.name),
+      role: text(x.role),
+      availability: num(x.availability, DEFAULTS.availability, 0, 100),
+      daysOff: num(x.daysOff, 0, 0, LIMITS.days),
+      hoursPerDay: num(x.hoursPerDay, DEFAULTS.hoursPerDay, 0, LIMITS.hoursPerDay),
+    };
+  }
+
+  function normalize(plan) {
+    const p = isObject(plan) ? plan : {};
+    const members = (Array.isArray(p.members) ? p.members : []).slice(0, MAX_MEMBERS).map(normalizeMember);
+    const velocity = (Array.isArray(p.velocity) ? p.velocity : []).slice(0, VELOCITY_SPRINTS).map((v) => optional(v, LIMITS.points));
+    while (velocity.length < VELOCITY_SPRINTS) velocity.push("");
+    const stories = (Array.isArray(p.stories) ? p.stories : []).slice(0, MAX_STORIES)
+      .map((s) => ({ name: text(isObject(s) ? s.name : ""), points: optional(isObject(s) ? s.points : "", LIMITS.points) }));
+    const days = num(p.days, DEFAULTS.days, 0, LIMITS.days);
+    return {
+      name: text(p.name),
+      days,
+      normalDays: num(p.normalDays, days, 0, LIMITS.days),
+      meetingHours: num(p.meetingHours, 0, 0, LIMITS.meetingHours),
+      lowCapacity: num(p.lowCapacity, DEFAULTS.lowCapacity, 0, 100),
+      members: members.length ? members : [blankMember()],
+      velocity,
+      stories,
+    };
+  }
+
+  function addMember(plan) {
+    const p = normalize(plan);
+    if (p.members.length < MAX_MEMBERS) p.members.push(blankMember());
+    return p;
+  }
+
+  function removeMember(plan, i) {
+    const p = normalize(plan);
+    p.members.splice(i, 1);
+    return normalize(p);
+  }
+
+  function moveMember(plan, i, by) {
+    const p = normalize(plan);
+    const j = i + by;
+    if (i < 0 || j < 0 || i >= p.members.length || j >= p.members.length) return p;
+    [p.members[i], p.members[j]] = [p.members[j], p.members[i]];
+    return p;
+  }
+
+  function addStory(plan) {
+    const p = normalize(plan);
+    if (p.stories.length < MAX_STORIES) p.stories.push({ name: "", points: "" });
+    return p;
+  }
+
+  function removeStory(plan, i) {
+    const p = normalize(plan);
+    p.stories.splice(i, 1);
+    return p;
+  }
+
+  function memberLabel(m, i) {
+    return m.name || `Person ${i + 1}`;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Hours
+
+  function memberHours(member, days, meetingHours, ignoreDaysOff) {
+    const m = normalizeMember(member);
+    const sprintDays = num(days, DEFAULTS.days, 0, LIMITS.days);
+    const meetings = num(meetingHours, 0, 0, LIMITS.meetingHours);
+    const off = ignoreDaysOff ? 0 : Math.min(m.daysOff, sprintDays);
+    const present = sprintDays - off;
+    const share = sprintDays > 0 ? present / sprintDays : 0;
+    const gross = present * m.hoursPerDay;
+    const meetingShare = meetings * share;
+    const focus = Math.max(0, gross - meetingShare);
+    const available = focus * (m.availability / 100);
+    return { present, gross, meetings: meetingShare, available: round(available, 1) };
+  }
+
+  function velocityStats(velocity) {
+    const values = (Array.isArray(velocity) ? velocity : []).filter((v) => typeof v === "number" && Number.isFinite(v));
+    if (!values.length) return null;
+    const sum = values.reduce((a, b) => a + b, 0);
+    return { count: values.length, average: sum / values.length, low: Math.min(...values), high: Math.max(...values) };
+  }
+
+  function plannedPoints(stories) {
+    return (Array.isArray(stories) ? stories : []).reduce((a, s) => a + (typeof s.points === "number" ? s.points : 0), 0);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Forecast and warnings
+
+  function forecast(plan) {
+    const p = normalize(plan);
+    const people = p.members.map((m, i) => {
+      const now = memberHours(m, p.days, p.meetingHours, false);
+      const normal = memberHours(m, p.normalDays, p.meetingHours, true);
+      return { label: memberLabel(m, i), role: m.role, ...now, normal: normal.available };
+    });
+    const total = round(people.reduce((a, x) => a + x.available, 0), 1);
+    const normal = round(people.reduce((a, x) => a + x.normal, 0), 1);
+    const ratio = normal > 0 ? total / normal : 0;
+    const stats = velocityStats(p.velocity);
+    const points = stats
+      ? { average: stats.average, expected: round(stats.average * ratio, 0), low: round(stats.low * ratio, 0), high: round(stats.high * ratio, 0), sprints: stats.count }
+      : null;
+    const planned = plannedPoints(p.stories);
+    const counted = p.stories.some((s) => s.points !== "");
+    const result = { people, total, normal, ratio, percent: round(ratio * 100, 0), points, planned, hasStories: counted };
+    result.warnings = warnings(p, result);
+    return result;
+  }
+
+  function warnings(p, r) {
+    const out = [];
+    const add = (level, kind, title, textValue) => out.push({ level, kind, title, text: textValue });
+    if (p.days <= 0) add("error", "no-days", "The sprint has no working days", "Enter how many working days the sprint has, for example 10 for two weeks.");
+    r.people.forEach((x, i) => {
+      const m = p.members[i];
+      if (p.days > 0 && x.available <= 0) {
+        const why = m.daysOff >= p.days ? "is off for the whole sprint"
+          : m.availability === 0 ? "has 0% availability"
+          : m.hoursPerDay === 0 ? "has 0 hours per day"
+          : "has no hours left after meetings";
+        add("warning", "zero", `${x.label} has no hours this sprint`, `${x.label} ${why}. Check this is right, and don't plan work that only they can do.`);
+      } else if (m.daysOff > p.days) {
+        add("info", "too-many-off", `${x.label} has more days off than the sprint has days`, `Counted as off for the whole sprint (${fmt(p.days)} days).`);
+      }
+    });
+    if (r.normal > 0 && r.ratio * 100 < p.lowCapacity) {
+      add("warning", "low", `Capacity is ${r.percent}% of normal`, `That's below ${fmt(p.lowCapacity)}%. Plan less than usual, and say early which work will move to the next sprint.`);
+    }
+    if (!r.points) add("info", "no-velocity", "No past velocity yet", "Add the points finished in the last few sprints to get a points forecast. Until then, plan by hours.");
+    else if (r.points.sprints < VELOCITY_SPRINTS) add("info", "short-history", `Based on ${r.points.sprints === 1 ? "1 past sprint" : `${r.points.sprints} past sprints`}`, "With fewer than 3 sprints the forecast is a rough guide.");
+    if (r.points && r.hasStories) {
+      if (r.planned > r.points.high) add("error", "over", `Planned ${fmt(r.planned)} points, above the top of the range (${r.points.high})`, "The team has never finished this much with this capacity. Take some stories out or agree what can slip.");
+      else if (r.planned > r.points.expected) add("warning", "stretch", `Planned ${fmt(r.planned)} points, above the forecast of ${r.points.expected}`, "It fits inside the range, so it's possible, but it's a stretch. Agree which stories go first.");
+    }
+    return out;
+  }
+
+  function summaryLine(r) {
+    const hours = `${fmt(r.total)} hours (${r.percent}% of normal)`;
+    if (!r.points) return `${hours}. Add past velocity for a points forecast.`;
+    return `${hours}. Forecast ${r.points.expected} points, range ${r.points.low}–${r.points.high}.`;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Exports
+
+  function toMarkdown(plan) {
+    const p = normalize(plan);
+    const r = forecast(p);
+    const lines = [`# ${mdCell(p.name || "Sprint capacity")}`, ""];
+    lines.push(`- Sprint length: ${fmt(p.days)} working days (a normal sprint has ${fmt(p.normalDays)})`);
+    lines.push(`- Meetings per person: ${fmt(p.meetingHours)} hours per sprint`);
+    lines.push(`- Available hours: ${fmt(r.total)} (${r.percent}% of a normal sprint's ${fmt(r.normal)})`);
+    if (r.points) lines.push(`- Points forecast: ${r.points.expected} (range ${r.points.low}–${r.points.high}, from an average velocity of ${fmt(round(r.points.average, 1))})`);
+    if (r.hasStories) lines.push(`- Planned: ${fmt(r.planned)} points`);
+    lines.push("", "| Person | Role | Availability | Days off | Hours per day | Available hours |", "| --- | --- | ---: | ---: | ---: | ---: |");
+    p.members.forEach((m, i) => lines.push(`| ${mdCell(memberLabel(m, i))} | ${mdCell(m.role)} | ${fmt(m.availability)}% | ${fmt(m.daysOff)} | ${fmt(m.hoursPerDay)} | ${fmt(r.people[i].available)} |`));
+    lines.push(`| **Total** | | | | | **${fmt(r.total)}** |`);
+    if (r.hasStories) {
+      lines.push("", "| Story | Points |", "| --- | ---: |");
+      p.stories.forEach((s, i) => lines.push(`| ${mdCell(s.name || `Story ${i + 1}`)} | ${s.points === "" ? "" : fmt(s.points)} |`));
+    }
+    if (r.warnings.length) {
+      lines.push("", "## Warnings", "");
+      for (const w of r.warnings) lines.push(`- **${mdCell(w.title)}.** ${mdCell(w.text)}`);
+    }
+    return lines.join("\n") + "\n";
+  }
+
+  function toCSV(plan) {
+    const p = normalize(plan);
+    const r = forecast(p);
+    const rows = [["Person", "Role", "Availability %", "Days off", "Hours per day", "Available hours"]];
+    p.members.forEach((m, i) => rows.push([memberLabel(m, i), m.role, m.availability, m.daysOff, m.hoursPerDay, r.people[i].available]));
+    rows.push(["Total", "", "", "", "", r.total]);
+    rows.push([]);
+    rows.push(["Normal hours", r.normal]);
+    rows.push(["Capacity % of normal", r.percent]);
+    if (r.points) {
+      rows.push(["Forecast points", r.points.expected]);
+      rows.push(["Lowest", r.points.low]);
+      rows.push(["Highest", r.points.high]);
+    }
+    if (r.hasStories) {
+      rows.push([]);
+      rows.push(["Story", "Points"]);
+      p.stories.forEach((s, i) => rows.push([s.name || `Story ${i + 1}`, s.points]));
+      rows.push(["Planned total", r.planned]);
+    }
+    return rows.map((row) => row.map(csvCell).join(",")).join("\r\n") + "\r\n";
+  }
+
+  function csvCell(v) {
+    let s = String(v);
+    // A leading =, +, - or @ would run as a formula in a spreadsheet.
+    if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+    return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  }
+
+  function mdCell(v) {
+    return String(v).replace(/\\/g, "\\\\").replace(/\|/g, "\\|").replace(/[\r\n]+/g, " ");
+  }
+
+  // ---------------------------------------------------------------------------
+  // Saving in this browser
+
+  function openStorage(win) {
+    try {
+      return (win && win.localStorage) || null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function serializeWork(plan) {
+    return JSON.stringify({ version: STORAGE_VERSION, plan: normalize(plan) });
+  }
+
+  function parseWork(raw) {
+    if (typeof raw !== "string" || !raw) return null;
+    let data;
+    try {
+      data = JSON.parse(raw);
+    } catch (e) {
+      return null;
+    }
+    if (!isObject(data) || data.version !== STORAGE_VERSION || !isObject(data.plan)) return null;
+    if (!Array.isArray(data.plan.members)) return null;
+    return normalize(data.plan);
+  }
+
+  function loadWork(storage) {
+    if (!storage) return null;
+    let raw;
+    try {
+      raw = storage.getItem(STORAGE_KEY);
+    } catch (e) {
+      return null;
+    }
+    if (raw === null || raw === undefined) return null;
+    const plan = parseWork(raw);
+    if (!plan) {
+      try {
+        storage.removeItem(STORAGE_KEY);
+      } catch (e) {
+        // Ignored either way.
+      }
+    }
+    return plan;
+  }
+
+  function saveWork(storage, plan) {
+    if (!storage) return false;
+    try {
+      storage.setItem(STORAGE_KEY, serializeWork(plan));
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function isBlankWork(plan) {
+    return JSON.stringify(normalize(plan)) === JSON.stringify(normalize(blankPlan()));
+  }
+
+  // A #sample=<id> link wins over saved work; then saved work; then the
+  // default sample as a worked example.
+  function startingPoint(hash, storage, samples, defaultId) {
+    const list = Array.isArray(samples) ? samples : [];
+    const linked = (String(hash || "").match(/^#sample=([\w-]+)$/) || [])[1];
+    const sample = linked && list.find((s) => s.id === linked);
+    if (sample) return { from: "link", plan: normalize(sample.plan), sampleId: sample.id };
+    const saved = loadWork(storage);
+    if (saved) return { from: isBlankWork(saved) ? "empty" : "saved", plan: saved, sampleId: null };
+    const example = list.find((s) => s.id === defaultId);
+    if (example) return { from: "example", plan: normalize(example.plan), sampleId: example.id };
+    return { from: "empty", plan: blankPlan(), sampleId: null };
+  }
+
+  // ---------------------------------------------------------------------------
+  // Helpers
+
+  function round(n, places) {
+    const f = Math.pow(10, places);
+    return Math.round(n * f) / f;
+  }
+
+  function fmt(n) {
+    return String(round(Number(n) || 0, 1));
+  }
+
+  function isObject(x) {
+    return x !== null && typeof x === "object" && !Array.isArray(x);
+  }
+
+  return {
+    DEFAULTS, LIMITS, MAX_MEMBERS, MAX_STORIES, VELOCITY_SPRINTS, STORAGE_KEY, STORAGE_VERSION,
+    blankMember, blankPlan, num, normalize, addMember, removeMember, moveMember, addStory, removeStory, memberLabel,
+    memberHours, velocityStats, plannedPoints, forecast, summaryLine,
+    toMarkdown, toCSV, csvCell, mdCell,
+    openStorage, serializeWork, parseWork, loadWork, saveWork, isBlankWork, startingPoint,
+    round, fmt,
+  };
+});

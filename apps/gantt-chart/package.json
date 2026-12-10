@@ -1,0 +1,11 @@
+{
+  "name": "gantt-chart",
+  "version": "0.1.0",
+  "description": "Turn a list of tasks into a Gantt chart with working-day dates, dependencies, the critical path and checks for tasks that start too early or wait for each other.",
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "test": "node --test",
+    "start": "node scripts/serve.mjs"
+  }
+}

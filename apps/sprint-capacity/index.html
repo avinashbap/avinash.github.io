@@ -1,0 +1,366 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  The browser enforces this policy: the page can load its own files and
+  nothing else, and it cannot send data anywhere (connect-src 'none',
+  form-action 'none'). That is what keeps your plan on your computer.
+  Downloads are made in the page from a Blob, which needs no network access.
+-->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Sprint Capacity Planner: hours and a points forecast, privately</title>
+<meta name="description" content="Work out the hours your team really has this sprint, after days off, meetings and focus time, and forecast how many points fit from past velocity. Free, open source, and it runs entirely in your browser.">
+<!-- share:start -->
+<link rel="canonical" href="https://avinashba.com/apps/sprint-capacity/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Avinash Palakurthy">
+<meta property="og:title" content="Sprint Capacity Planner: hours and a points forecast, privately">
+<meta property="og:description" content="Work out the hours your team really has this sprint, after days off, meetings and focus time, and forecast how many points fit from past velocity. Free, open source, and it runs entirely in your browser.">
+<meta property="og:url" content="https://avinashba.com/apps/sprint-capacity/">
+<meta property="og:image" content="https://avinashba.com/assets/images/tools/share/sprint-capacity.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Sprint Capacity Planner: How much fits in this sprint?">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"Sprint Capacity Planner","description":"Work out the hours your team really has this sprint, after days off, meetings and focus time, and forecast how many points fit from past velocity. Free, open source, and it runs entirely in your browser.","url":"https://avinashba.com/apps/sprint-capacity/","image":"https://avinashba.com/assets/images/tools/share/sprint-capacity.png","applicationCategory":"BusinessApplication","operatingSystem":"Any, in a web browser","browserRequirements":"A modern web browser. Works offline.","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@type":"Person","name":"Avinash Palakurthy","url":"https://avinashba.com/about/"},"license":"https://github.com/avinashbap/avinash.github.io/blob/main/apps/sprint-capacity/LICENSE"}</script>
+<!-- share:end -->
+<!-- fonts:start -->
+<link rel="preload" href="../../assets/fonts/literata-latin-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../../assets/fonts/atkinson-hyperlegible-next-latin-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../../assets/fonts/atkinson-hyperlegible-next-latin-700.woff2" as="font" type="font/woff2" crossorigin>
+<!-- fonts:end -->
+<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="../shared/tools.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231D2433'/%3E%3Cpath d='M7 11h18M7 16h18M7 21h12' stroke='%23BFD0E6' stroke-width='2.5'/%3E%3Cpath d='M7 6.5h18' stroke='%23CF4F45' stroke-width='2.5'/%3E%3C/svg%3E">
+</head>
+<body>
+<a class="skip-link" href="#team-title">Skip to the team</a>
+<!-- site-bar:start -->
+<nav class="site-bar" aria-label="avinashba.com">
+  <div class="site-bar__inner">
+    <a class="site-bar__home" href="https://avinashba.com/">avinashba.com <span>· Avinash Palakurthy</span></a>
+    <a href="https://avinashba.com/tools/">Free tools</a>
+    <a href="https://avinashba.com/">Articles</a>
+    <a href="#feedback">Feedback</a>
+  </div>
+</nav>
+<!-- site-bar:end -->
+
+<header class="site-header">
+  <div class="wrap">
+    <p class="brand">Sprint Capacity Planner</p>
+    <h1>How much fits in this sprint?</h1>
+    <p class="lede">Count the hours your team really has after days off, meetings and everyday interruptions, then turn past velocity into a points forecast for this sprint.</p>
+    <ol class="how-to" aria-label="How to use it">
+      <li><strong>Set up the sprint.</strong> Enter its working days and the meeting hours each person spends on ceremonies.</li>
+      <li><strong>Add the team.</strong> For each person, enter their role, availability, days off and hours per day.</li>
+      <li><strong>Compare with your plan.</strong> Add past velocity and the planned stories, read the forecast and warnings, then copy, download or print it.</li>
+    </ol>
+    <p class="privacy" id="privacy">
+      <strong>Your data stays on your computer.</strong>
+      Everything runs in this browser tab. The page is locked so it can't send anything over the network,
+      and there's no account, upload or tracking. <a href="#how-private">How this works</a>
+    </p>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="state-note" id="state-note" role="status">
+    <p id="state-note-text">This is an example, so you can see how it works. Start over to clear it and use your own.</p>
+    <button type="button" id="state-note-reset">Start over</button>
+  </div>
+
+  <div class="toolbar top-tools" role="toolbar" aria-label="Plan tools">
+    <label for="sample" class="visually-hidden">Load a sample</label>
+    <select id="sample">
+      <option value="">Try a sample…</option>
+    </select>
+    <button type="button" id="start-over">Start over</button>
+  </div>
+
+  <p id="status" class="status" aria-live="polite"></p>
+
+  <section class="block" aria-labelledby="sprint-title">
+    <h2 id="sprint-title"><span class="step">1</span> Sprint</h2>
+    <div class="sprint-grid">
+      <div class="field wide-field">
+        <label for="name">Sprint name</label>
+        <input type="text" id="name" autocomplete="off" placeholder="For example: Sprint 14, order history">
+      </div>
+      <div class="field">
+        <label for="days">Working days this sprint</label>
+        <input type="number" id="days" min="0" max="60" step="0.5" inputmode="decimal">
+      </div>
+      <div class="field">
+        <label for="normal-days">Working days in a normal sprint</label>
+        <input type="number" id="normal-days" min="0" max="60" step="0.5" inputmode="decimal" aria-describedby="normal-days-hint">
+        <p class="hint" id="normal-days-hint">Differs when a public holiday shortens this sprint.</p>
+      </div>
+      <div class="field">
+        <label for="meetings">Meeting hours per person</label>
+        <input type="number" id="meetings" min="0" max="400" step="0.5" inputmode="decimal" aria-describedby="meetings-hint">
+        <p class="hint" id="meetings-hint">Planning, stand-ups, review and retro, for the whole sprint.</p>
+      </div>
+      <div class="field">
+        <label for="low">Warn below this % of normal</label>
+        <input type="number" id="low" min="0" max="100" step="1" inputmode="numeric">
+      </div>
+    </div>
+  </section>
+
+  <section class="block" aria-labelledby="team-title">
+    <h2 id="team-title" tabindex="-1"><span class="step">2</span> Team</h2>
+    <p class="hint">Availability is the share of a working day spent on sprint work, after email, support and other interruptions. 70 to 80% is common. Days off include leave and public holidays inside this sprint.</p>
+    <div class="table-wrap">
+      <table id="team" class="team">
+        <caption class="visually-hidden">Team members: one person per row</caption>
+        <thead>
+          <tr>
+            <th scope="col">Name</th>
+            <th scope="col">Role</th>
+            <th scope="col" class="num">Availability %</th>
+            <th scope="col" class="num">Days off</th>
+            <th scope="col" class="num">Hours per day</th>
+            <th scope="col" class="num">Available hours</th>
+            <th scope="col"><span class="visually-hidden">Row actions</span></th>
+          </tr>
+        </thead>
+        <tbody id="team-body"></tbody>
+        <tfoot>
+          <tr>
+            <th scope="row" colspan="5">Total</th>
+            <td class="num" id="team-total"></td>
+            <td></td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+    <div class="toolbar">
+      <button type="button" id="add-member">Add a person</button>
+    </div>
+  </section>
+
+  <section class="block" aria-labelledby="velocity-title">
+    <h2 id="velocity-title"><span class="step">3</span> Past velocity and planned stories</h2>
+    <p class="hint">Points finished in each of the last three sprints. Leave a box empty if you don't have it.</p>
+    <div class="velocity-grid">
+      <div class="field">
+        <label for="v0">Three sprints ago</label>
+        <input type="number" id="v0" class="velocity" data-i="0" min="0" step="1" inputmode="decimal">
+      </div>
+      <div class="field">
+        <label for="v1">Two sprints ago</label>
+        <input type="number" id="v1" class="velocity" data-i="1" min="0" step="1" inputmode="decimal">
+      </div>
+      <div class="field">
+        <label for="v2">Last sprint</label>
+        <input type="number" id="v2" class="velocity" data-i="2" min="0" step="1" inputmode="decimal">
+      </div>
+    </div>
+    <h3 class="section-title">Planned stories <span class="muted">(optional)</span></h3>
+    <div class="table-wrap">
+      <table id="stories" class="team stories">
+        <caption class="visually-hidden">Planned stories with points</caption>
+        <thead>
+          <tr>
+            <th scope="col">Story</th>
+            <th scope="col" class="num">Points</th>
+            <th scope="col"><span class="visually-hidden">Row actions</span></th>
+          </tr>
+        </thead>
+        <tbody id="stories-body"></tbody>
+        <tfoot>
+          <tr>
+            <th scope="row">Planned total</th>
+            <td class="num" id="stories-total"></td>
+            <td></td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+    <div class="toolbar">
+      <button type="button" id="add-story">Add a story</button>
+    </div>
+  </section>
+
+  <section class="block" aria-labelledby="forecast-title">
+    <h2 id="forecast-title"><span class="step">4</span> Forecast</h2>
+    <p id="forecast-line" class="check-status" aria-live="polite"></p>
+    <dl id="figures" class="figures"></dl>
+    <h3 class="section-title">Each person's hours</h3>
+    <div id="people"></div>
+    <h3 class="section-title">Warnings</h3>
+    <div id="warnings"></div>
+  </section>
+
+  <section class="block" aria-labelledby="export-title">
+    <h2 id="export-title"><span class="step">5</span> Export</h2>
+    <div class="toolbar export-tools">
+      <label for="format">Format</label>
+      <select id="format">
+        <option value="md">Markdown</option>
+        <option value="csv">CSV for Excel</option>
+      </select>
+      <button type="button" id="copy">Copy</button>
+      <button type="button" id="download">Download</button>
+      <button type="button" id="print">Print</button>
+    </div>
+    <label for="export" class="visually-hidden">Export preview</label>
+    <textarea id="export" class="export" readonly spellcheck="false"></textarea>
+  </section>
+
+  <section class="about" aria-labelledby="how-it-works">
+    <h2 id="how-it-works">How it works</h2>
+    <p>Capacity is the time the team can really spend on sprint work. Velocity is the points the team usually finishes. This tool joins the two.</p>
+    <ul>
+      <li><strong>Hours for each person:</strong> days present (sprint days minus days off) times hours per day, minus their share of meetings, times availability.</li>
+      <li><strong>Normal hours:</strong> the same team in a normal-length sprint with nobody off.</li>
+      <li><strong>Points forecast:</strong> the average of past velocity, scaled by this sprint's hours divided by normal hours. At 80% of normal hours, expect about 80% of the usual points.</li>
+      <li><strong>Range:</strong> the lowest and highest past sprints, scaled the same way. Planning above the top of the range is a red flag.</li>
+      <li><strong>Warnings:</strong> anyone with no hours, capacity below your threshold (70% by default), and planned points above the forecast.</li>
+    </ul>
+    <p>
+      A forecast is a starting point for the planning conversation, not a target. It pairs well with
+      <a href="https://avinashba.com/glossary/backlog-refinement/">backlog refinement</a>, so the stories are ready, and the
+      <a href="https://avinashba.com/glossary/definition-of-ready/">definition of ready</a>.
+    </p>
+
+    <h2 id="how-private">How this keeps your data private</h2>
+    <p>
+      Sprint Capacity Planner is a single web page. Your plan stays in this browser and is never uploaded:
+      there's no server that could receive it.
+    </p>
+    <p>
+      Your plan is saved only in this browser's own storage, so a refresh doesn't lose it. It never leaves your computer.
+      On a shared computer, press Start over when you're done.
+    </p>
+    <p>
+      You don't have to take that on trust. The page carries a Content Security Policy that tells your browser
+      to block every network request the page might try to make, so even a bug couldn't send your plan anywhere.
+      You can see the policy at the top of the page source, check the Network tab in your browser's developer tools,
+      or download the code and open it with your Wi-Fi switched off.
+    </p>
+    <p class="small">The samples are made up. Their people, stories and numbers only illustrate how capacity planning works.</p>
+  </section>
+</main>
+
+<!-- more-tools:start -->
+<div class="wrap">
+  <section class="feedback" id="feedback" aria-labelledby="feedback-title">
+    <h2 id="feedback-title">Feedback or an idea?</h2>
+    <p>Tell me what worked, what didn't, or what you'd like Sprint Capacity Planner to do next.
+      <a href="https://www.linkedin.com/in/avinash-palakurthy/">Message me on LinkedIn</a>, or <a href="https://github.com/avinashbap/avinash.github.io/issues/new?title=Sprint%20Capacity%20Planner%3A%20">open an issue on GitHub</a>.
+      Please don't include real company data.</p>
+  </section>
+
+  <nav class="more-tools" aria-labelledby="more-tools-title">
+    <h2 id="more-tools-title">More free tools</h2>
+    <ul class="more-tools__list">
+      <li><a href="https://avinashba.com/apps/story-checker/">
+        <span class="more-tools__name">Story Checker</span>
+        <span class="more-tools__tagline">Check user stories before refinement.</span>
+      </a></li>
+      <li><a href="https://avinashba.com/apps/decision-table-builder/">
+        <span class="more-tools__name">Decision Table Builder</span>
+        <span class="more-tools__tagline">Find the gaps and conflicts in business rules.</span>
+      </a></li>
+      <li><a href="https://avinashba.com/apps/text-diagram/">
+        <span class="more-tools__name">Text to Diagram</span>
+        <span class="more-tools__tagline">Type a few lines, get a clean diagram.</span>
+      </a></li>
+      <li><a href="https://avinashba.com/apps/backlog-wait/">
+        <span class="more-tools__name">Backlog Wait Calculator</span>
+        <span class="more-tools__tagline">How long will a new item wait?</span>
+      </a></li>
+      <li><a href="https://avinashba.com/apps/ai-accuracy-explainer/">
+        <span class="more-tools__name">AI Accuracy Explainer</span>
+        <span class="more-tools__tagline">AI test results, in plain English.</span>
+      </a></li>
+      <li><a href="https://avinashba.com/apps/usage-review-sorter/">
+        <span class="more-tools__name">Usage Review Sorter</span>
+        <span class="more-tools__tagline">Decide what to migrate, redesign, automate or retire.</span>
+      </a></li>
+      <li><a href="https://avinashba.com/apps/compare-exports/">
+        <span class="more-tools__name">Compare Two Exports</span>
+        <span class="more-tools__tagline">Compare two CSV exports, row by row.</span>
+      </a></li>
+      <li><a href="https://avinashba.com/apps/acceptance-criteria-generator/">
+        <span class="more-tools__name">Acceptance Criteria Generator</span>
+        <span class="more-tools__tagline">Turn a user story into Given/When/Then.</span>
+      </a></li>
+      <li><a href="https://avinashba.com/apps/traceability-matrix/">
+        <span class="more-tools__name">Traceability Matrix</span>
+        <span class="more-tools__tagline">See which requirements have a story and a test.</span>
+      </a></li>
+      <li><a href="https://avinashba.com/apps/stakeholder-map/">
+        <span class="more-tools__name">Stakeholder Map</span>
+        <span class="more-tools__tagline">See who to involve, and how often.</span>
+      </a></li>
+      <li><a href="https://avinashba.com/apps/raci-chart/">
+        <span class="more-tools__name">RACI Chart Maker</span>
+        <span class="more-tools__tagline">Make it clear who does what, and check it.</span>
+      </a></li>
+      <li><a href="https://avinashba.com/apps/notes-to-stories/">
+        <span class="more-tools__name">Notes to Stories</span>
+        <span class="more-tools__tagline">Turn meeting notes into user stories.</span>
+      </a></li>
+      <li><a href="https://avinashba.com/apps/story-map/">
+        <span class="more-tools__name">User Story Map</span>
+        <span class="more-tools__tagline">Plan releases along the user's journey.</span>
+      </a></li>
+      <li><a href="https://avinashba.com/apps/prioritization/">
+        <span class="more-tools__name">Prioritization Calculator</span>
+        <span class="more-tools__tagline">Rank your backlog, and see why.</span>
+      </a></li>
+      <li><a href="https://avinashba.com/apps/roadmap/">
+        <span class="more-tools__name">Now, Next, Later Roadmap</span>
+        <span class="more-tools__tagline">Outcomes, not features, in three columns.</span>
+      </a></li>
+      <li><a href="https://avinashba.com/apps/story-splitter/">
+        <span class="more-tools__name">Story Splitter</span>
+        <span class="more-tools__tagline">Split a big user story into smaller ones.</span>
+      </a></li>
+      <li><a href="https://avinashba.com/apps/risk-register/">
+        <span class="more-tools__name">Risk Register</span>
+        <span class="more-tools__tagline">Score risks and see which need attention first.</span>
+      </a></li>
+      <li><a href="https://avinashba.com/apps/gantt-chart/">
+        <span class="more-tools__name">Gantt Chart Maker</span>
+        <span class="more-tools__tagline">Turn a task list into a timeline.</span>
+      </a></li>
+      <li><a href="https://avinashba.com/apps/interview-questions/">
+        <span class="more-tools__name">Interview Question Builder</span>
+        <span class="more-tools__tagline">Plan the questions for a requirements meeting.</span>
+      </a></li>
+      <li><a href="https://avinashba.com/apps/release-notes/">
+        <span class="more-tools__name">Release Notes Formatter</span>
+        <span class="more-tools__tagline">Turn finished work into readable release notes.</span>
+      </a></li>
+      <li><a href="https://avinashba.com/apps/persona/">
+        <span class="more-tools__name">Persona and Empathy Map</span>
+        <span class="more-tools__tagline">Know who you are designing for, and check it.</span>
+      </a></li>
+      <li><a href="https://avinashbap.github.io/plain-edi/">
+        <span class="more-tools__name">Plain EDI</span>
+        <span class="more-tools__tagline">Read X12 and EDIFACT in plain English.</span>
+      </a></li>
+    </ul>
+    <p class="more-tools__all"><a href="https://avinashba.com/tools/">See every tool, with screenshots</a></p>
+  </nav>
+</div>
+<!-- more-tools:end -->
+
+<footer class="site-footer">
+  <div class="wrap">
+    <p>Sprint Capacity Planner is free and open source under the MIT license: <a href="https://github.com/avinashbap/avinash.github.io/tree/main/apps/sprint-capacity">read the code on GitHub</a>. Made by Avinash Palakurthy, <a href="https://avinashba.com/">avinashba.com</a>, where you'll find <a href="https://avinashba.com/tools/">more free tools</a>.</p>
+  </div>
+</footer>
+
+<script src="src/capacity.js"></script>
+<script src="src/samples.js"></script>
+<script src="src/app.js"></script>
+</body>
+</html>

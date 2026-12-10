@@ -1,0 +1,11 @@
+{
+  "name": "prioritization",
+  "version": "0.1.0",
+  "description": "Rank backlog items with RICE, WSJF, MoSCoW or Value vs Effort, with each score explained and ties and missing values flagged.",
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "test": "node --test",
+    "start": "node scripts/serve.mjs"
+  }
+}
