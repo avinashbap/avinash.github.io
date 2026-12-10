@@ -7,7 +7,7 @@ tags:
   - Business analysis
   - Product ownership
 image: /assets/images/posts/ai-features-around-decisions.png
-linkedin_url: https://www.linkedin.com/feed/update/urn:li:activity:7536653969075437568/
+linkedin_url: https://www.linkedin.com/feed/update/urn:li:activity:7536679727542104065/
 ---
 
 Almost every business application now has an AI feature on its roadmap, and it very often starts as a chat window: ask anything about your data, and get an answer.
@@ -15,6 +15,8 @@ Almost every business application now has an AI feature on its roadmap, and it v
 Teams build these quickly, demo them to applause, and then watch usage fade. The pattern shows up in the wider numbers too. In McKinsey's 2026 State of AI survey, nearly nine in ten respondents said their organizations use AI regularly in at least one business function. But only 37% said AI had contributed positively to EBIT, essentially unchanged from the year before.
 
 The gap is rarely the model. It's where the AI sits in the work, and what it's actually for. Both are requirements questions, and business analysis already has the tools to answer them: decision tables, UML diagrams and good acceptance criteria.
+
+Short on time? [Flip through the 9-slide summary](/assets/downloads/ai-features-around-decisions-slides.pdf) (PDF, 3 MB).
 
 ## Why AI features go unused
 
