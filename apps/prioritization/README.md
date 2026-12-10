@@ -16,7 +16,15 @@ List your items, pick a method and fill in the values. The ranking updates as yo
 
 Your values for every method are kept, so you can switch methods and compare. You can paste items from a spreadsheet: with column names in the first row they're matched by name; without, the columns are read as the item, then the current method's values. Jira and Azure DevOps exports work: Summary or Title is the item, the Issue key, ID or # is kept as its Ref, Story Points (Jira's "Custom field (Story Points)" or "Story point estimate" too) are the job size, a Notes or Comment column is kept as each item's notes, and a Priority column counts as MoSCoW only when it holds Must, Should, Could or Won't. A CSV downloaded from here reads back in with the same items: Rank, Score, Group, Quadrant and Checks are worked out again, and the apostrophe the CSV puts before a value starting with =, +, - or @ is taken off. Replace the list or Add to the list; while an example is showing, the rows start a list of your own rather than joining the example.
 
-Other tools can send items here: [Notes to Stories](../notes-to-stories/) and [Usage Review Sorter](../usage-review-sorter/) send an "Item,Notes" list. The items are added to your saved backlog (or become the backlog when nothing is saved), their notes show in a Notes column, and Undo takes them out again.
+Other tools can send items here: [Notes to Stories](../notes-to-stories/) and [Usage Review Sorter](../usage-review-sorter/) send an "Item,Notes" list (Notes to Stories adds an ID column, such as S-1, which is kept as each item's Ref). The items are added to your saved backlog (or become the backlog when nothing is saved), their notes show in a Notes column, and Undo takes them out again.
+
+## Projects, sharing and comments
+
+- **Projects.** The bar at the top shows which project this backlog belongs to. Each project has its own backlog; "My work" is the one you had before projects, under the same key. Switching project saves first, and nothing is lost. [My workspace](../workspace/) lists every project and what's in it, using the backlog's name and a count such as "8 items, 7 ranked with RICE".
+- **Share** puts a copy of the backlog in a link (after the `#`, so it never reaches a server). The link opens as a shared copy, like an example: it isn't saved until you change it, and the bar offers Save as a new project or Replace. Sharing is off while an example or shared copy is on screen.
+- **Comments** can be about the whole backlog or one item (by its Ref, or its name, so a comment stays with its item when the list is reordered). Go to puts the cursor in that item's name.
+- **Project pack**: My workspace can put this backlog in one document with the rest of the project: the ranking as a table, with the method and the checks (`Prio.pack` in `src/prioritize.js`).
+- A page opened with a share link shows the shared copy first, then items sent from another tool, then a sample link, then your saved backlog, then the example. Saved work that can't be read opens an empty backlog with a note, not the example.
 
 ## Your data never leaves your computer
 
@@ -32,7 +40,7 @@ Prioritization Calculator is one static web page with no server behind it. Your 
 - Online: https://avinashba.com/apps/prioritization/
 - Offline: download the repository (Code, then Download ZIP) and open `apps/prioritization/index.html`.
 - The first time you open it, it shows the `website-features` sample as a worked example. Press Start over to clear it and make your own.
-- After that, it opens with the backlog you were working on, saved in this browser under the key `avinashba.prioritization.v1`.
+- After that, it opens with the backlog you were working on, saved in this browser under the key `avinashba.prioritization.v1` (in another project, `avinashba.prioritization.v1.<project id>`).
 - Link straight to a sample with `#sample=<id>`, for example `index.html#sample=internal-tool-requests`. A sample link wins over saved work and leaves it alone: the note offers Back to my work. If you change a sample, your earlier backlog is copied to `avinashba.prioritization.v1.backup` and Undo brings it back. The ids are `website-features`, `internal-tool-requests` and `service-desk-requests` (IT service desk requests sorted with MoSCoW), defined in [`src/samples.js`](src/samples.js).
 
 ## Develop
@@ -49,11 +57,13 @@ node scripts/serve.mjs
 | `src/prioritize.js` | The methods, scoring, ranking, ties, the MoSCoW check, the chart layout, the exports, the paste import, the hand-offs to and from other tools (`handoffTo`, `mergeHandoff`) and saving in this browser. Pure functions with no DOM. |
 | `src/samples.js` | Made-up sample backlogs |
 | `src/app.js` | The page. It builds everything with DOM methods, never `innerHTML`, because pasted rows are untrusted text. |
+| `../shared/workspace.js` | Projects, share links and comments (shared by the tools; loads first) |
 | `../shared/handoff.js` | Sends the ranked items to another tool and receives items sent here (shared by the tools) |
 | `styles.css` | The page's styles, light theme only, with a print layout |
 | `test/prioritize.test.js` | Tests for the model, every method, ranking and ties, the chart layout, exports, import and every sample |
 | `test/import-handoff.test.js` | Tests for Jira and Azure DevOps headers, notes, reading every sample's CSV back under every method, what's sent to the roadmap and the sprint planner (end to end with their receivers), and items sent here |
 | `test/storage.test.js` | Tests for saving and choosing what the page opens with, including blocked storage |
+| `test/workspace.test.js` | Tests for the project's storage key, the summary, the items for comments, the project pack for every sample and for bad data, damaged saved work, and story IDs from Notes to Stories on to the roadmap and the sprint planner |
 | `scripts/serve.mjs` | A small local server for development, on port 4322 by default |
 
 Contributions are welcome. Please keep the logic in `src/prioritize.js` and add a test for each change.

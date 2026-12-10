@@ -9,6 +9,10 @@
  * Data that doesn't match, or comes from another version, is ignored and
  * removed.
  *
+ * STORAGE_KEY is this page's project's key when ../shared/workspace.js is on
+ * the page (AvinashWorkspace.key), and the original key otherwise (Node, or
+ * a copy of this folder on its own). "My work" uses the original key.
+ *
  * Storage can be missing, full or blocked (private windows, some pages opened
  * from file://), so every storage call is wrapped in try/catch. When storage
  * fails the tool works exactly as it would without it.
@@ -24,6 +28,8 @@
  *   savedText(storage)       the saved stories when there are any, otherwise ""
  *   backupWork(storage, text)  keeps a copy under BACKUP_KEY; true when kept
  *   linkedSample(hash, samples)  the sample a "#sample=<id>" address names, or null
+ *   sharedText(data)         the stories in a share link (the saved shape), or null
+ *   isUnreadable(storage)    true when something is saved but can't be read
  *   startState(options)      what to show on load (see below)
  *
  * Runs in the browser (window.StoryChecker) and in Node (require).
@@ -35,7 +41,7 @@
 })(typeof self !== "undefined" ? self : this, function () {
   "use strict";
 
-  const STORAGE_KEY = "avinashba.story-checker.v1";
+  const STORAGE_KEY = typeof AvinashWorkspace !== "undefined" ? AvinashWorkspace.key("story-checker") : "avinashba.story-checker.v1";
   // When an example becomes your work, the stories saved before are kept here.
   const BACKUP_KEY = `${STORAGE_KEY}.backup`;
   const VERSION = 1;
@@ -44,6 +50,8 @@
   const NOTES = Object.freeze({
     example: "This is an example, so you can see how it works. Start over to clear it and use your own.",
     restored: "Your work from last time is back. It's saved only in this browser, on this computer.",
+    shared: "This is a shared copy. It isn't saved until you change it.",
+    unreadable: "The stories saved here couldn't be read, so Story Checker starts empty. They may be damaged, or from a newer version of this page.",
   });
 
   function serialize(text) {
@@ -121,6 +129,34 @@
     }
   }
 
+  // A share link carries the saved value as it is: { version, text }.
+  function sharedText(data) {
+    const v = validate(data);
+    return v ? v.text : null;
+  }
+
+  // Something other than blank text is saved under the key.
+  function hasSaved(storage) {
+    if (!storage) return false;
+    try {
+      const raw = storage.getItem(STORAGE_KEY);
+      return typeof raw === "string" && raw.trim() !== "";
+    } catch (e) {
+      return false;
+    }
+  }
+
+  // Something is saved under the key, but it can't be read. Read before
+  // anything loads the work, since loading removes a value it can't read.
+  function isUnreadable(storage) {
+    if (!hasSaved(storage)) return false;
+    try {
+      return parse(storage.getItem(STORAGE_KEY)) === null;
+    } catch (e) {
+      return false;
+    }
+  }
+
   function forget(storage) {
     try {
       storage.removeItem(STORAGE_KEY);
@@ -142,8 +178,9 @@
    *   options.samples   SAMPLES from samples.js
    *   options.defaultId the example for a first visit (DEFAULT_SAMPLE)
    * Returns { from, text, note, sampleId }:
-   *   from      "link" (a #sample=<id> address), "saved", "example" or "empty"
-   *   note      "example", "restored" or null: which note to show
+   *   from      "link" (a #sample=<id> address), "saved", "example", "empty"
+   *             or "unreadable" (something is saved but it can't be read)
+   *   note      "example", "restored", "unreadable" or null: which note to show
    *   sampleId  the sample shown, or null
    * A sample link wins over saved work and the example. Other things after
    * the #, such as #output from the "Skip to results" link, only move the
@@ -155,13 +192,17 @@
     const linked = linkedSample(o.hash, o.samples);
     if (linked) return { from: "link", text: linked.text, note: "example", sampleId: linked.id };
 
+    const there = hasSaved(o.storage);
     const saved = loadWork(o.storage);
     if (saved) return { from: "saved", text: saved.text, note: saved.text.trim() ? "restored" : null, sampleId: null };
+    // Saved stories that can't be read: start empty and say so, rather
+    // than show the example as if this were a first visit.
+    if (there) return { from: "unreadable", text: "", note: "unreadable", sampleId: null };
 
     const example = (o.samples || []).find((s) => s.id === (o.defaultId || DEFAULT_SAMPLE));
     if (example) return { from: "example", text: example.text, note: "example", sampleId: example.id };
     return { from: "empty", text: "", note: null, sampleId: null };
   }
 
-  return { STORAGE_KEY, BACKUP_KEY, VERSION, DEFAULT_SAMPLE, NOTES, serialize, parse, validate, storageOf, loadWork, saveWork, savedText, backupWork, linkedSample, startState };
+  return { STORAGE_KEY, BACKUP_KEY, VERSION, DEFAULT_SAMPLE, NOTES, serialize, parse, validate, storageOf, loadWork, saveWork, savedText, backupWork, linkedSample, startState, sharedText, isUnreadable };
 });

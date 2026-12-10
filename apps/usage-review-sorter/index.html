@@ -49,6 +49,9 @@
   </div>
 </nav>
 <!-- site-bar:end -->
+<!-- workspace-bar:start -->
+<div class="ws-bar" id="ws-bar" hidden></div>
+<!-- workspace-bar:end -->
 
 <header class="site-header">
   <div class="wrap">
@@ -217,6 +220,12 @@
       in the Rules view, puts the rules back to the defaults. Undo takes back either one.
       The Next step button hands the items you're keeping to Prioritization Calculator through the same
       storage, in this browser, so nothing is uploaded on the way.
+    </p>
+    <p>
+      The project bar at the top keeps separate work in separate projects, and My workspace shows them all.
+      <strong>Share</strong>, in that bar, puts a copy of your rows and rule changes inside the link itself,
+      after the <code>#</code>. Browsers never send that part to a server. Anyone you give the link to can
+      see everything in it, so only share what you would paste in a message.
     </p>
 
     <h2 id="how-it-works">How the suggestions work</h2>
@@ -398,6 +407,9 @@
   </div>
 </footer>
 
+<!-- workspace-script:start -->
+<script src="../shared/workspace.js"></script>
+<!-- workspace-script:end -->
 <script src="../shared/handoff.js"></script>
 <script src="src/rules.js"></script>
 <script src="src/sorter.js"></script>

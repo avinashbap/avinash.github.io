@@ -14,6 +14,10 @@
  * It's saved only once it's edited, and then the work saved before it is
  * copied to BACKUP_KEY first (keepEarlierWork).
  *
+ * STORAGE_KEY is this page's project's key when ../shared/workspace.js is on
+ * the page (AvinashWorkspace.key), and the original key otherwise (Node,
+ * or a copy of this folder on its own). "My work" uses the original key.
+ *
  * API
  *   STORAGE_KEY, BACKUP_KEY, STORAGE_VERSION
  *   blankWork()                      the empty work Start over leaves
@@ -29,7 +33,16 @@
  *                                    over by another tool, added after the
  *                                    notes and sorted into items
  *   startingPoint(hash, storage, samples, defaultId)
- *       { from: "link" | "saved" | "empty" | "example", work, sampleId }
+ *       { from: "link" | "saved" | "empty" | "example" | "unreadable", work, sampleId }
+ *       "unreadable": something was saved but it can't be read (damaged, or
+ *       from a newer version); the page starts empty and says so
+ *   sharedWork(data)                 the work in a share link (the stored
+ *                                    shape), or null when it isn't usable
+ *   summary(work)                    { title, summary } for the project list
+ *   isUnreadable(storage)            true when something is saved but can't be read
+ *   pack(saved)                      { title, markdown } for the project pack,
+ *                                    from the stored value; null when empty or
+ *                                    unusable. Never throws.
  *
  * Runs in the browser (window.NotesToStories) and in Node (require).
  */
@@ -39,7 +52,8 @@
 })(typeof self !== "undefined" ? self : this, function (N) {
   "use strict";
 
-  const STORAGE_KEY = "avinashba.notes-to-stories.v1";
+  const TOOL = "notes-to-stories";
+  const STORAGE_KEY = typeof AvinashWorkspace !== "undefined" ? AvinashWorkspace.key(TOOL) : `avinashba.${TOOL}.v1`;
   const BACKUP_KEY = `${STORAGE_KEY}.backup`;
   const STORAGE_VERSION = 1;
   const FIELDS = ["id", "type", "text", "role", "goal", "benefit", "owner"];
@@ -96,9 +110,23 @@
     } catch (e) {
       return null;
     }
+    return workOf(data);
+  }
+
+  // The work in a stored value that's already been read: { version, work }.
+  function workOf(data) {
     if (!isObject(data) || data.version !== STORAGE_VERSION || !isObject(data.work)) return null;
     if (!Array.isArray(data.work.items)) return null;
-    return normalizeWork(data.work);
+    try {
+      return normalizeWork(data.work);
+    } catch (e) {
+      return null;
+    }
+  }
+
+  // A share link carries the stored value as it is.
+  function sharedWork(data) {
+    return workOf(data);
   }
 
   function loadWork(storage) {
@@ -179,8 +207,12 @@
     const sample = linked && list.find((s) => s.id === linked);
     if (sample) return { from: "link", work: workFromSample(sample), sampleId: sample.id };
 
+    const there = hasSaved(storage);
     const saved = loadWork(storage);
     if (saved) return { from: isBlankWork(saved) ? "empty" : "saved", work: saved, sampleId: null };
+    // Saved work that can't be read: start empty rather than show the
+    // example as if this were a first visit.
+    if (there) return { from: "unreadable", work: blankWork(), sampleId: null };
 
     const example = list.find((s) => s.id === defaultId);
     if (example) return { from: "example", work: workFromSample(example), sampleId: example.id };
@@ -209,6 +241,52 @@
     return { work: w, added, items: fresh.length };
   }
 
+  // Something other than blank text is saved under the key.
+  function hasSaved(storage) {
+    if (!storage) return false;
+    try {
+      const raw = storage.getItem(STORAGE_KEY);
+      return typeof raw === "string" && raw.trim() !== "";
+    } catch (e) {
+      return false;
+    }
+  }
+
+  // Something is saved under the key, but it can't be read. Read before
+  // anything loads the work, since loading removes a value it can't read.
+  function isUnreadable(storage) {
+    if (!hasSaved(storage)) return false;
+    try {
+      return parseWork(storage.getItem(STORAGE_KEY)) === null;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  // The meeting name and a count, for the list of projects.
+  function summary(work) {
+    const w = normalizeWork(work);
+    return { title: w.title.replace(/\s+/g, " ").trim(), summary: w.items.length ? N.summaryText(w.items) : w.notes.trim() ? "Notes, not sorted yet" : "" };
+  }
+
+  // The project pack: the stored value, read with the same care as a load.
+  function pack(saved) {
+    try {
+      const value = typeof saved === "string" ? JSON.parse(saved) : saved;
+      const work = workOf(value);
+      if (!work || isBlankWork(work)) return null;
+      const title = work.title.replace(/\s+/g, " ").trim();
+      if (!work.items.length) {
+        const lines = N.splitLines(work.notes).length;
+        if (!lines) return null;
+        return { title, markdown: `_${lines} ${lines === 1 ? "line" : "lines"} of notes, not sorted into stories yet._\n` };
+      }
+      return { title, markdown: N.packMarkdown(work.items) };
+    } catch (e) {
+      return null;
+    }
+  }
+
   function isObject(x) {
     return x !== null && typeof x === "object" && !Array.isArray(x);
   }
@@ -218,5 +296,6 @@
     blankWork, normalizeWork, workFromSample,
     openStorage, serializeWork, parseWork, loadWork, saveWork, isBlankWork,
     savedWork, keepEarlierWork, sameWork, isSampleLink, startingPoint, mergeNotes,
+    sharedWork, summary, pack, isUnreadable,
   };
 });

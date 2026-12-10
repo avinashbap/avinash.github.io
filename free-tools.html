@@ -8,7 +8,22 @@ description: >-
 permalink: /tools/
 # The file isn't called tools.html because _config.yml excludes the tools
 # folder, and Jekyll's exclude would match that name too.
-# The tools themselves are listed in _data/tools.yml.
+# The tools themselves are listed in _data/tools.yml, each with a `stage`
+# (apps/shared/test/workspace.test.js checks every tool has one of these).
+# The stages, in order, in the same words as apps/shared/workspace.js (STAGES):
+stages:
+  - id: discover
+    label: Discover
+    hint: Who is involved and what they need
+  - id: define
+    label: Define
+    hint: Clear stories, rules and diagrams
+  - id: plan
+    label: Plan
+    hint: Order, map, schedule and staff the work
+  - id: deliver
+    label: Deliver
+    hint: Trace, release, review and measure
 ---
 <p class="lede">
   Small, free tools for everyday analysis work. Each one runs entirely in your
@@ -16,19 +31,37 @@ permalink: /tools/
   GitHub for you to read, reuse or improve.
 </p>
 
-<ul class="tool-list tool-index" aria-label="The tools on this page">
-{%- for tool in site.data.tools %}
-  <li>
-    <a href="#{{ tool.id }}">{{ tool.name }}</a>
-    <span>{{ tool.tagline }}</span>
-  </li>
-{%- endfor %}
-</ul>
+<p class="tools-workspace">
+  The tools keep your work in this browser, grouped into projects. See it all in
+  <a href="{{ '/apps/workspace/' | relative_url }}">My workspace</a>, where you can
+  also download a copy or print a project pack.
+</p>
 
-<div class="tool-cards">
-{%- for tool in site.data.tools %}
+<nav class="tool-stages" aria-label="The tools on this page, by stage">
+{%- for stage in page.stages %}
+  {%- assign stage_tools = site.data.tools | where: "stage", stage.id %}
+  <p class="tool-stages__label"><a href="#stage-{{ stage.id }}">{{ stage.label }}</a></p>
+  <ul class="tool-list tool-index" aria-label="{{ stage.label }}">
+  {%- for tool in stage_tools %}
+    <li>
+      <a href="#{{ tool.id }}">{{ tool.name }}</a>
+      <span>{{ tool.tagline }}</span>
+    </li>
+  {%- endfor %}
+  </ul>
+{%- endfor %}
+</nav>
+
+{%- assign first_card = true %}
+{%- for stage in page.stages %}
+  {%- assign stage_tools = site.data.tools | where: "stage", stage.id %}
+<section class="tool-stage" id="stage-{{ stage.id }}" aria-labelledby="stage-{{ stage.id }}-title">
+  <h2 class="tool-stage__title" id="stage-{{ stage.id }}-title">{{ stage.label }}</h2>
+  <p class="tool-stage__hint">{{ stage.hint }}</p>
+  <div class="tool-cards">
+  {%- for tool in stage_tools %}
   <article class="tool-card" id="{{ tool.id }}" aria-labelledby="{{ tool.id }}-name">
-    <img class="tool-card__shot" src="{{ tool.image | relative_url }}" alt="{{ tool.image_alt | strip_newlines | escape }}" width="1200" height="900"{% unless forloop.first %} loading="lazy"{% endunless %}>
+    <img class="tool-card__shot" src="{{ tool.image | relative_url }}" alt="{{ tool.image_alt | strip_newlines | escape }}" width="1200" height="900"{% unless first_card %} loading="lazy"{% endunless %}>
     <div class="tool-card__body">
       <p class="tool-card__kicker">{{ tool.kicker }}</p>
       <h2 id="{{ tool.id }}-name"><a href="{{ tool.demo | relative_url }}">{{ tool.name }}</a></h2>
@@ -46,8 +79,11 @@ permalink: /tools/
       </ul>
     </div>
   </article>
+    {%- assign first_card = false %}
+  {%- endfor %}
+  </div>
+</section>
 {%- endfor %}
-</div>
 
 <p class="tool-cards__note">
   Every tool here is a single web page with no server behind it: no sign-up, no

@@ -461,6 +461,47 @@
   }
 
   // ---------------------------------------------------------------------------
+  // Projects (../shared/workspace.js): the line under the tool's name on My
+  // workspace, the things a comment can be about, and the project pack.
+
+  // "8 stakeholders, 1 to watch, 2 not rated yet", at most 60 characters.
+  function workSummary(map) {
+    const listed = listedPeople(map);
+    if (!listed.length) return "No stakeholders yet";
+    const rated = listed.filter(isRated);
+    const parts = [listed.length === 1 ? "1 stakeholder" : `${listed.length} stakeholders`];
+    const watch = rated.filter(isRisk).length;
+    if (watch) parts.push(`${watch} to watch`);
+    if (listed.length > rated.length) parts.push(`${listed.length - rated.length} not rated yet`);
+    return parts.join(", ").slice(0, 60);
+  }
+
+  // One item per person in the exports. The id comes from the name, so a
+  // comment stays with its person when rows move; a row with no name uses
+  // its number. A repeated name gets "#2", "#3".
+  function commentItems(map) {
+    const seen = new Map();
+    return listedPeople(map).map((p) => {
+      const name = p.name.replace(/\s+/g, " ").trim().toLowerCase();
+      const base = name ? `person:${name}` : `row:${p.index + 1}`;
+      const n = (seen.get(base) || 0) + 1;
+      seen.set(base, n);
+      return { id: n > 1 ? `${base}#${n}` : base, label: p.label, index: p.index };
+    });
+  }
+
+  // The Markdown for the project pack: the export without its top heading,
+  // one level down, so it sits under the tool's own heading.
+  function packMarkdown(map) {
+    const m = normalize(map);
+    if (!listedPeople(m).length) return "No stakeholders yet.\n";
+    const lines = toMarkdown(m).split("\n").slice(1);
+    while (lines.length && !lines[0].trim()) lines.shift();
+    const body = lines.map((l) => (l.startsWith("### ") ? `#${l}` : l.startsWith("## ") ? `#${l}` : l));
+    return [`${workSummary(m)}.`, ""].concat(body).join("\n").trimEnd() + "\n";
+  }
+
+  // ---------------------------------------------------------------------------
   // Importing rows pasted from a spreadsheet, Jira or Azure DevOps, or opened
   // from a CSV file (the panel itself is ../shared/import.js). This tool's
   // own CSV export reads back in: Stakeholder, Influence, Interest, Attitude
@@ -589,6 +630,7 @@
     isRated, isHigh, quadrantId, quadrantOf, isRisk, displayName, isEmptyPerson, listedPeople, activePeople,
     unratedPeople, rowStatus, groupByQuadrant, risks, summary, layout, describePerson,
     csvCell, toCSV, mdCell, toMarkdown, escapeHTML, toHTML, tsvCell, toPlainText, slug,
+    workSummary, commentItems, packMarkdown,
     IMPORT_FIELDS, readAttitude, unguard, personFromRecord, importPeople,
     HANDOFF_FROM, HANDOFF_TARGETS, namedPeople, handoffPayload,
   };

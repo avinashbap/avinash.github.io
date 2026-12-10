@@ -11,6 +11,12 @@
  * A sample never takes the place of saved work by itself. While one is
  * showing, the note offers "Back to my work". The first change to it copies
  * the saved work to a backup key and puts it on the Undo list, then saves.
+ *
+ * Projects (../shared/workspace.js): the work is saved in this page's
+ * project, the project bar is shown, comments can be about a rule or a
+ * scenario, and a share link opens as a copy that behaves like a sample
+ * until it's changed. A story's ID (S-1 from Notes to Stories, or an issue
+ * key from Story Checker) is kept in Story ID and sent back with the story.
  */
 (function () {
   "use strict";
@@ -19,14 +25,19 @@
   // Shared with the other tools (../shared/). A copy of this folder on its
   // own works without it: there's just no Next step box.
   const H = window.AvinashHandoff || null;
+  const W = window.AvinashWorkspace || null;
+  const TOOL = "acceptance-criteria-generator";
   const $ = (id) => document.getElementById(id);
   const DEFAULT_SAMPLE = "online-order";
   const SAVE_DELAY = 400;
   const NOTE = {
     example: "This is an example, so you can see how it works. Start over to clear it and use your own.",
     saved: "Your work from last time is back. It's saved only in this browser, on this computer.",
+    shared: "This is a shared copy. It isn't saved until you change it.",
+    unreadable: "The work saved here couldn't be read, so Acceptance Criteria Generator starts empty. It may be damaged, or from a newer version of this page.",
   };
   const ADOPTED = "This example is now your work. Your earlier work is kept: Undo brings it back.";
+  const ADOPTED_SHARED = "This shared copy is now your work. Your earlier work is kept: Undo brings it back.";
   const FORMATS = {
     md: { ext: "md", type: "text/markdown", make: C.toMarkdown },
     feature: { ext: "feature", type: "text/plain", make: C.toGherkin },
@@ -41,10 +52,13 @@
   let saveTimer = null;
   let statusTimer = null;
   let sampleShowing = false;  // true while an unchanged sample is on screen, not saved
+  let sharedShowing = false;  // that sample is a shared copy from a link
   let editStart = null;       // the work when focus entered a field, for undoing typed edits
   const storage = C.openStorage(window);
-  const undoStack = [];       // { label, json, sample }
+  const undoStack = [];       // { label, json, sample, shared }
   const copyTimers = new Map();
+  // The project bar: null when there's no workspace or storage is blocked.
+  const bar = W ? W.register(TOOL, { items: () => C.commentItems(work), focusItem, isSample: () => sampleShowing, flush: flushSave }) : null;
 
   // ---------------------------------------------------------------------------
   // Toolbar
@@ -63,7 +77,7 @@
     flushSave();
     if (had) pushUndo(`loading the ${s.label.toLowerCase()} sample`);
     load(C.sampleWork(s));
-    showSample();
+    showSample(false);
     history.replaceState(null, "", `#sample=${s.id}`);
     const kept = C.savedWork(storage) ? " Your own work is still saved: Back to my work brings it back." : had ? " Undo brings back what you had." : "";
     say(`Loaded the sample “${s.label}”. It's made up.${kept}`);
@@ -86,6 +100,7 @@
         kept = true;
       } else if (had) pushUndo("starting over", JSON.stringify(work), true);
     } else if (had) pushUndo("starting over");
+    sharedShowing = false;
     load(C.blankWork());
     history.replaceState(null, "", location.pathname + location.search);
     hideNote();
@@ -99,6 +114,7 @@
     const saved = C.savedWork(storage);
     if (!saved) return;
     sampleShowing = false;
+    sharedShowing = false;
     load(saved);
     hideNote();
     history.replaceState(null, "", location.pathname + location.search);
@@ -114,8 +130,8 @@
     $("undo").disabled = undoStack.length === 0;
     if (last.sample) {
       // It was an example that hadn't been changed, so it still isn't saved.
-      showSample();
-      say(`Undid ${last.label}. This is the example again, and it isn't saved.`);
+      showSample(last.shared);
+      say(`Undid ${last.label}. This is the ${last.shared ? "shared copy" : "example"} again, and it isn't saved.`);
     } else {
       sampleShowing = false;
       changed();
@@ -151,6 +167,10 @@
     work.rules = e.target.value;
     afterTyping();
   });
+  $("story-id").addEventListener("input", (e) => {
+    work.id = e.target.value;
+    afterTyping();
+  });
 
   // A whole "As a …, I want …, so that …" story pasted into one of the three
   // fields is split across all three. Lines after it go into the rules.
@@ -162,6 +182,9 @@
       pushUndo("pasting the story");
       work.story = { asA: story.asA, iWant: story.iWant, soThat: story.soThat };
       if (story.rest) work.rules = work.rules.trim() ? `${work.rules.replace(/\s+$/, "")}\n${story.rest}` : story.rest;
+      // "S-1: As a …": the key goes into Story ID, unless there's one already.
+      if (story.id && !work.id.trim()) work.id = story.id;
+      $("story-id").value = work.id;
       for (const [fid, key] of storyFields) $(fid).value = work.story[key];
       $("rules").value = work.rules;
       refresh();
@@ -320,6 +343,22 @@
     }
   }
 
+  // A comment's Go to: the rule's line, or the scenario's title.
+  function focusItem(itemId) {
+    const t = C.itemTarget(work, itemId);
+    if (!t) return;
+    if (t.rule !== undefined) {
+      const el = $("rules");
+      el.scrollIntoView({ block: "center" });
+      select(el, C.ruleLineRanges(el.value)[t.rule]);
+    } else {
+      const el = $(`sc-title-${t.scenario}`);
+      if (!el) return;
+      el.scrollIntoView({ block: "center" });
+      el.focus({ preventScroll: true });
+    }
+  }
+
   function select(el, range) {
     el.focus();
     if (range) el.setSelectionRange(range.start, range.end);
@@ -433,6 +472,7 @@
   function load(w) {
     work = C.normalize(w);
     generatedJson = JSON.stringify(work.scenarios);
+    $("story-id").value = work.id;
     for (const [id, key] of storyFields) $(id).value = work.story[key];
     $("rules").value = work.rules;
     $("backlog-target").value = work.backlog;
@@ -454,19 +494,22 @@
   // The first change to an example. The work saved before it is copied to
   // the backup key and put on the Undo list before the example is saved.
   function adoptSample() {
+    const wasShared = sharedShowing;
     sampleShowing = false;
+    sharedShowing = false;
     const earlier = C.keepBackup(storage);
     if (!earlier) return;
-    pushUndo("making the example your work", JSON.stringify(earlier), false);
+    pushUndo(`making the ${wasShared ? "shared copy" : "example"} your work`, JSON.stringify(earlier), false);
     editStart = null;
     // After the message of whatever made the change, so this one is seen.
-    setTimeout(() => say(ADOPTED), 0);
+    setTimeout(() => say(wasShared ? ADOPTED_SHARED : ADOPTED), 0);
   }
 
+  // Saved, and the project list told what's in it.
   function saveNow() {
     clearTimeout(saveTimer);
     saveTimer = null;
-    C.saveWork(storage, work);
+    if (C.saveWork(storage, work) && W) W.saved(TOOL, C.summary(work));
   }
 
   // Saves a change that's still waiting, and nothing otherwise, so an
@@ -487,14 +530,17 @@
   // now. `sample` marks an unchanged example, which Undo shows again
   // without saving it.
   function pushUndo(label, json, sample) {
-    undoStack.push({ label, json: json || JSON.stringify(work), sample: sample === undefined ? sampleShowing : sample });
+    const isSample = sample === undefined ? sampleShowing : sample;
+    undoStack.push({ label, json: json || JSON.stringify(work), sample: isSample, shared: Boolean(isSample && sharedShowing) });
     if (undoStack.length > 50) undoStack.shift();
     $("undo").disabled = false;
   }
 
-  function showSample() {
+  // An unchanged sample, or a shared copy from a link, is on screen.
+  function showSample(shared) {
     sampleShowing = true;
-    showNote(NOTE.example);
+    sharedShowing = Boolean(shared);
+    showNote(shared ? NOTE.shared : NOTE.example);
   }
 
   // "Back to my work" shows only over an example, when there is saved work.
@@ -502,6 +548,7 @@
     $("state-note-text").textContent = text;
     $("state-note-back").hidden = !(sampleShowing && C.savedWork(storage));
     $("state-note").hidden = false;
+    if (bar) bar.refresh();
   }
 
   function hideNote() {
@@ -567,25 +614,51 @@
   // tool down after the first paint. Hide it first; the lines below show it
   // again when there is something to say.
   hideNote();
-  // A story sent from another tool (#from=… in the address) takes the place
-  // of the story here. Saved work with anything in it is copied to the
-  // backup key first, and Undo brings it back. It's read once, so a reload
-  // doesn't bring it in again.
-  const incoming = H ? H.receive("acceptance-criteria-generator") : null;
-  const saved = C.loadWork(storage) || C.blankWork();
-  const received = incoming && incoming.format === "story" ? C.workFromStory(incoming.text, saved.backlog) : null;
-  if (received) {
-    const from = H.TOOL_NAMES[incoming.from] || "another tool";
-    const own = C.keepBackup(storage);
-    pushUndo(`bringing in a story from ${from}`, JSON.stringify(own || saved), false);
-    load(received.work);
-    saveNow();
-    const what = received.generated ? `and generated ${count(received.scenarios, "scenario")} from it` : `with ${count(received.scenarios, "scenario")}`;
-    say(`Brought in a story from ${from} ${what}. ${own ? "Undo brings back what you had." : "Undo takes it out again."}`, "ok");
-  } else {
-    const start = C.startingPoint(location.hash, storage, C.SAMPLES, DEFAULT_SAMPLE);
-    load(start.work);
-    if (start.from === "example" || start.from === "link") showSample();
-    else if (start.from === "saved") showNote(NOTE.saved);
+  // What opens: a share link (#share=…), then a story sent from another tool
+  // (#from=…), then a sample link, then saved work, then the example.
+  start();
+
+  async function start() {
+    // A share link shows the shared work as a copy, like a sample: it's saved
+    // only once it's changed. The project bar offers to save it as a new
+    // project. A damaged link leaves the bar's message and opens as usual.
+    if (W && W.hasShare()) {
+      const shared = await W.receiveShare(TOOL);
+      const sharedWork = shared ? C.sharedWork(shared.data) : null;
+      if (sharedWork) {
+        load(sharedWork);
+        showSample(true);
+        return;
+      }
+      if (shared) say("That link doesn't hold a story this page can open.", "warn");
+    }
+    // A story sent from another tool takes the place of the story here.
+    // Saved work with anything in it is copied to the backup key first, and
+    // Undo brings it back. It's read once, so a reload doesn't bring it in
+    // again. Its ID, when it has one, goes into Story ID.
+    // Damaged saved work is noted first: reading it removes it.
+    const unreadable = C.isUnreadable(storage);
+    const incoming = H ? H.receive("acceptance-criteria-generator") : null;
+    const story = incoming && incoming.format === "story" ? incoming : null;
+    const saved = story ? C.loadWork(storage) || C.blankWork() : null;
+    const received = story ? C.workFromStory(story.text, saved.backlog, story.data) : null;
+    if (received) {
+      const from = H.TOOL_NAMES[incoming.from] || "another tool";
+      const own = C.keepBackup(storage);
+      pushUndo(`bringing in a story from ${from}`, JSON.stringify(own || saved), false);
+      load(received.work);
+      saveNow();
+      const what = received.generated ? `and generated ${count(received.scenarios, "scenario")} from it` : `with ${count(received.scenarios, "scenario")}`;
+      say(`Brought in a story from ${from} ${what}. ${own ? "Undo brings back what you had." : "Undo takes it out again."}`, "ok");
+      if (unreadable) showNote(NOTE.unreadable);
+    } else {
+      let begin = C.startingPoint(location.hash, storage, C.SAMPLES, DEFAULT_SAMPLE);
+      if (unreadable && begin.from === "example") begin = { from: "unreadable", work: C.blankWork(), sampleId: null };
+      load(begin.work);
+      if (begin.from === "example" || begin.from === "link") showSample(false);
+      else if (begin.from === "saved") showNote(NOTE.saved);
+      else if (begin.from === "unreadable") showNote(NOTE.unreadable);
+    }
+    if (bar) bar.refresh();
   }
 })();

@@ -60,9 +60,21 @@
   const MAX_NOTES = 5000;
   const SUGGEST_PER_TOPIC = 3;
   const SUGGEST_MAX = 15;
-  const STORAGE_KEY = "avinashba.interview-questions.v1";
+  // The key for the project this page is on (see ../shared/workspace.js).
+  // "My work" uses the key the tool used before projects; without
+  // workspace.js (in Node, or a copy of this folder on its own) that is
+  // always the key.
+  const LEGACY_KEY = "avinashba.interview-questions.v1";
+  /* global AvinashWorkspace */
+  const STORAGE_KEY = typeof AvinashWorkspace !== "undefined" && AvinashWorkspace && typeof AvinashWorkspace.key === "function"
+    ? AvinashWorkspace.key("interview-questions")
+    : LEGACY_KEY;
   const STORAGE_VERSION = 1;
   const BACKUP_KEY = `${STORAGE_KEY}.backup`;
+  // A stored value longer than this isn't read: it's more than a browser
+  // keeps for one site, so the tool never saved it.
+  const MAX_SAVED = 5000000;
+  const MAX_COMMENT_ITEMS = 500;
 
   // ---------------------------------------------------------------------------
   // Model
@@ -476,28 +488,37 @@
     return JSON.stringify({ version: STORAGE_VERSION, agenda: normalize(agenda) });
   }
 
+  // The agenda in a stored value that has been read already, or null when
+  // it isn't one this version can open.
+  function workFrom(data) {
+    if (!isObject(data) || data.version !== STORAGE_VERSION || !isObject(data.agenda)) return null;
+    if (!Array.isArray(data.agenda.items)) return null;
+    return normalize(data.agenda);
+  }
+
   function parseWork(raw) {
-    if (typeof raw !== "string" || !raw) return null;
+    if (typeof raw !== "string" || !raw || raw.length > MAX_SAVED) return null;
     let data;
     try {
       data = JSON.parse(raw);
     } catch (e) {
       return null;
     }
-    if (!isObject(data) || data.version !== STORAGE_VERSION || !isObject(data.agenda)) return null;
-    if (!Array.isArray(data.agenda.items)) return null;
-    return normalize(data.agenda);
+    return workFrom(data);
   }
 
-  function loadWork(storage) {
-    if (!storage) return null;
+  // { agenda, damaged }: the saved agenda, or null; damaged is true when
+  // something was saved but couldn't be read (it's removed, as loadWork
+  // always has).
+  function readSaved(storage) {
+    if (!storage) return { agenda: null, damaged: false };
     let raw;
     try {
       raw = storage.getItem(STORAGE_KEY);
     } catch (e) {
-      return null;
+      return { agenda: null, damaged: false };
     }
-    if (raw === null || raw === undefined) return null;
+    if (raw === null || raw === undefined) return { agenda: null, damaged: false };
     const agenda = parseWork(raw);
     if (!agenda) {
       try {
@@ -506,7 +527,11 @@
         // Ignored either way.
       }
     }
-    return agenda;
+    return { agenda, damaged: !agenda && String(raw).trim() !== "" };
+  }
+
+  function loadWork(storage) {
+    return readSaved(storage).agenda;
   }
 
   function saveWork(storage, agenda) {
@@ -545,15 +570,23 @@
     return JSON.stringify(normalize(agenda)) === JSON.stringify(normalize(blankAgenda()));
   }
 
-  // A #sample=<id> link wins over saved work; then saved work; then the
-  // default sample as a worked example.
-  function startingPoint(hash, storage, samples, defaultId) {
+  // The work from a share link wins (shared is the stored value it carries,
+  // when it's one this version can open); then a #sample=<id> link; then
+  // saved work; then the default sample as a worked example. Saved work that
+  // can't be read gives "damaged": the page starts empty and says so.
+  // (A hand-off from another tool comes after a share link and before a
+  // sample link; the page deals with it, because it goes into saved work.)
+  function startingPoint(hash, storage, samples, defaultId, shared) {
+    const fromLink = shared === undefined || shared === null ? null : workFrom(shared);
+    if (fromLink) return { from: "shared", agenda: fromLink, sampleId: null };
     const list = Array.isArray(samples) ? samples : [];
     const linked = (String(hash || "").match(/^#sample=([\w-]+)$/) || [])[1];
     const sample = linked && list.find((s) => s.id === linked);
     if (sample) return { from: "link", agenda: normalize(sample.agenda), sampleId: sample.id };
-    const saved = loadWork(storage);
+    const read = readSaved(storage);
+    const saved = read.agenda;
     if (saved) return { from: isBlankWork(saved) ? "empty" : "saved", agenda: saved, sampleId: null };
+    if (read.damaged) return { from: "damaged", agenda: blankAgenda(), sampleId: null };
     const example = list.find((s) => s.id === defaultId);
     if (example) return { from: "example", agenda: normalize(example.agenda), sampleId: example.id };
     return { from: "empty", agenda: blankAgenda(), sampleId: null };
@@ -622,6 +655,91 @@
   }
 
   // ---------------------------------------------------------------------------
+  // Projects (../shared/workspace.js): the line under the tool's name on My
+  // workspace, the things a comment can be about, and the project pack.
+
+  // "Requirements workshop: 12 questions, 4 with notes", at most 60
+  // characters.
+  function workSummary(agenda) {
+    const a = normalize(agenda);
+    if (isBlankWork(a)) return "No questions yet";
+    const s = stats(a);
+    const what = s.count ? `${plural(s.count, "question")}, ${s.answered} with notes` : "no questions yet";
+    return `${meetingLabel(a.meeting)}: ${what}`.slice(0, 60);
+  }
+
+  // Each question, then each line of its notes. A bank question's id is its
+  // bank id; your own question's comes from its wording; a note line's from
+  // its question and its text. So a comment stays with its question when the
+  // order changes. Repeats get "#2". At most 500 items.
+  // index and line say where Go to goes (line is -1 for the question itself).
+  function commentItems(agenda) {
+    const a = normalize(agenda);
+    const seen = new Map();
+    const unique = (base) => {
+      const n = (seen.get(base) || 0) + 1;
+      seen.set(base, n);
+      return n > 1 ? `${base}#${n}` : base;
+    };
+    const out = [];
+    a.items.forEach((x, i) => {
+      if (out.length >= MAX_COMMENT_ITEMS) return;
+      const qid = unique(x.qid ? `q:${x.qid}` : `q:own:${line(x.text, 120).toLowerCase()}`);
+      out.push({ id: qid, label: `Question ${i + 1}: ${line(x.text, 150)}`, index: i, line: -1 });
+      x.notes.split("\n").forEach((l, n) => {
+        const t = line(l, 150);
+        if (!t || out.length >= MAX_COMMENT_ITEMS) return;
+        out.push({ id: unique(`${qid}/note:${t.toLowerCase().slice(0, 120)}`), label: `Question ${i + 1} note: ${t}`, index: i, line: n });
+      });
+    });
+    return out;
+  }
+
+  // Text for the pack's Markdown: one line, with the characters that would
+  // turn into formatting escaped.
+  function mdSafe(v) {
+    return line(v, 2000).replace(/([\\`*_|])/g, "\\$1");
+  }
+
+  // The project pack's Markdown: the meeting details, the questions in
+  // order, then the notes under each question that has some.
+  function packMarkdown(agenda) {
+    const a = normalize(agenda);
+    const out = [];
+    for (const [k, v] of detailRows(a)) if (v) out.push(`- **${k}:** ${mdSafe(v)}`);
+    out.push("", "### Questions", "");
+    if (!a.items.length) {
+      out.push("_No questions yet._");
+      return out.join("\n") + "\n";
+    }
+    const s = stats(a);
+    out.push(`${plural(s.count, "question")}, ${s.answered} with notes, about ${plural(s.perQuestion, "minute")} each.`, "");
+    a.items.forEach((x, i) => out.push(`${i + 1}. ${mdSafe(x.text)} _(${mdSafe(itemTag(x))})_`));
+    const answered = a.items.map((x, i) => ({ x, i })).filter(({ x }) => x.notes.trim());
+    if (answered.length) {
+      out.push("", "### Notes and answers");
+      for (const { x, i } of answered) {
+        out.push("", `#### ${i + 1}. ${mdSafe(x.text)}`, "");
+        for (const l of x.notes.split("\n")) if (l.trim()) out.push(`- ${mdSafe(l)}`);
+      }
+    }
+    return out.join("\n") + "\n";
+  }
+
+  // This tool's part of the project pack: { title, markdown }, or null when
+  // there's nothing to show. saved is the stored value (parsed or not); it
+  // may come from a file or a link, so it's checked first. Never throws.
+  function pack(saved) {
+    try {
+      const a = typeof saved === "string" ? parseWork(saved) : workFrom(saved);
+      if (!a || isBlankWork(a)) return null;
+      return { title: a.title, markdown: packMarkdown(a) };
+    } catch (e) {
+      return null;
+    }
+  }
+
+  // ---------------------------------------------------------------------------
   // Helpers
 
   function line(v, max) {
@@ -644,7 +762,8 @@
     filterQuestions, groupByTopic, suggested, stats, summaryLine,
     toMarkdown, toCSV, csvCell, mdText,
     escapeHTML, toHTML, toPlainText, toTableHTML, toTSV, tsvCell,
-    openStorage, serializeWork, parseWork, loadWork, saveWork, saveBackup, clearBackup, isBlankWork, startingPoint,
+    openStorage, serializeWork, workFrom, parseWork, readSaved, loadWork, saveWork, saveBackup, clearBackup, isBlankWork, startingPoint,
+    workSummary, commentItems, packMarkdown, pack,
     attendeeNames, withAttendees, HANDOFF_FROM, HANDOFF_TO, HANDOFF_BUTTON, noteLines, handoffPayload,
   };
 });

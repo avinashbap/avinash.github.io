@@ -11,11 +11,17 @@
  * After any change, the rows (with your edits and group choices) and any
  * rule changes are saved in this browser's own storage. src/store.js does
  * the reading, writing and checking.
+ *
+ * The project bar (../shared/workspace.js) does the sharing and comments:
+ * this page tells it when the work is saved, which items and groups can be
+ * commented on, and whether an example or a shared copy is on screen.
  */
 (function () {
   "use strict";
 
   const S = window.UsageReviewSorter;
+  const W = window.AvinashWorkspace || null;
+  const TOOL = "usage-review-sorter";
   const $ = (id) => document.getElementById(id);
   const input = $("rows");
   const status = $("status");
@@ -36,9 +42,13 @@
   let editTimer = null;
   let rulesTimer = null;
   let saveTimer = null;
-  // "example" while a sample or the first-visit example shows. It isn't
-  // saved until it's changed, and then it becomes your work.
+  // "example" while a sample or the first-visit example shows, "shared"
+  // while a shared copy from the project bar's Share shows. It isn't saved
+  // until it's changed, and then it becomes your work.
   let showing = null;
+  // The project bar, or null when storage is blocked or the shared script
+  // isn't there. The tool works the same either way.
+  let wsBar = null;
   // Undo steps for changes made with buttons and for each field edited in
   // the tables: { label, json, showing, done }, json as saved by store.js.
   // Typing in the box above has the browser's own undo (Ctrl+Z).
@@ -59,6 +69,8 @@
   const NOTES = {
     example: "This is an example, so you can see how it works. Start over to clear it and use your own.",
     restored: "Your work from last time is back. It's saved only in this browser, on this computer.",
+    shared: "This is a shared copy. It isn't saved until you change it.",
+    unreadable: "The work saved in this browser couldn't be read, so the tool starts empty. Paste your inventory, or try a sample.",
   };
   const note = $("state-note");
   const storage = browserStorage();
@@ -119,6 +131,7 @@
 
   // Closing the tab or reloading straight after a change still keeps it.
   window.addEventListener("pagehide", flushSave);
+
 
   VIEWS.forEach((name, i) => {
     const tab = $(`tab-${name}`);
@@ -414,14 +427,15 @@
   function lane(group, list, wide) {
     const id = `lane-${GROUP_CLASS[group]}`;
     return h("section", { class: `lane ${GROUP_CLASS[group]}${wide ? " lane--wide" : ""}`, "aria-labelledby": id },
-      h("h2", { class: "lane__title", id }, group,
+      h("h2", { class: "lane__title", id, tabindex: "-1" }, group,
         h("span", { class: "lane__count" }, String(list.length), h("span", { class: "visually-hidden" }, list.length === 1 ? " item" : " items"))),
       h("p", { class: "lane__meaning" }, MEANING[group]),
       list.length ? h("ul", { class: "cards" }, ...list.map(card)) : h("p", { class: "empty" }, "Nothing here yet."));
   }
 
   function card(a) {
-    const li = h("li", { class: `card-item ${GROUP_CLASS[a.final.group || "Not decided"]}` },
+    // The id and tabindex are for a comment's Go to.
+    const li = h("li", { class: `card-item ${GROUP_CLASS[a.final.group || "Not decided"]}`, id: `card-${a.row.id}`, tabindex: "-1" },
       h("h3", { class: "card-item__name" }, a.name));
     const meta = metaText(a);
     if (meta) li.append(h("p", { class: "card-item__meta" }, meta));
@@ -736,11 +750,12 @@
   // what was saved before. That earlier work is copied aside first
   // (src/store.js), and Undo brings it back.
   function adopt() {
+    const kind = showing;
     showing = null;
     const earlier = S.backupSaved(storage);
     if (!earlier) return;
     pushUndo("your change", S.serializeState(earlier), null, "Your earlier work is back.");
-    notice("This example is now your work. Your earlier work is kept: Undo brings it back.", "ok");
+    notice(`${kind === "shared" ? "This shared copy" : "This example"} is now your work. Your earlier work is kept: Undo brings it back.`, "ok");
   }
 
   // The work as it is now, in the same form it is saved in.
@@ -776,7 +791,7 @@
     restore(state);
     forgetSample();
     showing = last.showing;
-    if (showing) showNote("example");
+    if (showing) showNote(showing);
     else {
       hideNote();
       saveNow();
@@ -801,10 +816,13 @@
     saveNow();
   }
 
+  // Every save also updates the project's note on this tool: how many
+  // items and where they went, shown on My workspace. The summary is the one
+  // the page already worked out, so nothing is sorted twice.
   function saveNow() {
     clearTimeout(saveTimer);
     saveTimer = null;
-    S.saveState(storage, { rows, format, text: input.value, rules });
+    if (S.saveState(storage, { rows, format, text: input.value, rules }) && W) W.saved(TOOL, S.describeWork(summary));
   }
 
   function restore(state) {
@@ -869,6 +887,7 @@
   function backToWork() {
     const saved = S.loadState(storage);
     if (!saved) return hideNote();
+    const kind = showing;
     const had = record("going back to your work");
     for (const t of [inputTimer, editTimer, rulesTimer, saveTimer]) clearTimeout(t);
     inputTimer = editTimer = rulesTimer = saveTimer = null;
@@ -879,13 +898,13 @@
     hideNote();
     selectTab("board");
     input.focus();
-    notice(`Your work is back.${had ? " Undo shows the example again." : ""}`, "ok");
+    notice(`Your work is back.${had ? ` Undo shows the ${kind === "shared" ? "shared copy" : "example"} again.` : ""}`, "ok");
   }
 
   function showNote(kind) {
     $("state-note-text").textContent = NOTES[kind];
     // "Back to my work" only when there is saved work to go back to.
-    const saved = kind === "example" ? S.loadState(storage) : null;
+    const saved = kind === "example" || kind === "shared" ? S.loadState(storage) : null;
     $("state-note-back").hidden = !(saved && saved.hasWork);
     note.hidden = false;
   }
@@ -1002,32 +1021,101 @@
   }
 
   // ---------------------------------------------------------------------------
+  // The project bar
+
+  // The groups and the items on the board now.
+  function items() {
+    return rows.length ? S.reviewItems(analyses) : [];
+  }
+
+  // "Go to" in a comment: the item's card, or the group's column, on the Board.
+  function focusItem(id) {
+    const it = items().find((x) => x.id === id);
+    if (!it) return;
+    selectTab("board");
+    const el = it.group ? $(`lane-${GROUP_CLASS[it.group]}`) : $(`card-${it.rowId}`);
+    if (!el) return;
+    el.scrollIntoView({ block: "center" });
+    el.focus();
+  }
+
+  function refreshBar() {
+    if (wsBar) wsBar.refresh();
+  }
+
+  // A #share= link: the project bar reads it and takes it out of the
+  // address. Its rows show like an example, unsaved, with the note; the bar
+  // offers to save them as a new project. Resolves true when they showed.
+  // A link pasted into this tab later only changes the #: the project bar
+  // reloads the page for it, so this runs only when the page opens.
+  async function openShareLink() {
+    if (!W) {
+      forgetSample();
+      notice("This link can't be opened here. Open it on avinashba.com, or ask for the CSV.", "warn");
+      return false;
+    }
+    const shared = await W.receiveShare(TOOL);
+    const state = shared ? S.readShared(shared.data) : null;
+    if (!state) {
+      if (shared) notice("This link doesn't hold an inventory this tool can read. Ask for the link again.", "warn");
+      refreshBar();
+      return false;
+    }
+    // The saved work stays saved: Back to my work, or Undo, brings it back.
+    const saved = S.loadState(storage);
+    if (saved && saved.hasWork) pushUndo("opening the link", S.serializeState(saved), null, "Your work is back.");
+    $("view-rules").replaceChildren(); // drawn with the shared copy's rules
+    restore(state);
+    selectTab("board");
+    showing = "shared";
+    showNote("shared");
+    refreshBar();
+    return true;
+  }
+
+  // ---------------------------------------------------------------------------
   // Start. This runs last, so everything above is defined first.
-  // A sample can be linked to, for example from a guide: #sample=order-system.
-  // Without one, your saved work comes back; on a first visit, the example.
+  // A shared copy from the project bar's Share (#share=...) wins, then a
+  // sample link, for example from a guide: #sample=order-system. Without
+  // either, your saved work comes back; on a first visit, the example.
   // The note and the results start visible in the page, so filling them in
   // doesn't push the rest of the page down after the first paint. Hide them
   // first; the lines below show them again when there is something to show.
   // Nothing is painted in between.
   hideNote();
   output.hidden = true;
-  const plan = S.startPlan({ hash: location.hash, storage, keptText: input.value, samples: S.SAMPLES, example: EXAMPLE });
-  if (plan.kind === "sample") {
-    // The link wins, and your saved work stays saved: Back to my work, or
-    // Undo, brings it back.
-    const saved = S.loadState(storage);
-    if (saved && saved.hasWork) pushUndo("opening the sample link", S.serializeState(saved), null, "Your work is back.");
-    loadSample(plan.sample);
-    showing = "example";
-    showNote("example");
-  } else if (plan.kind === "saved") {
-    restore(plan.state);
-    if (plan.state.hasWork) showNote("restored");
-  } else if (plan.kind === "kept") {
-    importText(input.value); // text kept by the browser after a reload
-  } else if (plan.kind === "example") {
-    loadSample(plan.sample, true);
-    showing = "example";
-    showNote("example");
-  }
+  wsBar = W ? W.register(TOOL, { items, focusItem, isSample: () => showing !== null, flush: flushSave }) : null;
+  (async function begin() {
+    const planFor = (hash) => S.startPlan({ hash, storage, keptText: input.value, samples: S.SAMPLES, example: EXAMPLE });
+    let plan = planFor(location.hash);
+    if (plan.kind === "share") {
+      if (await openShareLink()) return;
+      // The link couldn't be opened (the bar says why) and is out of the
+      // address now: carry on as if there had been none.
+      plan = planFor("");
+    }
+    if (plan.kind === "sample") {
+      // The link wins, and your saved work stays saved: Back to my work, or
+      // Undo, brings it back.
+      const saved = S.loadState(storage);
+      if (saved && saved.hasWork) pushUndo("opening the sample link", S.serializeState(saved), null, "Your work is back.");
+      loadSample(plan.sample);
+      showing = "example";
+      showNote("example");
+    } else if (plan.kind === "saved") {
+      restore(plan.state);
+      if (plan.state.hasWork) showNote("restored");
+    } else if (plan.kind === "kept") {
+      importText(input.value); // text kept by the browser after a reload
+    } else if (plan.kind === "unreadable") {
+      // What was saved couldn't be read: the empty page, and a note saying so.
+      importText("");
+      showNote("unreadable");
+    } else if (plan.kind === "example") {
+      loadSample(plan.sample, true);
+      showing = "example";
+      showNote("example");
+    }
+    refreshBar();
+  })();
 })();

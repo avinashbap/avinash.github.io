@@ -5,10 +5,13 @@
  * sent anywhere and nothing is guessed by AI.
  *
  * A work object looks like:
- *   { story: { asA, iWant, soThat }, rules: "one rule per line",
+ *   { id, story: { asA, iWant, soThat }, rules: "one rule per line",
  *     scenarios: [{ title, kind, steps: "Given …\nWhen …\nThen …" }],
  *     backlog: "jira" | "azure-devops" }
  * backlog is the tool the backlog CSV is for; on its own it isn't work.
+ * id is the story's ID, such as "S-1" from Notes to Stories or an issue key
+ * from Story Checker, or "". It's shown with the feature name in the
+ * exports and sent back to Story Checker with the story.
  *
  * API
  *   blankWork()                    the empty work Start over leaves
@@ -23,8 +26,10 @@
  *                                  each with the field to fix
  *   checkSteps(steps)              problems with one scenario's steps
  *   featureName(story)             a title for the feature
+ *   storyTitle(work)               the feature name with the story's ID in front: "S-1 Start a return"
  *   article(word)                  "a" or "an" for how the word sounds
- *   parseStoryText(text)           a pasted "As a …, I want … so that …" story, or null
+ *   parseStoryText(text)           a pasted "As a …, I want … so that …" story, or null;
+ *                                  an issue key in front ("S-1: As a …") comes back as id
  *   ruleLineRanges(text), wordRange(text, word, from, to), badStepRange(steps)
  *                                  offsets, for selecting what a check is about
  *   toMarkdown(work), toGherkin(work), toCSV(work)
@@ -35,12 +40,21 @@
  *   storySentence(story)           "As a …, I want …, so that …."
  *   storyCheckerText(work), storyCheckerPayload(work)
  *                                  the story and its scenarios for Story Checker
- *   workFromStory(text, backlog)   { work, scenarios, generated }: a story sent
- *                                  by another tool, its criteria as rules and
+ *   workFromStory(text, backlog, data)  { work, scenarios, generated }: a story
+ *                                  sent by another tool, its criteria as rules and
  *                                  its Given/When/Then as scenarios; scenarios
- *                                  are generated when none came with it
+ *                                  are generated when none came with it. The ID
+ *                                  is data.id, or an issue key in front of the
+ *                                  sentence or its title line
  *   backlogItem(work), toBacklogCSV(work, target)
- *                                  one story with every scenario as a criterion
+ *                                  one story with every scenario as a criterion,
+ *                                  and its ID as a label (a tag in Azure DevOps)
+ *
+ * Projects, sharing and comments (../shared/workspace.js):
+ *   summaryText(work)              "5 scenarios, 3 rules", for the list of projects
+ *   commentItems(work)             what a comment can be about: each rule
+ *                                  ("rule-1" …) and scenario ("AC-1" …), [{ id, label }]
+ *   packMarkdown(work)             the work as a project pack's Markdown
  *
  * Runs in the browser (window.AcGen) and in Node (require).
  */
@@ -64,7 +78,7 @@
   const TARGETS = ["jira", "azure-devops"];
 
   function blankWork() {
-    return { story: { asA: "", iWant: "", soThat: "" }, rules: "", scenarios: [], backlog: "jira" };
+    return { id: "", story: { asA: "", iWant: "", soThat: "" }, rules: "", scenarios: [], backlog: "jira" };
   }
 
   function clean(s) {
@@ -76,6 +90,7 @@
     const st = isObject(w.story) ? w.story : {};
     const list = Array.isArray(w.scenarios) ? w.scenarios : [];
     return {
+      id: clean(w.id).slice(0, 40),
       story: { asA: clean(st.asA), iWant: clean(st.iWant), soThat: clean(st.soThat) },
       rules: typeof w.rules === "string" ? w.rules.replace(/\r\n?/g, "\n") : "",
       scenarios: list.filter(isObject).map((s) => ({
@@ -117,6 +132,14 @@
   function featureName(story) {
     const a = clean(story && story.iWant).replace(/^i\s+want\s+/i, "").replace(/^(to|be able to)\s+/i, "").replace(/[.!]+$/, "");
     return a ? cap(a) : "New feature";
+  }
+
+  // "S-1 Start a return", or just the feature name when there's no ID.
+  function storyTitle(work) {
+    const w = isObject(work) ? work : {};
+    const id = clean(w.id).slice(0, 40);
+    const name = featureName(w.story);
+    return id ? `${id} ${name}` : name;
   }
 
   // ---------------------------------------------------------------------------
@@ -724,22 +747,25 @@
   // ---------------------------------------------------------------------------
   // A whole story pasted into one field
 
-  const STORY_RE = /^(?:[A-Z][A-Z0-9]+-\d+\s*[:.\-–—]?\s*)?(?:(?:user\s+)?story\s*[:.\-–—]\s*)?as\s+(?:an?\s+|the\s+)?(.+?),?\s+I\s+(?:want|need|would like|wish)\s+(.+?)(?:,?\s+so\s+(?:that\s+)?(.+?))?\s*[.!]?$/i;
+  const STORY_RE = /^(?:([A-Z][A-Z0-9]*-\d+)\s*[:.\-–—]?\s*)?(?:(?:user\s+)?story\s*[:.\-–—]\s*)?as\s+(?:an?\s+|the\s+)?(.+?),?\s+I\s+(?:want|need|would like|wish)\s+(.+?)(?:,?\s+so\s+(?:that\s+)?(.+?))?\s*[.!]?$/i;
+  // An issue key at the start of a title line: "RET-12 Start a return".
+  const TITLE_KEY = /^([A-Z][A-Z0-9]*-\d+)\s*[:.\-–—]?\s+\S/;
 
-  // "As a customer, I want to … so that …" -> { asA, iWant, soThat, rest },
+  // "As a customer, I want to … so that …" -> { id, asA, iWant, soThat, rest },
   // or null when the text isn't shaped like a story. The story is the first
-  // paragraph; any lines after it (criteria, notes) come back in rest.
+  // paragraph; any lines after it (criteria, notes) come back in rest. An
+  // issue key in front of it ("S-1: As a …") comes back as id, else id is "".
   function parseStoryText(text) {
     const lines = String(text || "").replace(/\r\n?/g, "\n").trim().split("\n");
     let end = 1;
     while (end < lines.length && lines[end].trim() && !/^\s*(?:[-*•]|\d+[.)]|given\b|acceptance criteria\b|rules\b|notes\b)/i.test(lines[end])) end++;
     const m = clean(lines.slice(0, end).join(" ")).match(STORY_RE);
     if (!m) return null;
-    const want = clean(m[2]).replace(/[,.;]+$/, "");
+    const want = clean(m[3]).replace(/[,.;]+$/, "");
     const rest = lines.slice(end).map((l) => l.trim())
       .filter((l) => l && !/^(?:acceptance criteria|business rules|rules|notes)\s*:?$/i.test(l))
       .join("\n");
-    return { asA: clean(m[1]), iWant: want, soThat: clean(m[3] || "").replace(/[.!]+$/, ""), rest };
+    return { id: m[1] ? m[1].toUpperCase() : "", asA: clean(m[2]), iWant: want, soThat: clean(m[4] || "").replace(/[.!]+$/, ""), rest };
   }
 
   // ---------------------------------------------------------------------------
@@ -783,7 +809,7 @@
 
   function toMarkdown(work) {
     const w = normalize(work);
-    const out = [`# ${featureName(w.story)}`, ""];
+    const out = [`# ${storyTitle(w)}`, ""];
     const sl = storyLines(w.story);
     if (sl.length) out.push(...sl.map((l) => `${l}  `), "");
     out.push("## Acceptance criteria", "");
@@ -798,9 +824,11 @@
     return out.join("\n").replace(/\n+$/, "\n");
   }
 
+  // The story's ID is a tag on the feature: "@S-1".
   function toGherkin(work) {
     const w = normalize(work);
-    const out = [`Feature: ${featureName(w.story)}`];
+    const out = w.id ? [`@${w.id.replace(/\s+/g, "-")}`] : [];
+    out.push(`Feature: ${featureName(w.story)}`);
     for (const l of storyLines(w.story)) out.push(`  ${l}`);
     w.scenarios.forEach((s, i) => {
       out.push("", `  Scenario: AC-${i + 1} ${s.title || "Untitled scenario"}`);
@@ -838,7 +866,7 @@
   // become markup.
   function toHTML(work) {
     const w = normalize(work);
-    const out = [`<h2>${escapeHtml(featureName(w.story))}</h2>`];
+    const out = [`<h2>${escapeHtml(storyTitle(w))}</h2>`];
     const sl = storyLines(w.story);
     if (sl.length) out.push(`<p>${sl.map(escapeHtml).join("<br>")}</p>`);
     out.push("<h3>Acceptance criteria</h3>");
@@ -857,7 +885,7 @@
   // The plain text that goes with it, for places that can't take formatting.
   function toPlainText(work) {
     const w = normalize(work);
-    const out = [featureName(w.story)];
+    const out = [storyTitle(w)];
     const sl = storyLines(w.story);
     if (sl.length) out.push("", ...sl);
     out.push("", "Acceptance criteria");
@@ -883,14 +911,16 @@
     return `As ${role ? withArticle(role) : "a [role]"}, I want ${want}${so ? `, so that ${so}` : ""}.`;
   }
 
-  // For Story Checker: the feature name as the title, the story sentence,
-  // then every scenario as in the Markdown export ("### AC-1: …" and
-  // "- **Given** …"), so each one is read as a named scenario of this story.
+  // For Story Checker: the feature name as the title, with the story's ID in
+  // front ("S-1 Start a return", which Story Checker reads as its key), the
+  // story sentence, then every scenario as in the Markdown export
+  // ("### AC-1: …" and "- **Given** …"), so each one is read as a named
+  // scenario of this story.
   function storyCheckerText(work) {
     const w = normalize(work);
     const sentence = storySentence(w.story);
     if (!sentence) return "";
-    const out = [featureName(w.story), sentence];
+    const out = [storyTitle(w), sentence];
     if (w.scenarios.length) out.push("", "Acceptance criteria:");
     w.scenarios.forEach((s, i) => {
       out.push("", `### AC-${i + 1}: ${s.title || "Untitled scenario"}`);
@@ -905,8 +935,8 @@
   function storyCheckerPayload(work) {
     const text = storyCheckerText(work);
     if (!text) return null;
-    const name = featureName(normalize(work).story);
-    return { from: TOOL_ID, to: "story-checker", label: name, format: "stories", text, data: { title: name } };
+    const w = normalize(work);
+    return { from: TOOL_ID, to: "story-checker", label: storyTitle(w), format: "stories", text, data: { title: featureName(w.story) } };
   }
 
   const STEP_RE = /^(?:[-*•]\s*)?(?:\*\*)?(given|when|then|and|but)(?:\*\*)?\s+(.+)$/i;
@@ -919,12 +949,21 @@
   // a "Scenario:" or "### AC-1:" line above them. When no scenarios came
   // with the story, they're generated from it and the rules. Returns null
   // when there's nothing in it.
-  function workFromStory(text, backlog) {
+  function workFromStory(text, backlog, data) {
     const raw = String(text == null ? "" : text).replace(/\r\n?/g, "\n").trim();
     if (!raw) return null;
     const lines = raw.split("\n");
-    // A short title line above the sentence is left out: there's no field for it.
-    const parsed = parseStoryText(raw) || (lines.length > 1 && /^\s*as\s/i.test(lines[1]) ? parseStoryText(lines.slice(1).join("\n")) : null);
+    // A short title line above the sentence is left out: there's no field
+    // for it. An issue key at its start is the story's ID.
+    let parsed = parseStoryText(raw);
+    let titleKey = "";
+    if (!parsed && lines.length > 1 && /^\s*(?:[A-Z][A-Z0-9]*-\d+\s*[:.\-–—]?\s*)?as\s/i.test(lines[1])) {
+      parsed = parseStoryText(lines.slice(1).join("\n"));
+      const k = parsed ? TITLE_KEY.exec(clean(lines[0])) : null;
+      if (k) titleKey = k[1];
+    }
+    const d = isObject(data) ? data : {};
+    const id = clean(d.id) || (parsed && parsed.id) || titleKey;
     const story = parsed ? { asA: parsed.asA, iWant: parsed.iWant, soThat: parsed.soThat } : { asA: "", iWant: clean(lines[0]), soThat: "" };
     const rest = parsed ? parsed.rest : lines.slice(1).join("\n");
     const rules = [];
@@ -954,7 +993,7 @@
       if (rule) rules.push(rule);
     }
     const given = scenarios.filter((x) => x.steps.length).map((x, i) => ({ title: x.title || `Scenario ${i + 1}`, kind: "rule", steps: x.steps.join("\n") }));
-    const work = normalize({ story, rules: rules.join("\n"), scenarios: given, backlog });
+    const work = normalize({ id, story, rules: rules.join("\n"), scenarios: given, backlog });
     const generated = !given.length;
     if (generated) work.scenarios = normalize({ scenarios: generate(work.story, work.rules) }).scenarios;
     return { work, scenarios: work.scenarios.length, generated };
@@ -974,12 +1013,83 @@
       type: "story",
       parent: "",
       priority: "",
-      labels: [],
+      labels: w.id ? [w.id] : [],
     };
   }
 
   function toBacklogCSV(work, target) {
     return B ? B.toCSV([backlogItem(work)], target) : "";
+  }
+
+  // ---------------------------------------------------------------------------
+  // Projects: what the list of projects says, what a comment can be about,
+  // and the project pack
+
+  function summaryText(work) {
+    const w = normalize(work);
+    const parts = [];
+    if (w.scenarios.length) parts.push(countOf(w.scenarios.length, "scenario"));
+    const rules = parseRules(w.rules).length;
+    if (rules) parts.push(countOf(rules, "rule"));
+    if (!parts.length && storySentence(w.story)) parts.push("A story, no scenarios yet");
+    return parts.join(", ");
+  }
+
+  function countOf(n, word) {
+    return `${n} ${word}${n === 1 ? "" : "s"}`;
+  }
+
+  // Each rule ("rule-1" …) and each scenario ("AC-1" …), numbered as on the page.
+  function commentItems(work) {
+    const w = normalize(work);
+    const out = parseRules(w.rules).map((r, i) => ({ id: `rule-${i + 1}`, label: clip(`Rule ${i + 1}: ${r}`, 200) }));
+    w.scenarios.forEach((s, i) => out.push({ id: `AC-${i + 1}`, label: clip(`AC-${i + 1}: ${s.title || "Untitled scenario"}`, 200) }));
+    return out;
+  }
+
+  // What a comment id points at: { rule: index } or { scenario: index }, or null.
+  function itemTarget(work, id) {
+    const w = normalize(work);
+    const m = /^(rule|AC)-(\d+)$/.exec(String(id || ""));
+    if (!m) return null;
+    const i = Number(m[2]) - 1;
+    if (m[1] === "rule") return i < parseRules(w.rules).length ? { rule: i } : null;
+    return i < w.scenarios.length ? { scenario: i } : null;
+  }
+
+  // The project pack: ### and #### headings, paragraphs and lists, with
+  // typed text escaped so it can't add markup or links. The pack shows the
+  // story's name and ID above it (storyTitle), so they aren't repeated here.
+  function packMarkdown(work) {
+    const w = normalize(work);
+    const out = ["### Story", ""];
+    const sentence = storySentence(w.story);
+    out.push(sentence ? packText(sentence) : "_No story yet._", "");
+    const rules = parseRules(w.rules);
+    if (rules.length) out.push("#### Rules", "", ...rules.map((r) => `- ${packText(r)}`), "");
+    out.push("### Acceptance criteria", "");
+    if (!w.scenarios.length) out.push("_No scenarios yet._", "");
+    w.scenarios.forEach((s, i) => {
+      out.push(`#### AC-${i + 1}: ${packText(s.title || "Untitled scenario")}`, "");
+      const ls = stepLines(s.steps);
+      if (!ls.length) out.push("_No steps yet._");
+      for (const l of ls) {
+        const m = l.match(/^(\w+)\s+(.*)$/);
+        const kw = m && cap(m[1].toLowerCase());
+        out.push(m && KEYWORDS.includes(kw) ? `- **${kw}** ${packText(m[2])}` : `- ${packText(l)}`);
+      }
+      out.push("");
+    });
+    return out.join("\n").replace(/\n+$/, "\n");
+  }
+
+  function packText(s) {
+    return clean(s).replace(/([\\`*_|<>[\]#])/g, "\\$1").replace(/^([+-]|\d+[.)])/, "\\$1");
+  }
+
+  function clip(s, n) {
+    const t = clean(s);
+    return t.length > n ? `${t.slice(0, n - 1)}…` : t;
   }
 
   function escapeHtml(s) {
@@ -1004,11 +1114,12 @@
 
   return {
     KINDS, KIND_LABEL, VAGUE,
-    blankWork, normalize, parseRules, roleOf, actionOf, featureName,
+    blankWork, normalize, parseRules, roleOf, actionOf, featureName, storyTitle,
     readNumberRule, readRule, boundaryValues, formatValue, generate,
     findVague, vagueReport, checkSteps, toMarkdown, toGherkin, toCSV, csvCell,
     article, parseStoryText, ruleLineRanges, wordRange, badStepRange, toHTML, toPlainText, escapeHtml,
     storySentence, storyCheckerText, storyCheckerPayload, workFromStory, backlogItem, toBacklogCSV,
+    summaryText, commentItems, itemTarget, packMarkdown,
     hasBacklog: Boolean(B),
   };
 });

@@ -7,8 +7,17 @@
 //   - the bar at the top linking back to the site, plus a note on phones for
 //     tools marked `wide`
 //   - the feedback box and the "More free tools" list above the footer
+//   - the place for the project bar (workspace-bar), right after the bar at
+//     the top, and the script that fills it (workspace-script), before the
+//     tool's own scripts so its storage key follows the page's project
 //
-//   node tools/apps-chrome.mjs
+// My workspace (apps/workspace/index.html) isn't a tool: it gets only the font
+// preloads and the bar at the top (fonts, site-bar). It has no share tags
+// (it isn't indexed), no More free tools list and no project bar.
+//
+//   node tools/apps-chrome.mjs                 every tool page and My workspace
+//   node tools/apps-chrome.mjs --only <id>     one page, for example --only story-map
+//   node tools/apps-chrome.mjs --only workspace
 //
 // Each part sits between <!-- name:start --> and <!-- name:end --> comments
 // and is replaced on every run. Everything else in the pages is left alone.
@@ -26,6 +35,21 @@ const repo = "https://github.com/avinashbap/avinash.github.io";
 const tools = yaml.load(readFileSync(join(root, "_data", "tools.yml"), "utf8"));
 const hosted = tools.filter((t) => t.demo.startsWith("/apps/"));
 
+// --only <id>: write one page and leave the others alone.
+const onlyAt = process.argv.indexOf("--only");
+const only = onlyAt >= 0 ? process.argv[onlyAt + 1] : null;
+if (onlyAt >= 0 && (!only || only.startsWith("--"))) {
+  console.error("--only needs a page id, for example: node tools/apps-chrome.mjs --only story-map");
+  process.exit(1);
+}
+const WORKSPACE = { id: "workspace", name: "My workspace" };
+const pages = only ? hosted.filter((t) => t.id === only) : hosted;
+const withWorkspace = !only || only === WORKSPACE.id;
+if (only && !pages.length && !withWorkspace) {
+  console.error(`No tool page with the id "${only}". The ids are in _data/tools.yml, plus "workspace" for My workspace.`);
+  process.exit(1);
+}
+
 // The fonts apps/shared/tools.css uses for headings and text. Without a preload
 // the browser finds them only after reading that stylesheet, and the page
 // shifts when they swap in.
@@ -35,12 +59,17 @@ const FONT_PRELOADS = [
   "atkinson-hyperlegible-next-latin-700.woff2",
 ].map((f) => `<link rel="preload" href="../../assets/fonts/${f}" as="font" type="font/woff2" crossorigin>`).join("\n");
 
+// The project bar is filled in by ../shared/workspace.js when the tool calls
+// AvinashWorkspace.register(); until then it stays hidden.
+const WORKSPACE_BAR = `<div class="ws-bar" id="ws-bar" hidden></div>`;
+const WORKSPACE_SCRIPT = `<script src="../shared/workspace.js"></script>`;
+
 const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const unesc = (s) => s.replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
 const abs = (u) => (u.startsWith("/") ? site + u : u);
 
 let changed = 0;
-for (const tool of hosted) {
+for (const tool of pages) {
   const file = join(root, "apps", tool.id, "index.html");
   if (!existsSync(file)) {
     console.warn(`Skipped ${tool.id}: ${file} not found`);
@@ -71,6 +100,9 @@ for (const tool of hosted) {
     h.replace(/(<a class="skip-link"[^>]*>[^<]*<\/a>\n)/, `$1${b}\n`));
   html = block(html, "more-tools", moreTools(tool), (h, b) =>
     h.replace(/(<footer class="site-footer">)/, `${b}\n\n$1`));
+  html = block(html, "workspace-bar", WORKSPACE_BAR, (h, b) =>
+    h.replace(/(<!-- site-bar:end -->\n)/, `$1${b}\n`));
+  html = block(html, "workspace-script", WORKSPACE_SCRIPT, beforeFirstScript);
 
   if (html !== before) {
     writeFileSync(file, html);
@@ -78,7 +110,34 @@ for (const tool of hosted) {
     console.log(`Updated apps/${tool.id}/index.html`);
   }
 }
-console.log(changed ? `${changed} page(s) updated.` : "Every tool page is up to date.");
+
+// My workspace: the fonts and the bar at the top only.
+if (withWorkspace) {
+  const file = join(root, "apps", WORKSPACE.id, "index.html");
+  if (!existsSync(file)) {
+    console.warn(`Skipped ${WORKSPACE.id}: ${file} not found`);
+  } else {
+    const before = readFileSync(file, "utf8");
+    let html = before;
+    html = block(html, "fonts", FONT_PRELOADS, (h, b) =>
+      h.replace(/(<link rel="stylesheet" href="styles.css">\n)/, `${b}\n$1`));
+    html = block(html, "site-bar", siteBar(WORKSPACE), (h, b) =>
+      h.replace(/(<a class="skip-link"[^>]*>[^<]*<\/a>\n)/, `$1${b}\n`));
+    if (html !== before) {
+      writeFileSync(file, html);
+      changed++;
+      console.log(`Updated apps/${WORKSPACE.id}/index.html`);
+    }
+  }
+}
+console.log(changed ? `${changed} page(s) updated.` : "Every page is up to date.");
+
+// Puts the block on its own line before the first <script src=…> in the body.
+function beforeFirstScript(html, b) {
+  const body = html.indexOf("<body");
+  const at = body < 0 ? -1 : html.indexOf("<script src=", body);
+  return at < 0 ? html : `${html.slice(0, at)}${b}\n${html.slice(at)}`;
+}
 
 // Replaces the block between the markers, or inserts it with `insert`.
 function block(html, name, body, insert) {

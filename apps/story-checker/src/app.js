@@ -10,6 +10,11 @@
  * Samples are never saved by themselves. The first change to a sample makes
  * it your work: the stories saved before are kept under a backup key and on
  * the Undo list, then the change is saved.
+ *
+ * Projects (../shared/workspace.js): the stories are saved in this page's
+ * project, the project bar is shown, and a share link opens as a copy that
+ * behaves like a sample until it's changed. A story's issue key, such as
+ * S-1 from Notes to Stories, is shown with its title and sent on with it.
  */
 (function () {
   "use strict";
@@ -19,6 +24,10 @@
   // own works without them: there's just no import panel or hand-off.
   const H = window.AvinashHandoff || null;
   const Imp = window.AvinashImport || null;
+  const W = window.AvinashWorkspace || null;
+  const TOOL = "story-checker";
+  // sampleOn while a shared copy from a link is on screen.
+  const SHARED = "#shared";
   const $ = (id) => document.getElementById(id);
   const input = $("stories");
   const status = $("status");
@@ -44,6 +53,7 @@
   ];
 
   let checked = null;
+  let checkedText = null;  // the text `checked` was made from
   let timer = null;
   let sayTimer = null;
   let tellTimer = null;
@@ -54,6 +64,19 @@
   // the sample id when they were an unsaved sample.
   const undoStack = [];
   const flashTimers = new Map();
+  // The project bar: null when there's no workspace or storage is blocked.
+  const bar = W ? W.register(TOOL, {
+    items: () => (checked ? S.commentItems(checked.stories.map((r) => r.story)) : []),
+    focusItem: (id) => {
+      const story = checked && S.storyForItem(checked.stories.map((r) => r.story), id);
+      if (!story) return;
+      const card = $(`story-${story.number}`);
+      if (card) card.scrollIntoView({ block: "start" });
+      showStory(story.number);
+    },
+    isSample: () => sampleOn !== null,
+    flush: flushSave,
+  }) : null;
 
   // ---------------------------------------------------------------------------
   // Setup
@@ -172,6 +195,7 @@
 
   function update() {
     checked = S.checkText(input.value);
+    checkedText = input.value;
     const sum = checked.summary;
     if (!sum.stories) {
       output.hidden = true;
@@ -197,17 +221,22 @@
   function changed() {
     hideNote();
     setAddress("");
+    const wasShared = sampleOn === SHARED;
     if (sampleOn && adopt("editing the example")) {
-      tell("This example is now your work. Your earlier work is kept: Undo brings it back.");
+      tell(`This ${wasShared ? "shared copy" : "example"} is now your work. Your earlier work is kept: Undo brings it back.`);
     }
     clearTimeout(saveTimer);
     saveTimer = setTimeout(saveNow, 400);
   }
 
+  // Saved, and the project list told what's in it.
   function saveNow() {
     clearTimeout(saveTimer);
     saveTimer = null;
-    S.saveWork(store, input.value);
+    if (S.saveWork(store, input.value) && W) {
+      const sum = checked && checkedText === input.value ? checked.summary : S.checkText(input.value).summary;
+      W.saved(TOOL, { title: "", summary: S.summaryText(sum) });
+    }
   }
 
   // Saves a change that's still waiting, and nothing otherwise, so an
@@ -242,8 +271,9 @@
     if (!kind) return hideNote();
     $("state-note-text").textContent = S.NOTES[kind];
     // While a sample shows, offer the way back to stories saved before.
-    $("state-note-back").hidden = !(kind === "example" && sampleOn && S.savedText(store));
+    $("state-note-back").hidden = !((kind === "example" || kind === "shared") && sampleOn && S.savedText(store));
     note.hidden = false;
+    if (bar) bar.refresh();
   }
 
   function hideNote() {
@@ -313,7 +343,7 @@
       sampleOn = last.sample;
       setAddress(s ? `#sample=${s.id}` : "");
       update();
-      showNote("example");
+      showNote(last.sample === SHARED ? "shared" : "example");
     } else {
       input.value = last.text;
       sampleOn = null;
@@ -354,7 +384,7 @@
   function renderOverview() {
     const shown = checked.stories.slice(0, CARD_LIMIT);
     const rows = shown.map((r) => {
-      const go = h("button", { type: "button", class: "link" }, `${r.story.number}. ${S.displayTitle(r.story)}`);
+      const go = h("button", { type: "button", class: "link" }, `${r.story.number}. ${S.keyedTitle(r.story)}`);
       go.addEventListener("click", () => showStory(r.story.number));
       return h("tr", null,
         h("td", null, go),
@@ -396,7 +426,7 @@
       h("div", { class: "story__head" },
         h("div", null,
           h("p", { class: "card__kicker" }, `Story ${s.number} of ${total} · line ${s.line}`),
-          h("h3", { class: "card__title", id: `${id}-title`, tabindex: "-1" }, S.displayTitle(s))),
+          h("h3", { class: "card__title", id: `${id}-title`, tabindex: "-1" }, S.keyedTitle(s))),
         verdict(r.verdict, "verdict--big")),
       h("div", { class: "story__body" }, storyText(r), findings(r)),
       invest(r),
@@ -681,25 +711,51 @@
   // down after the first paint. Hide it first; the lines below show it again
   // when there is something to say. Nothing is painted in between.
   hideNote();
-  // Stories sent from another tool (#from=… in the address) are added after
-  // the stories saved in this browser, or become the stories when there are
-  // none. They're read once, so a reload doesn't add them again.
-  const incoming = H ? H.receive("story-checker") : null;
-  const merged = incoming && incoming.format === "stories" ? S.mergeStories(S.savedText(store), incoming.text) : null;
-  if (merged && merged.added) {
-    const before = S.savedText(store);
-    pushUndo(`bringing in stories from ${H.TOOL_NAMES[incoming.from] || "another tool"}`, before, null);
-    input.value = merged.text;
-    sampleOn = null;
-    update();
-    saveNow();
-    tell(`Brought in ${count(merged.added, "story", "stories")} from ${H.TOOL_NAMES[incoming.from] || "another tool"}. Undo takes ${merged.added === 1 ? "it" : "them"} out again.`);
-  } else {
-    const start = S.startState({ hash: location.hash, storage: store, samples: S.SAMPLES, defaultId: S.DEFAULT_SAMPLE });
-    input.value = start.text;
-    sampleOn = start.sampleId;
-    update();
-    showNote(start.note);
+  // What opens: a share link (#share=…), then stories sent from another tool
+  // (#from=…), then a sample link, then saved work, then the example.
+  start();
+
+  async function start() {
+    // A share link shows the shared stories as a copy, like a sample: they're
+    // saved only once they're changed. The project bar offers to save them
+    // as a new project. A damaged link leaves the bar's message and opens as usual.
+    if (W && W.hasShare()) {
+      const shared = await W.receiveShare(TOOL);
+      const text = shared ? S.sharedText(shared.data) : null;
+      if (text !== null) {
+        input.value = text;
+        sampleOn = SHARED;
+        update();
+        showNote("shared");
+        return;
+      }
+      if (shared) tell("That link doesn't hold stories this page can open.");
+    }
+    // Stories sent from another tool are added after the stories saved in
+    // this browser, or become the stories when there are none. They're read
+    // once, so a reload doesn't add them again.
+    // Damaged saved stories are noted first: reading them removes them.
+    const unreadable = S.isUnreadable(store);
+    const incoming = H ? H.receive("story-checker") : null;
+    const merged = incoming && incoming.format === "stories" ? S.mergeStories(S.savedText(store), incoming.text) : null;
+    if (merged && merged.added) {
+      const before = S.savedText(store);
+      pushUndo(`bringing in stories from ${H.TOOL_NAMES[incoming.from] || "another tool"}`, before, null);
+      input.value = merged.text;
+      sampleOn = null;
+      update();
+      saveNow();
+      tell(`Brought in ${count(merged.added, "story", "stories")} from ${H.TOOL_NAMES[incoming.from] || "another tool"}. Undo takes ${merged.added === 1 ? "it" : "them"} out again.`);
+      if (unreadable) showNote("unreadable");
+    } else {
+      let begin = S.startState({ hash: location.hash, storage: store, samples: S.SAMPLES, defaultId: S.DEFAULT_SAMPLE });
+      if (unreadable && begin.from === "example") begin = { from: "unreadable", text: "", note: "unreadable", sampleId: null };
+      input.value = begin.text;
+      sampleOn = begin.sampleId;
+      update();
+      showNote(begin.note);
+    }
+    if (bar) bar.refresh();
   }
 
   function count(n, one, many) {

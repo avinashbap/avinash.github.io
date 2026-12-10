@@ -15,11 +15,16 @@
  * and pasted rows are the user's own work from the start, so they're saved
  * at once. Anything that throws tasks away can be undone with the Undo
  * button.
+ *
+ * The plan belongs to the project chosen in the project bar
+ * (../shared/workspace.js). A copy opened from a share link is shown the
+ * way a sample is: on screen, not saved until it's changed.
  */
 (function () {
   "use strict";
 
   const G = window.Gantt;
+  const W = window.AvinashWorkspace || null;
   const $ = (id) => document.getElementById(id);
   const SVG_NS = "http://www.w3.org/2000/svg";
   const LEVEL = { error: "Problem", warning: "Warning", info: "Note" };
@@ -28,7 +33,9 @@
   const NOTE = {
     example: "This is an example, so you can see how it works. Start over to clear it and use your own.",
     exampleSaved: "This is an example, so you can see how it works. Your own plan is still saved in this browser.",
+    shared: "This is a shared copy. It isn't saved until you change it.",
     saved: "Your work from last time is back. It's saved only in this browser, on this computer.",
+    damaged: "The plan saved in this project couldn't be read, so this starts with an empty plan.",
   };
 
   let plan = G.blankPlan();
@@ -36,7 +43,9 @@
   let saveTimer = null;
   let statusTimer = null;
   let sampleShowing = false;   // a sample is on screen and hasn't been changed
+  let sharedCopy = false;      // that sample is a copy opened from a share link
   let keptNote = false;        // the next message should say the earlier plan was kept
+  let bar = null;              // the project bar, when this browser lets the page save
   const storage = G.openStorage(window);
   const undoStack = [];
 
@@ -62,6 +71,7 @@
     showSample(s);
     history.replaceState(null, "", `#sample=${s.id}`);
     say(`Loaded the sample “${s.label}”. It's made up.${G.savedWork(storage) ? " Your own plan is still saved: Back to my work brings it back." : had ? " Undo brings back what you had." : ""}`);
+    syncBar();
   });
 
   $("start-over").addEventListener("click", startOver);
@@ -105,6 +115,7 @@
       pushUndo(label, !saved, saved ? JSON.stringify(saved) : undefined);
       if (!saved) undoStack[undoStack.length - 1].clearSaved = true;
       sampleShowing = false;
+      sharedCopy = false;
     } else pushUndo(label, false);
     load(next);
     hideNote();
@@ -123,10 +134,12 @@
     const saved = G.savedWork(storage);
     if (!saved) return hideNote();
     sampleShowing = false;
+    sharedCopy = false;
     load(saved);
     history.replaceState(null, "", location.pathname + location.search);
     hideNote();
     say("Your own plan is back.", "ok");
+    syncBar();
     $("tasks-title").focus();
   }
 
@@ -140,6 +153,7 @@
       saveTimer = null;
       load(JSON.parse(last.json));
       sampleShowing = true;
+      sharedCopy = Boolean(last.shared);
       // Nothing was saved before the import or template: forget its save too.
       if (last.clearSaved) forgetSaved();
       history.replaceState(null, "", location.pathname + location.search);
@@ -150,6 +164,7 @@
       changed();
     }
     say(last.done || `Undid ${last.label}.`);
+    syncBar();
   });
 
   $("paste-toggle").addEventListener("click", () => togglePaste(true));
@@ -554,12 +569,22 @@
   function showSample(s) {
     load(G.samplePlan(s, G.todayDay()));
     sampleShowing = true;
+    sharedCopy = false;
+    showSampleNote();
+  }
+
+  // Shows a plan from a share link the way a sample is shown: not saved
+  // until it's changed. The project bar offers to save it.
+  function showShared(next) {
+    load(next);
+    sampleShowing = true;
+    sharedCopy = true;
     showSampleNote();
   }
 
   function showSampleNote() {
     const mine = Boolean(G.savedWork(storage));
-    showNote(mine ? NOTE.exampleSaved : NOTE.example);
+    showNote(sharedCopy ? NOTE.shared : mine ? NOTE.exampleSaved : NOTE.example);
     $("state-note-back").hidden = !mine;
   }
 
@@ -573,6 +598,7 @@
   // and save shortly. A changed sample becomes the user's plan; the one
   // saved before is kept as a backup and on the Undo list.
   function changed() {
+    const wasShared = sampleShowing && sharedCopy;
     const kept = adopt();
     hideNote();
     if (/^#sample=/.test(location.hash)) history.replaceState(null, "", location.pathname + location.search);
@@ -580,13 +606,15 @@
     saveTimer = setTimeout(saveNow, SAVE_DELAY);
     if (kept) {
       keptNote = false;
-      say("This example is now your work. Your earlier work is kept: Undo brings it back.");
+      say(`${wasShared ? "This shared copy" : "This example"} is now your work. Your earlier work is kept: Undo brings it back.`);
     }
   }
 
   function adopt() {
     if (!sampleShowing) return false;
     sampleShowing = false;
+    sharedCopy = false;
+    syncBar();
     const earlier = G.backupWork(storage);
     if (!earlier) return false;
     pushUndo("turning the example into your work", false, JSON.stringify(earlier), "Your earlier plan is back.");
@@ -604,17 +632,20 @@
   function pushUndo(label, sample, json, done) {
     const snap = json || JSON.stringify(plan);
     const top = undoStack[undoStack.length - 1];
+    // A sample step remembers whether it was a shared copy, so Undo says so.
+    const shared = Boolean(sample) && sharedCopy;
     // The same plan twice in a row is one step, with the newer wording.
-    if (top && top.json === snap) return Object.assign(top, { label, sample: Boolean(sample), done });
-    undoStack.push({ label, json: snap, sample: Boolean(sample), done });
+    if (top && top.json === snap) return Object.assign(top, { label, sample: Boolean(sample), shared, done });
+    undoStack.push({ label, json: snap, sample: Boolean(sample), shared, done });
     if (undoStack.length > 100) undoStack.shift();
     $("undo").disabled = false;
   }
 
+  // Saves, and tells My workspace the plan's name and a short count.
   function saveNow() {
     clearTimeout(saveTimer);
     saveTimer = null;
-    G.saveWork(storage, plan);
+    if (G.saveWork(storage, plan) && W) W.saved(G.TOOL_ID, G.workInfo(plan));
   }
 
   function flushSave() {
@@ -675,12 +706,50 @@
   }
 
   // ---------------------------------------------------------------------------
+  // Project bar (../shared/workspace.js): the project, Share and Comments.
+  // A comment can be about a task or a milestone; Go to puts the cursor in
+  // its name.
+
+  function focusItem(id) {
+    const it = G.commentItems(plan).find((x) => x.id === id);
+    const el = it && $(`t${it.index}-name`);
+    if (!el) return;
+    el.scrollIntoView({ block: "center" });
+    el.focus();
+  }
+
+  // The bar looks again after clicks and edits; this is for changes made in code.
+  function syncBar() {
+    if (bar) bar.refresh();
+  }
+
+  if (W) {
+    bar = W.register(G.TOOL_ID, {
+      items: () => G.commentItems(plan),
+      focusItem,
+      isSample: () => sampleShowing,
+      flush: flushSave,
+    });
+  }
+
+  // ---------------------------------------------------------------------------
   // Start. The note starts visible in the page; hide it first, then show it
   // again when there's something to say. Nothing is painted in between.
+  // A share link (#share=) comes first, then a sample link, saved work and
+  // the example.
+  function begin(link) {
+    const start = G.startingPoint(location.hash, storage, G.SAMPLES, DEFAULT_SAMPLE, G.todayDay(), link ? link.data : null);
+    const sample = start.sampleId && G.SAMPLES.find((x) => x.id === start.sampleId);
+    if (start.from === "shared") showShared(start.plan);
+    else if (sample) showSample(sample);
+    else load(start.plan);
+    if (start.from === "saved") showNote(NOTE.saved);
+    if (start.from === "damaged") showNote(NOTE.damaged);
+    if (link && start.from !== "shared") say("That share link doesn't hold a plan this page can read, so it wasn't opened.", "warn");
+    syncBar();
+  }
+
   hideNote();
-  const start = G.startingPoint(location.hash, storage, G.SAMPLES, DEFAULT_SAMPLE, G.todayDay());
-  const sample = start.sampleId && G.SAMPLES.find((x) => x.id === start.sampleId);
-  if (sample) showSample(sample);
-  else load(start.plan);
-  if (start.from === "saved") showNote(NOTE.saved);
+  if (W && W.hasShare()) W.receiveShare(G.TOOL_ID).then(begin, () => begin(null));
+  else begin(null);
 })();

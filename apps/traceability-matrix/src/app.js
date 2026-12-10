@@ -14,26 +14,39 @@
  * one makes it the user's work: what was saved before is copied to a backup
  * key and kept on the Undo list. Undo covers every change made with a
  * button, and each field edit as one step.
+ *
+ * The page belongs to a project (../shared/workspace.js, loaded first): the
+ * matrix is saved under that project's key, the project bar sits above the
+ * tool, and a share link (#share=…) opens as a shared copy, shown like a
+ * sample. Comments can be about each requirement and each item.
  */
 (function () {
   "use strict";
 
   const T = window.Trace;
+  const W = window.AvinashWorkspace || null;
+  const TOOL_ID = "traceability-matrix";
   const $ = (id) => document.getElementById(id);
   const DEFAULT_SAMPLE = "customer-account";
   const SAVE_DELAY = 400;
   const LIST_KINDS = ["requirement", ...T.KINDS];
   const NOTE = {
     example: "This is an example, so you can see how it works. Start over to clear it and use your own.",
+    shared: "This is a shared copy. It isn't saved until you change it.",
     saved: "Your work from last time is back. It's saved only in this browser, on this computer.",
+    damaged: "Your saved matrix couldn't be read, so the page starts with an empty matrix. Add a requirement, or pick a sample to see how it works.",
   };
-  const ADOPTED = "This example is now your work. Your earlier work is kept: Undo brings it back.";
+  const ADOPTED = {
+    example: "This example is now your work. Your earlier work is kept: Undo brings it back.",
+    shared: "This shared copy is now your work. Your earlier work is kept: Undo brings it back.",
+  };
 
   let matrix = T.blankMatrix();
   let analysis = T.analyze(matrix);
   let saveTimer = null;
   let statusTimer = null;
   let sampleShowing = false;   // a sample is on screen and hasn't been saved
+  let sampleKind = "example";  // what that sample is: "example" or "shared" (from a share link)
   let editStart = null;        // { json, sample } when focus entered a field, for undoing typed edits
   let pendingNote = "";        // said after the next message in this same action
   const storage = T.openStorage(window);
@@ -54,7 +67,7 @@
     flushSave();
     if (had) record(`loading the ${s.label.toLowerCase()} sample`);
     load(s.matrix);
-    showSample();
+    showSample("example");
     history.replaceState(null, "", `#sample=${s.id}`);
     say(`Loaded the ${s.label.toLowerCase()} sample. It's made up.${had ? " Undo brings back what you had." : ""}`);
   });
@@ -68,11 +81,12 @@
     if (hasWork() && !sampleShowing && !window.confirm("Clear the whole matrix and start over?")) return;
     const had = hasWork();
     const wasSample = sampleShowing;
+    const what = sampleKind === "shared" ? "shared copy" : "example";
     if (had) record("starting over");
     load(T.blankMatrix());
     changed("Your earlier work is kept: Undo brings it back.");
     saveNow();
-    const undoNote = wasSample ? " Undo brings the example back." : " Undo brings back the old matrix.";
+    const undoNote = wasSample ? ` Undo brings the ${what} back.` : " Undo brings back the old matrix.";
     say(`Cleared. Add your first requirement.${had && !pendingNote ? undoNote : ""}`);
     $("name").focus();
   }
@@ -82,12 +96,14 @@
   $("state-note-back").addEventListener("click", () => {
     const saved = savedWork();
     if (!saved) return;
+    const kind = sampleKind;
     pushUndo("going back to your work", JSON.stringify(matrix), true);
     load(saved);
     sampleShowing = false;
     hideNote();
     dropSampleLink();
-    say("Back to your work. Undo shows the example again.", "ok");
+    say(`Back to your work. Undo shows the ${kind === "shared" ? "shared copy" : "example"} again.`, "ok");
+    refreshBar();
     $("name").focus();
   });
 
@@ -101,7 +117,7 @@
       // work saved in this browser stays as it is.
       clearTimeout(saveTimer);
       saveTimer = null;
-      showSample();
+      showSample(last.kind || "example");
     } else {
       sampleShowing = false;
       hideNote();
@@ -109,6 +125,7 @@
     }
     updateUndo();
     say(`Undid ${last.label}.`);
+    refreshBar();
   });
 
   // Typing shouldn't add an undo step per key. The matrix as it was when a
@@ -184,6 +201,7 @@
     if (r.links) added.push(count(r.links, "link"));
     const updated = Object.values(r.updated).reduce((a, b) => a + b, 0);
     const what = added.length ? `Added ${joinList(added)}` : "Nothing new to add";
+    if (r.full) showNotes([`${r.full} ${r.full === 1 ? "entry" : "entries"} didn't fit: a list holds up to ${T.MAX_ENTRIES.toLocaleString("en-US")} entries.`]);
     say(`${what}${updated ? `, and updated the text of ${updated}` : ""}. Undo puts the matrix back as it was.`, "ok");
     return true;
   }
@@ -224,6 +242,8 @@
 
   for (const kind of LIST_KINDS) {
     $(`add-${kind}`).addEventListener("click", () => {
+      const list = kind === "requirement" ? matrix.requirements : matrix.items[kind];
+      if (list.length >= T.MAX_ENTRIES) return say(`This list is full: it holds up to ${T.MAX_ENTRIES.toLocaleString("en-US")} entries.`, "warn");
       record(`adding a ${kind === "requirement" ? "requirement" : T.KIND_INFO[kind].one}`);
       matrix = T.addEntry(matrix, kind, "");
       renderList(kind);
@@ -251,7 +271,8 @@
     list.forEach((entry, i) => {
       const id = h("input", { type: "text", class: "entry-id", "aria-label": `Id of ${word} ${i + 1}`, autocomplete: "off", spellcheck: "false" });
       id.value = entry.id;
-      const text = h("input", { type: "text", class: "entry-text", "aria-label": `Text of ${word} ${entry.id}`, autocomplete: "off", placeholder: `Describe the ${word}` });
+      // Its id is where a comment's Go to goes (T.commentItems).
+      const text = h("input", { type: "text", id: T.entryFieldId(kind, i), class: "entry-text", "aria-label": `Text of ${word} ${entry.id}`, autocomplete: "off", placeholder: `Describe the ${word}` });
       text.value = entry.text;
       id.addEventListener("change", () => {
         const r = T.renameEntry(matrix, kind, entry.id, id.value);
@@ -324,6 +345,9 @@
     const b = e.target.closest(".link-cell");
     if (!b) return;
     const { req, kind, item } = b.dataset;
+    if (!T.isLinked(matrix, req, kind, item) && matrix.links.length >= T.MAX_LINKS) {
+      return say(`This matrix is full: it holds up to ${T.MAX_LINKS.toLocaleString("en-US")} links.`, "warn");
+    }
     record(`${T.isLinked(matrix, req, kind, item) ? "unlinking" : "linking"} ${req} and ${item}`);
     matrix = T.toggleLink(matrix, req, kind, item);
     changed();
@@ -569,17 +593,22 @@
     // The first Undo now brings the earlier work back, so the field being
     // typed in doesn't add a step of its own on top.
     editStart = null;
-    pushUndo("making the example your work", JSON.stringify(earlier), false);
-    say(note || ADOPTED, "ok");
-    pendingNote = note || ADOPTED;
+    const shared = sampleKind === "shared";
+    pushUndo(`making the ${shared ? "shared copy" : "example"} your work`, JSON.stringify(earlier), false);
+    const said = note || ADOPTED[shared ? "shared" : "example"];
+    say(said, "ok");
+    pendingNote = said;
     setTimeout(() => (pendingNote = ""), 0);
   }
 
+  // Saves the matrix, then tells the project bar what's in it.
   function saveNow() {
     adopt();
     clearTimeout(saveTimer);
     saveTimer = null;
-    T.saveWork(storage, matrix);
+    if (T.saveWork(storage, matrix) && W && typeof W.saved === "function") {
+      W.saved(TOOL_ID, { title: matrix.name, summary: T.summary(matrix) });
+    }
   }
 
   function dropSampleLink() {
@@ -592,10 +621,12 @@
     return saved && !T.isBlankWork(saved) ? saved : null;
   }
 
-  // The matrix on screen is a sample that isn't saved.
-  function showSample() {
+  // The matrix on screen is a sample that isn't saved: an example, or a
+  // shared copy from a link.
+  function showSample(kind) {
     sampleShowing = true;
-    showNote(NOTE.example);
+    sampleKind = kind === "shared" ? "shared" : "example";
+    showNote(NOTE[sampleKind]);
     $("state-note-back").hidden = !savedWork();
   }
 
@@ -605,8 +636,10 @@
     pushUndo(label, JSON.stringify(matrix), sampleShowing);
   }
 
+  // A step back to a sample remembers which kind it was, so Undo shows it
+  // with the right note.
   function pushUndo(label, json, sample) {
-    undoStack.push({ label, json, sample: Boolean(sample) });
+    undoStack.push({ label, json, sample: Boolean(sample), kind: sample ? sampleKind : "" });
     if (undoStack.length > 100) undoStack.shift();
     updateUndo();
   }
@@ -716,13 +749,65 @@
   }
 
   // ---------------------------------------------------------------------------
-  // Start. A sample link (#sample=<id>) wins, then saved work, then the
-  // example on a first visit. The note starts visible in the page; hide it
-  // first and show it again only when there is something to say.
+  // The project bar (../shared/workspace.js). It works out when to offer
+  // Share and Comments from isSample(), and asks for flush() before it
+  // switches project or makes a share link. register() returns null when
+  // storage is blocked; the tool works the same either way.
+
+  const bar = W && typeof W.register === "function"
+    ? W.register(TOOL_ID, {
+      items: () => T.commentItems(matrix).map(({ id, label }) => ({ id, label })),
+      focusItem,
+      isSample: () => sampleShowing,
+      flush: flushSave,
+    })
+    : null;
+
+  function refreshBar() {
+    if (bar) bar.refresh();
+  }
+
+  // A comment's Go to: the entry's text field in its list, flashed.
+  function focusItem(id) {
+    const item = T.commentItems(matrix).find((x) => x.id === id);
+    const el = item && $(item.target);
+    if (el) focusFlash(el, el.closest(".entry"));
+  }
+
+  // ---------------------------------------------------------------------------
+  // Start. A share link (#share=…) wins and shows a shared copy, then a
+  // sample link (#sample=<id>), then saved work, then the example on a first
+  // visit. The note starts visible in the page; hide it first and show it
+  // again only when there is something to say.
   hideNote();
-  const start = T.startingPoint(location.hash, storage, T.SAMPLES, DEFAULT_SAMPLE);
-  load(start.matrix);
-  if (start.from === "example" || start.from === "link") showSample();
-  else if (start.from === "saved") showNote(NOTE.saved);
-  updateUndo();
+  start().finally(() => {
+    updateUndo();
+    refreshBar();
+  });
+
+  async function start() {
+    if (W && typeof W.hasShare === "function" && W.hasShare()) {
+      let shared = null;
+      try {
+        shared = await W.receiveShare(TOOL_ID);
+      } catch (e) {
+        shared = null;
+      }
+      // A link that can't be opened is explained in the project bar.
+      if (shared) {
+        const m = T.readShared(shared.data);
+        if (m) {
+          load(m);
+          showSample("shared");
+          return;
+        }
+        say("That link doesn't hold a matrix this page can open, so your own work is shown instead.", "warn");
+      }
+    }
+    const first = T.startingPoint(location.hash, storage, T.SAMPLES, DEFAULT_SAMPLE);
+    load(first.matrix);
+    if (first.from === "example" || first.from === "link") showSample("example");
+    else if (first.from === "saved") showNote(NOTE.saved);
+    else if (first.from === "damaged") showNote(NOTE.damaged);
+  }
 })();

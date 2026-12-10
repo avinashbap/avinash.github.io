@@ -48,6 +48,9 @@
 </nav>
 <p class="phone-note">Compare Two Exports works best on a larger screen. On a phone, turn it sideways, or open it on a computer later.</p>
 <!-- site-bar:end -->
+<!-- workspace-bar:start -->
+<div class="ws-bar" id="ws-bar" hidden></div>
+<!-- workspace-bar:end -->
 
 <header class="site-header">
   <div class="wrap">
@@ -270,6 +273,12 @@
     <p>
       Nothing you load is saved. Exports often hold customer data, so when you close the tab, it's gone. The only thing
       the page remembers is that you pressed Start over, so it opens empty next time instead of showing the example.
+      Switching project in the bar at the top reloads the page, so the files go then too.
+    </p>
+    <p>
+      Comments are the one exception. A comment you add in the project bar is saved in this browser, in that project,
+      with the name of what it's about: a kind of difference, a column, a rule or a row's key. If a key is personal,
+      such as a customer's email address, comment on the column or the kind of difference instead.
     </p>
 
     <h2>Limits</h2>
@@ -399,6 +408,9 @@
   </div>
 </footer>
 
+<!-- workspace-script:start -->
+<script src="../shared/workspace.js"></script>
+<!-- workspace-script:end -->
 <script src="src/csv.js"></script>
 <script src="src/compare.js"></script>
 <script src="src/samples.js"></script>

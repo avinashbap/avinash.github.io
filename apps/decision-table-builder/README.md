@@ -41,8 +41,17 @@ It fits the free [decision table template for Excel](https://avinashba.com/templ
 - Online: https://avinashba.com/apps/decision-table-builder/
 - Offline: download the repository (Code, then Download ZIP) and open `apps/decision-table-builder/index.html`.
 - The first time you open it, it shows the `late-orders` sample as a worked example. Press Start over to clear it and build your own table.
-- After that, it opens with the table you were working on, saved in this browser under the key `avinashba.decision-table-builder.v1`. Start over saves an empty table in its place.
-- Link straight to a sample with `#sample=<id>`, for example `index.html#sample=late-orders`. A sample, from a link or the sample list, is never saved by itself: your saved table stays as it was, and "Back to my work" in the note brings it back. Your first change to a sample makes it your work. The table saved before is then copied to `avinashba.decision-table-builder.v1.backup`, and Undo brings it back. The ids are `late-orders`, `free-shipping`, `leave-requests` and `invoice-approval`, defined in [`src/samples.js`](src/samples.js).
+- After that, it opens with the table you were working on, saved in this browser. In the project "My work" the key is `avinashba.decision-table-builder.v1`, the key used before projects, so a table saved then is still there; other projects add their id, such as `avinashba.decision-table-builder.v1.p-k3j9x2ab`. Start over saves an empty table in its place. If the saved table can't be read, the page opens an empty table and says so.
+- Link straight to a sample with `#sample=<id>`, for example `index.html#sample=late-orders`. A sample, from a link or the sample list, is never saved by itself: your saved table stays as it was, and "Back to my work" in the note brings it back. Your first change to a sample makes it your work. The table saved before is then copied to the backup key (the same key with `.backup` on the end), and Undo brings it back. The ids are `late-orders`, `free-shipping`, `leave-requests` and `invoice-approval`, defined in [`src/samples.js`](src/samples.js).
+
+## Projects, sharing and comments
+
+The bar at the top of the page (from [`../shared/workspace.js`](../shared/README.md)) says which project the table belongs to. Each project keeps its own table, so switching projects never mixes them up, and My workspace lists every project with what's in it.
+
+- **Share** puts a copy of your table in a link. The table travels in the part after `#`, which browsers never send to a server, but anyone you give the link to can see everything in it. Opening the link shows the table as a shared copy, like a sample: it isn't saved until you change it, or until you save it as a new project or in place of your own table from the note in the bar.
+- **Comments** can be about the whole table, each condition, the outcome column or each rule, and Go to takes you to it. A rule is known by the values it covers, so its comments follow it when rules move; changing those values makes it a different rule.
+- **The project pack** on My workspace includes this table: its counts, the conditions and their values, the rules as a table with the hit policy, and the result of the checks.
+- Each save tells the project how many rules, conditions and outcomes the table has, such as "5 rules, 3 conditions, 4 outcomes".
 
 ## Develop
 
@@ -57,13 +66,14 @@ node scripts/serve.mjs
 | --- | --- |
 | `src/table.js` | The table model, the checks (gaps, overlaps, hit policy), Simplify, the summary, the exports and the CSV import. Pure functions with no DOM. |
 | `src/samples.js` | Made-up sample tables |
-| `../shared/import.js` | Shared with the other tools; used here for the Excel check. See [`../shared/README.md`](../shared/README.md). |
-| `src/storage.js` | Saving the table in this browser, and choosing what the page opens with: a sample link, the saved table or the example |
+| `../shared/workspace.js`, `../shared/import.js` | Shared with the other tools: projects, share links and comments, and the Excel check. See [`../shared/README.md`](../shared/README.md). |
+| `src/storage.js` | Saving the table in this browser, choosing what the page opens with (a sample link, the saved table or the example), reading a shared table and the project pack |
 | `src/app.js` | The page. It builds everything with DOM methods, never `innerHTML`, because imported rows are untrusted text. |
 | `styles.css` | The page's styles, light theme only |
 | `test/table.test.js` | Tests for `src/table.js`, every sample and the page's links |
 | `test/import.test.js` | Tests for the Jira and Azure DevOps column names, the own-CSV round trip of every sample and the supplier invoice sample |
 | `test/storage.test.js` | Tests for `src/storage.js`, including storage that is blocked or full |
+| `test/workspace.test.js` | Tests for the project's storage key, the counts saved with each table, what a comment can be about, the project pack, shared tables and saved work that can't be read |
 | `scripts/serve.mjs` | A small local server for development, on port 4303 by default. It serves this folder only, so the shared script needs a server started in `apps/` instead. |
 
 Contributions are welcome. Please keep the logic in `src/table.js` and add a test for each change.

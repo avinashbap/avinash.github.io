@@ -15,6 +15,7 @@
 - id: story-checker
   name: Story Checker
   kicker: User stories · Acceptance criteria
+  stage: define
   tagline: Check user stories before refinement.
   summary: >-
     Paste user stories with their acceptance criteria and get a verdict for
@@ -53,6 +54,7 @@
 - id: decision-table-builder
   name: Decision Table Builder
   kicker: Business rules · Decision tables
+  stage: define
   tagline: Find the gaps and conflicts in business rules.
   summary: >-
     Write rules as rows of conditions and outcomes, and it checks every
@@ -88,6 +90,7 @@
 - id: text-diagram
   name: Text to Diagram
   kicker: Sequence diagrams · State diagrams
+  stage: define
   tagline: 'Type a few lines, get a clean diagram.'
   summary: >-
     Write lines like "Customer -> Shop: Place order" and a sequence or state
@@ -120,6 +123,7 @@
 - id: backlog-wait
   name: Backlog Wait Calculator
   kicker: Backlogs · Little's Law
+  stage: deliver
   tagline: How long will a new item wait?
   summary: >-
     Enter how many items are waiting and how many you finish each week, sprint
@@ -151,6 +155,7 @@
 - id: ai-accuracy-explainer
   name: AI Accuracy Explainer
   kicker: AI features · Precision and recall
+  stage: deliver
   tagline: 'AI test results, in plain English.'
   summary: >-
     Enter how an AI feature did on past cases and every number comes back as a
@@ -184,6 +189,7 @@
 - id: usage-review-sorter
   name: Usage Review Sorter
   kicker: Legacy modernization · Usage review
+  stage: deliver
   tagline: 'Decide what to migrate, redesign, automate or retire.'
   summary: >-
     Paste the inventory of an old system's screens, reports and jobs, and each
@@ -218,6 +224,7 @@
 - id: compare-exports
   name: Compare Two Exports
   kicker: Data migration · Reconciliation
+  stage: deliver
   tagline: 'Compare two CSV exports, row by row.'
   summary: >-
     Load the same export from the old system and the new one, and see which
@@ -250,6 +257,7 @@
 - id: acceptance-criteria-generator
   name: Acceptance Criteria Generator
   kicker: User stories · Acceptance criteria
+  stage: define
   tagline: 'Turn a user story into Given/When/Then.'
   summary: >-
     Type a user story and its rules in plain words, one per line, and get a first draft of Given/When/Then scenarios: the happy path, both sides of every rule, and tests just under, at and just over any limit. Edit, reorder or add scenarios, then copy them as Markdown, Gherkin or CSV.
@@ -275,6 +283,7 @@
 - id: traceability-matrix
   name: Traceability Matrix
   kicker: Requirements · Traceability
+  stage: deliver
   tagline: 'See which requirements have a story and a test.'
   summary: >-
     List your requirements and the user stories and tests they trace to, or paste them from a spreadsheet. Click cells to link them, and the report shows requirements with no story or no test, work that traces to nothing, and overall coverage.
@@ -301,6 +310,7 @@
 - id: stakeholder-map
   name: Stakeholder Map
   kicker: Stakeholders · Engagement
+  stage: discover
   tagline: 'See who to involve, and how often.'
   summary: >-
     List stakeholders by role, rate their influence and interest from 1 to 5, and mark each one supportive, neutral or resistant. They appear on a power/interest grid with a suggested way to engage each group and how often to get in touch.
@@ -325,6 +335,7 @@
 - id: raci-chart
   name: RACI Chart Maker
   kicker: Roles · Responsibilities
+  stage: plan
   tagline: 'Make it clear who does what, and check it.'
   summary: >-
     List tasks or decisions and the roles involved, then mark each cell R, A, C or I by clicking, typing or pasting from a spreadsheet. The checks flag tasks with no owner or two owners, tasks no one does, slow decisions and overloaded roles.
@@ -350,6 +361,7 @@
 - id: notes-to-stories
   name: Notes to Stories
   kicker: Meeting notes · User stories
+  stage: discover
   tagline: 'Turn meeting notes into user stories.'
   summary: >-
     Paste raw meeting notes and each line is sorted into a draft user story, a decision, an action item with its owner, or an open question. Missing parts show as placeholders, so you know what to ask next.
@@ -375,6 +387,7 @@
 - id: story-map
   name: User Story Map
   kicker: User stories · Story mapping
+  stage: plan
   tagline: 'Plan releases along the user''s journey.'
   summary: >-
     Build a story map with activities across the top, steps under each one and stories under each step, then slice it into releases such as MVP and Release 2. It counts the stories in each release and flags any activity with nothing in the first release.
@@ -400,6 +413,7 @@
 - id: prioritization
   name: Prioritization Calculator
   kicker: Backlog · Prioritization
+  stage: plan
   tagline: 'Rank your backlog, and see why.'
   summary: >-
     Rank backlog items with RICE, WSJF, MoSCoW or Value vs Effort, and see how each score was worked out. Ties, missing values and too many Musts are flagged.
@@ -424,6 +438,7 @@
 - id: roadmap
   name: Now, Next, Later Roadmap
   kicker: Roadmaps · Outcomes
+  stage: plan
   tagline: 'Outcomes, not features, in three columns.'
   summary: >-
     Add goals as themes and put each item in Now, Next or Later with a "so that" outcome and a confidence level, and see a clean three-column roadmap grouped by theme. Checks flag items with no outcome, too much in Now and themes with nothing planned.
@@ -448,6 +463,7 @@
 - id: sprint-capacity
   name: Sprint Capacity Planner
   kicker: Sprint planning · Capacity
+  stage: plan
   tagline: 'How much fits in this sprint?'
   summary: >-
     Work out the hours each person really has this sprint, after days off, meetings and focus time, and compare the total with a normal sprint. Past velocity scaled by that gives a points forecast and a range to check your planned stories against.
@@ -472,6 +488,7 @@
 - id: story-splitter
   name: Story Splitter
   kicker: User stories · Splitting
+  stage: define
   tagline: 'Split a big user story into smaller ones.'
   summary: >-
     Paste a big user story with its acceptance criteria, and it suggests smaller stories using well-known patterns: workflow steps, business rules, data variations, operations, interfaces, simple case first and performance later. Each suggestion says which pattern found it and why.
@@ -496,6 +513,7 @@
 - id: risk-register
   name: Risk Register
   kicker: Risks · Heat map
+  stage: plan
   tagline: 'Score risks and see which need attention first.'
   summary: >-
     List your risks, rate likelihood and impact from 1 to 5, and get a score band, a 5x5 heat map and a ranked list, filtered by open, closed or all. Checks point out high or critical risks with no owner or action, overdue actions, and accepted high risks.
@@ -520,6 +538,7 @@
 - id: gantt-chart
   name: Gantt Chart Maker
   kicker: Project plans · Timelines
+  stage: plan
   tagline: 'Turn a task list into a timeline.'
   summary: >-
     List tasks with a start date, working days, what each depends on and milestones, and get a Gantt chart that skips weekends, moves dependent tasks after the ones they wait for, and shows the critical path. Checks flag clashing dates, loops and missing dates.
@@ -545,6 +564,7 @@
 - id: interview-questions
   name: Interview Question Builder
   kicker: Elicitation · Workshops
+  stage: discover
   tagline: 'Plan the questions for a requirements meeting.'
   summary: >-
     Pick from 152 requirements questions on 13 topics, filtered by meeting type and audience, and build an ordered agenda with your own questions added. Type answers during the meeting, and see which topics you haven't covered yet.
@@ -569,6 +589,7 @@
 - id: release-notes
   name: Release Notes Formatter
   kicker: Releases · Release notes
+  stage: deliver
   tagline: 'Turn finished work into readable release notes.'
   summary: >-
     Paste finished items, one per line or as backlog export rows, and they're sorted into New, Improved, Fixed or Internal, with ticket ids and prefixes stripped and each line rewritten in plain words. Lines that look too technical for customers are flagged.
@@ -593,6 +614,7 @@
 - id: persona
   name: Persona and Empathy Map
   kicker: Personas · Empathy maps
+  stage: discover
   tagline: 'Know who you are designing for, and check it.'
   summary: >-
     Build personas with goals, frustrations, tasks and a quote, next to an empathy map for each: says, thinks, does, feels, pains and gains. The checks point out goals that are really features, empty quadrants and personas with no research behind them.
@@ -617,6 +639,7 @@
 - id: plain-edi
   name: Plain EDI
   kicker: EDI · X12 · EDIFACT
+  stage: deliver
   tagline: Read X12 and EDIFACT in plain English.
   summary: >-
     Paste a raw EDI file and see what it says in business terms: who is

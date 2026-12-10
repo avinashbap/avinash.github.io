@@ -21,20 +21,31 @@
  * Notes to Stories or Story Splitter (../shared/handoff.js). Both add to
  * the user's own map, never to a sample, and Undo takes them out again. A
  * template loads as the user's own work, saved straight away.
+ *
+ * Projects (../shared/workspace.js): the map is saved under the page's
+ * project, the project bar can share it as a link and keep comments on
+ * each activity, step and story. A share link opens as a shared copy,
+ * which works like a sample: shown, not saved, until it's changed.
  */
 (function () {
   "use strict";
 
   const M = window.StoryMap;
+  const W = window.AvinashWorkspace || null;
   const $ = (id) => document.getElementById(id);
   const LEVEL = { error: "Hole", warning: "Warning", info: "Note" };
   const DEFAULT_SAMPLE = "online-grocery";
   const SAVE_DELAY = 400;
   const NOTE = {
     example: "This is an example, so you can see how it works. Start over to clear it and use your own.",
+    shared: "This is a shared copy. It isn't saved until you change it.",
     saved: "Your work from last time is back. It's saved only in this browser, on this computer.",
+    damaged: "Your saved map couldn't be read, so the page starts with an empty map. Add an activity to begin, or pick a sample to see how it works.",
   };
-  const ADOPTED = "This example is now your work. Your earlier work is kept: Undo brings it back.";
+  const ADOPTED = {
+    example: "This example is now your work. Your earlier work is kept: Undo brings it back.",
+    shared: "This shared copy is now your work. Your earlier work is kept: Undo brings it back.",
+  };
   const KEPT = "Your earlier work is kept: Undo brings it back.";
 
   let map = M.blankMap();
@@ -42,6 +53,8 @@
   let saveTimer = null;
   let statusTimer = null;
   let sampleShowing = false;   // a sample is on screen and hasn't been saved
+  let sampleKind = "example";  // what that sample is: "example" or "shared" (a share link)
+  let bar = null;              // the project bar, when the workspace is there
   let adoptNote = "";          // said after the action that made a sample your work
   let editStart = null;        // the map when focus entered a field, for undoing typed edits
   let editSample = false;      // whether that map was an unsaved sample
@@ -69,7 +82,7 @@
     const had = hasWork();
     if (had) pushUndo(`loading the ${s.label.toLowerCase()} sample`, JSON.stringify(map), sampleShowing);
     load(s.map);
-    showSample();
+    showSample("example");
     history.replaceState(null, "", `#sample=${s.id}`);
     say(`Loaded the sample “${s.label}”. It's made up, and it isn't saved until you change it.${had ? " Undo brings back your map." : ""}`);
   });
@@ -166,7 +179,7 @@
       // Back to a sample that was never saved: show it as a sample again,
       // and put back what was saved under it, if the step changed that.
       if (last.saved !== undefined) restoreSaved(last.saved);
-      showSample();
+      showSample(last.kind);
     } else {
       sampleShowing = false;
       updateBack();
@@ -174,6 +187,7 @@
     }
     $("undo").disabled = !undoStack.length;
     say(`Undid ${last.label}.`);
+    refreshBar();
   });
 
   // Puts the saved map back in place of the sample, without saving anything.
@@ -185,7 +199,8 @@
     sampleShowing = false;
     history.replaceState(null, "", location.pathname + location.search);
     hideNote();
-    say("Back to your work. Undo shows the example again.");
+    say(`Back to your work. Undo shows the ${sampleKind === "shared" ? "shared copy" : "example"} again.`);
+    refreshBar();
     focusId("name");
   });
 
@@ -695,7 +710,7 @@
   // work, the note goes, a sample link leaves the address (it would win
   // over the saved map on reload), and the map is saved shortly.
   function changed() {
-    if (sampleShowing) adopt(ADOPTED);
+    if (sampleShowing) adopt(ADOPTED[sampleKind]);
     hideNote();
     if (/^#sample=/.test(location.hash)) history.replaceState(null, "", location.pathname + location.search);
     clearTimeout(saveTimer);
@@ -705,8 +720,19 @@
   function saveNow() {
     clearTimeout(saveTimer);
     saveTimer = null;
-    if (sampleShowing) adopt(ADOPTED);
-    M.saveWork(storage, map);
+    if (sampleShowing) adopt(ADOPTED[sampleKind]);
+    if (M.saveWork(storage, map)) noteSaved();
+  }
+
+  // Tells the workspace the project's map changed: its name and counts
+  // show on My workspace.
+  function noteSaved() {
+    if (!W) return;
+    try {
+      W.saved(M.TOOL_ID, { title: map.name, summary: M.summary(map) });
+    } catch (e) {
+      // Only the note on My workspace is missed; the map itself is saved.
+    }
   }
 
   // The first change to a sample, before anything is saved: the saved map,
@@ -717,7 +743,7 @@
     updateBack();
     const earlier = M.backupSavedWork(storage);
     if (!earlier) return;
-    pushUndo("making the example your work", JSON.stringify(earlier), false);
+    pushUndo(`making the ${sampleKind === "shared" ? "shared copy" : "example"} your work`, JSON.stringify(earlier), false);
     // The field being typed in shouldn't add its own step on top, or the
     // first Undo would only take the typing back.
     editStart = null;
@@ -726,10 +752,12 @@
     setTimeout(() => (adoptNote = ""), 0);
   }
 
-  // Shows what's on screen as an unsaved sample, with the example note.
-  function showSample() {
+  // Shows what's on screen as an unsaved sample, with its note: an example,
+  // or a shared copy from a link.
+  function showSample(kind) {
     sampleShowing = true;
-    showNote(NOTE.example);
+    sampleKind = kind === "shared" ? "shared" : "example";
+    showNote(NOTE[sampleKind]);
     updateBack();
   }
 
@@ -744,7 +772,7 @@
   // (null for nothing). Undo puts it back when it returns to a sample, so
   // rows or a template taken out don't come back on the next visit.
   function pushUndo(label, json, sample, saved) {
-    undoStack.push({ label, json, sample: Boolean(sample), saved });
+    undoStack.push({ label, json, sample: Boolean(sample), kind: sampleKind, saved });
     if (undoStack.length > 100) undoStack.shift();
     $("undo").disabled = false;
   }
@@ -835,28 +863,82 @@
   }
 
   // ---------------------------------------------------------------------------
+  // The project bar (../shared/workspace.js): comments can be about each
+  // activity, step and story, and "Go to" takes you to its field.
+
+  function commentItems() {
+    return M.commentItems(map).map(({ id, label }) => ({ id, label }));
+  }
+
+  function focusItem(id) {
+    const item = M.commentItems(map).find((x) => x.id === id);
+    if (item) goTo(item.target);
+  }
+
+  // The bar looks again after clicks and edits; this is for changes made
+  // from code, such as the page starting.
+  function refreshBar() {
+    if (!bar) return;
+    try {
+      bar.refresh();
+    } catch (e) {
+      // The bar keeps what it showed.
+    }
+  }
+
+  try {
+    bar = W ? W.register(M.TOOL_ID, { items: commentItems, focusItem, isSample: () => sampleShowing, flush: flushSave }) : null;
+  } catch (e) {
+    bar = null;
+  }
+
+  // ---------------------------------------------------------------------------
   // Start. The note starts visible in the page; hide it first, then show it
   // again when there's something to say. Nothing is painted in between.
   //
-  // A hand-off from another tool (#from=<tool> in the address) is looked at
-  // first. Its stories join the saved map, or become the whole map when
-  // there's no saved work or it's blank.
+  // In order: a share link (#share=…) opens as a shared copy, not saved; a
+  // hand-off from another tool (#from=<tool>) adds its stories to the saved
+  // map, or becomes the whole map when there's no saved work or it's blank;
+  // then a sample link, saved work, and the example on a first visit.
   hideNote();
-  const incoming = window.AvinashHandoff ? window.AvinashHandoff.receive("story-map") : null;
-  const received = incoming ? M.receiveHandoff(incoming, M.loadWork(storage)) : null;
-  if (received) {
-    const saved = M.loadWork(storage);
-    const before = saved && !M.isBlankWork(saved) ? saved : null;
-    load(received.map);
-    pushUndo(`bringing in the stories from ${toolName(incoming.from)}`, JSON.stringify(before || M.blankMap()), false);
-    saveNow();
-    say(`Brought in ${M.count(received.added, "story")} from ${toolName(incoming.from)}. Undo takes them out again.${received.notes.length ? ` ${received.notes.join(" ")}` : ""}`, "ok");
-  } else {
-    const start = M.startingPoint(location.hash, storage, M.SAMPLES, DEFAULT_SAMPLE);
-    load(start.map);
-    if (start.from === "example" || start.from === "link") showSample();
-    else if (start.from === "saved") showNote(NOTE.saved);
-    if (incoming) say(`Nothing came in from ${toolName(incoming.from)}: it had no stories to add.`, "warn");
+  start().then(refreshBar, refreshBar);
+
+  async function start() {
+    let badShare = false;
+    if (W && W.hasShare()) {
+      let s = null;
+      try {
+        s = await W.receiveShare(M.TOOL_ID);
+      } catch (e) {
+        s = null;
+      }
+      const shared = s ? M.readShared(s.data) : null;
+      if (shared) {
+        load(shared);
+        showSample("shared");
+        return;
+      }
+      // A link that couldn't be opened at all is explained in the bar.
+      badShare = Boolean(s);
+    }
+    const incoming = window.AvinashHandoff ? window.AvinashHandoff.receive("story-map") : null;
+    const received = incoming ? M.receiveHandoff(incoming, M.loadWork(storage)) : null;
+    if (received) {
+      const saved = M.loadWork(storage);
+      const before = saved && !M.isBlankWork(saved) ? saved : null;
+      load(received.map);
+      pushUndo(`bringing in the stories from ${toolName(incoming.from)}`, JSON.stringify(before || M.blankMap()), false);
+      saveNow();
+      say(`Brought in ${M.count(received.added, "story")} from ${toolName(incoming.from)}. Undo takes them out again.${received.notes.length ? ` ${received.notes.join(" ")}` : ""}`, "ok");
+    } else {
+      const begin = M.startingPoint(location.hash, storage, M.SAMPLES, DEFAULT_SAMPLE);
+      load(begin.map);
+      if (begin.from === "example" || begin.from === "link") showSample("example");
+      else if (begin.from === "saved") showNote(NOTE.saved);
+      else if (begin.from === "damaged") showNote(NOTE.damaged);
+      if (incoming) say(`Nothing came in from ${toolName(incoming.from)}: it had no stories to add.`, "warn");
+    }
+    if (badShare) say("That link doesn't hold a story map this page can open, so your own work is shown instead.", "warn");
   }
 
   function toolName(id) {

@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  The browser enforces this policy: the page can load its own files and
+  nothing else, and it cannot send data anywhere (connect-src 'none',
+  form-action 'none'). That is what keeps your work on your computer.
+  Downloads are made in the page from a Blob, which needs no network access.
+  The project pack loads the tools' own code from this site ('self').
+-->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>My workspace: your projects in the free tools</title>
+<meta name="description" content="Every project you have in the free tools, in one place: what's saved in each tool, comments, project files and a printable project pack. It all stays in this browser.">
+<!-- fonts:start -->
+<link rel="preload" href="../../assets/fonts/literata-latin-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../../assets/fonts/atkinson-hyperlegible-next-latin-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../../assets/fonts/atkinson-hyperlegible-next-latin-700.woff2" as="font" type="font/woff2" crossorigin>
+<!-- fonts:end -->
+<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="../shared/tools.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231D2433'/%3E%3Crect x='6' y='7' width='8' height='8' rx='1.5' fill='%23BFD0E6'/%3E%3Crect x='18' y='7' width='8' height='8' rx='1.5' fill='%23BFD0E6'/%3E%3Crect x='6' y='18' width='8' height='8' rx='1.5' fill='%23BFD0E6'/%3E%3Crect x='18' y='18' width='8' height='8' rx='1.5' fill='%23CF4F45'/%3E%3C/svg%3E">
+</head>
+<body>
+<a class="skip-link" href="#projects-title">Skip to your projects</a>
+<!-- site-bar:start -->
+<nav class="site-bar" aria-label="avinashba.com">
+  <div class="site-bar__inner">
+    <a class="site-bar__home" href="https://avinashba.com/">avinashba.com <span>· Avinash Palakurthy</span></a>
+    <a href="https://avinashba.com/tools/">Free tools</a>
+    <a href="https://avinashba.com/">Articles</a>
+    <a href="#feedback">Feedback</a>
+  </div>
+</nav>
+<!-- site-bar:end -->
+
+<header class="site-header" id="page-header">
+  <div class="wrap">
+    <p class="brand">Free tools</p>
+    <h1>My workspace</h1>
+    <p class="lede">
+      Everything here lives in this browser only. Nothing is uploaded: there's no account and no server, and the tools
+      can't send your work anywhere. Download a copy to keep it safe, or to move it to another computer.
+    </p>
+  </div>
+</header>
+
+<main class="wrap" id="main">
+  <div class="note note--warn" id="blocked" hidden>
+    <p><strong>This browser isn't letting the tools save anything.</strong>
+      It may be a private window, or set to block saved data for this site. The tools still work, but they can't keep
+      your work, so there's nothing to show here.</p>
+  </div>
+
+  <div id="home">
+    <section class="safety" aria-labelledby="safety-title">
+      <h2 id="safety-title">Keep your work safe</h2>
+      <dl class="safety__facts">
+        <div class="fact">
+          <dt>Space used</dt>
+          <dd>
+            <span id="usage-text">…</span>
+            <meter id="usage-meter" min="0" max="1" low="0.7" high="0.9" optimum="0" value="0" aria-labelledby="usage-text"></meter>
+            <span class="fact__warn" id="usage-warn" hidden></span>
+          </dd>
+        </div>
+        <div class="fact">
+          <dt>Kept by this browser</dt>
+          <dd>
+            <span id="persist-text">…</span>
+            <button type="button" id="persist" hidden>Ask this browser to keep my work</button>
+          </dd>
+        </div>
+        <div class="fact">
+          <dt>Last full download</dt>
+          <dd><span id="backup-text">never</span></dd>
+        </div>
+      </dl>
+      <div class="toolbar safety__actions">
+        <button type="button" id="download-all" class="primary">Download everything</button>
+        <button type="button" id="open-file">Open a file</button>
+        <input type="file" id="open-file-input" accept=".json,application/json" hidden>
+      </div>
+      <p class="hint">
+        Download everything saves every project, with its comments, in one file. Open a file brings back a file from
+        these tools: one project, everything, or comments someone sent back.
+      </p>
+
+      <section class="file-panel" id="file-panel" aria-labelledby="file-title" hidden>
+        <h3 id="file-title" tabindex="-1">Open a file</h3>
+        <div id="file-lines"></div>
+        <p class="reason" id="file-reason" hidden></p>
+        <ul class="choices" id="file-choices"></ul>
+        <button type="button" id="file-cancel">Cancel</button>
+      </section>
+    </section>
+
+    <section class="projects" aria-labelledby="projects-title">
+      <div class="projects__head">
+        <h2 id="projects-title" tabindex="-1">Projects</h2>
+        <form class="new-project" id="new-project" novalidate>
+          <label for="new-name">New project</label>
+          <input type="text" id="new-name" maxlength="80" autocomplete="off" placeholder="For example: Customer returns">
+          <button type="submit" class="primary">Create project</button>
+        </form>
+      </div>
+      <p class="hint" id="projects-hint">
+        Each project keeps its own work in every tool. Open a tool from a project and it saves there.
+        The active project is the one a tool opens with when you go to it from anywhere else.
+      </p>
+      <div id="empty" hidden></div>
+      <div id="cards"></div>
+    </section>
+  </div>
+
+  <div id="pack" hidden>
+    <nav class="pack-nav" aria-label="Project pack">
+      <a href="#" id="pack-back"><span aria-hidden="true">←</span> Back to My workspace</a>
+    </nav>
+    <div class="toolbar pack-tools" role="toolbar" aria-label="Pack tools">
+      <button type="button" id="pack-print" class="primary">Print or save as PDF</button>
+      <button type="button" id="pack-copy">Copy formatted</button>
+      <button type="button" id="pack-download">Download Markdown</button>
+    </div>
+    <p class="hint pack-hint">To get a PDF, choose Print or save as PDF, then pick “Save as PDF” as the printer.
+      Copy formatted pastes into Word, Outlook, Confluence or Teams with its headings and tables.</p>
+    <article class="pack" id="pack-doc" aria-labelledby="pack-title"></article>
+  </div>
+
+  <p id="status" class="status" role="status"></p>
+</main>
+
+<div class="wrap">
+  <section class="feedback" id="feedback" aria-labelledby="feedback-title">
+    <h2 id="feedback-title">Feedback or an idea?</h2>
+    <p>Tell me what worked, what didn't, or what you'd like My workspace to do next.
+      <a href="https://www.linkedin.com/in/avinash-palakurthy/">Message me on LinkedIn</a>, or <a href="https://github.com/avinashbap/avinash.github.io/issues/new?title=My%20workspace%3A%20">open an issue on GitHub</a>.
+      Please don't include real company data.</p>
+  </section>
+</div>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <p>My workspace is free and open source under the MIT license: <a href="https://github.com/avinashbap/avinash.github.io/tree/main/apps/workspace">read the code on GitHub</a>. Made by Avinash Palakurthy, <a href="https://avinashba.com/">avinashba.com</a>, where you'll find <a href="https://avinashba.com/tools/">more free tools</a>.</p>
+  </div>
+</footer>
+
+<script src="../shared/workspace.js"></script>
+<script src="../shared/markdown.js"></script>
+<script src="src/page.js"></script>
+<script src="src/app.js"></script>
+</body>
+</html>

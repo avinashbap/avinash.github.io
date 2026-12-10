@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- The same policy as the tool pages: own files only, no network. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="robots" content="noindex">
+<title>Project bar check page</title>
+<link rel="stylesheet" href="../../story-map/styles.css">
+<link rel="stylesheet" href="../tools.css">
+</head>
+<body>
+<!--
+  A stand-in tool for checking the project bar (../workspace.js) in a
+  browser. It registers as User Story Map with a few made-up stories.
+  Serve the apps/ folder and open /shared/test/bar.html. Not part of the
+  site: apps/*/test is left out of the build.
+-->
+<nav class="site-bar" aria-label="avinashba.com">
+  <div class="site-bar__inner">
+    <a class="site-bar__home" href="../../story-map/">Check page <span>· project bar</span></a>
+  </div>
+</nav>
+<div class="ws-bar" id="ws-bar" hidden></div>
+
+<main class="wrap">
+  <h1>Project bar check page</h1>
+  <p class="hint">Storage key: <code id="fx-key"></code></p>
+  <p class="hint">Page project: <code id="fx-project"></code></p>
+  <p class="hint">Example or shared copy on screen: <strong id="fx-sample"></strong></p>
+  <p id="fx-note" class="status" role="status"></p>
+  <div class="toolbar">
+    <button type="button" id="fx-edit">Add a story and save</button>
+    <button type="button" id="fx-example">Show the example</button>
+    <button type="button" id="fx-back">Back to my work</button>
+    <button type="button" id="fx-handoff">Hand off from Notes to Stories</button>
+  </div>
+  <h2>Stories</h2>
+  <ol id="fx-items"></ol>
+  <h2>Saved value</h2>
+  <pre id="fx-data"></pre>
+</main>
+
+<script src="../workspace.js"></script>
+<script src="../handoff.js"></script>
+<script src="bar-fixture.js"></script>
+</body>
+</html>

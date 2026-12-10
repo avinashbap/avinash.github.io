@@ -33,8 +33,18 @@ RACI Chart Maker is one static web page with no server behind it. Your chart sta
 - Online: https://avinashba.com/apps/raci-chart/
 - Offline: download the repository (Code, then Download ZIP) and open `apps/raci-chart/index.html`.
 - The first time you open it, it shows the `feature-release` sample as a worked example. Press Start over to clear it and make your own.
-- After that, it opens with the chart you were working on, saved in this browser under the key `avinashba.raci-chart.v1`.
-- Link straight to a sample with `#sample=<id>`, for example `index.html#sample=monthly-reporting`. A sample link wins over saved work and leaves it alone: a sample is never saved by itself, and "Back to my work" in the example note brings your chart back. When you change a sample it becomes your chart, and the chart you had is copied to `avinashba.raci-chart.v1.backup` first, so Undo can bring it back. The ids are `feature-release`, `monthly-reporting` and `new-hire-onboarding`, defined in [`src/samples.js`](src/samples.js), along with the templates.
+- After that, it opens with the chart you were working on, saved in this browser under the key `avinashba.raci-chart.v1` for the project "My work". Other projects add their id to the key, such as `avinashba.raci-chart.v1.p-k3j9x2ab`. If the saved chart can't be read, the page says so and starts with an empty chart.
+- Link straight to a sample with `#sample=<id>`, for example `index.html#sample=monthly-reporting`. A sample link wins over saved work and leaves it alone: a sample is never saved by itself, and "Back to my work" in the example note brings your chart back. When you change a sample it becomes your chart, and the chart you had is copied to the backup key (the same key with `.backup` on the end, such as `avinashba.raci-chart.v1.backup`) first, so Undo can bring it back. The ids are `feature-release`, `monthly-reporting` and `new-hire-onboarding`, defined in [`src/samples.js`](src/samples.js), along with the templates.
+
+## Projects, sharing and comments
+
+The bar above the chart says which project you're working in. Your chart belongs to that project: pick another project, or make a new one, and the page shows that project's chart. Nothing is lost when you switch. "My work" is where everything saved before projects lives. My workspace lists every project and what's in it.
+
+- **Share** puts a copy of your chart in a link. Anyone you give the link to can open it and see everything in the chart. It opens like a sample: "This is a shared copy. It isn't saved until you change it." They can save it as a new project, put it in place of their own chart, or change it to make it their work (their earlier chart is kept, and Undo brings it back). The link carries the chart after the `#`, which browsers never send to a server. For a big chart, send the project file instead.
+- **Comments** can be about the whole chart, each task or each role. Go to jumps to the task's or role's name. Download comments to send them back to whoever shared the chart; they open the file with Open a comments file. Comments are off while a sample or shared copy is on screen.
+- **Project pack**: on My workspace, the project pack puts this chart (the table, the checks and the letters per role) together with the work from the project's other tools, in one document to print or copy.
+
+The project, sharing and comments come from [`../shared/workspace.js`](../shared/workspace.js). Without it, for example in a copy of this folder on its own, the tool works as before with "My work" only.
 
 ## Develop
 
@@ -47,14 +57,15 @@ node scripts/serve.mjs
 
 | File | What it does |
 | --- | --- |
-| `src/raci.js` | The chart model, the checks, the role summary, the exports, the paste import, the names from Stakeholder Map and saving in this browser. Pure functions with no DOM. |
+| `src/raci.js` | The chart model, the checks, the role summary, the exports, the paste import, the names from Stakeholder Map, saving in this browser, and the project parts: the summary for My workspace, what a comment can be about, the project pack (`pack`) and reading a share link. Pure functions with no DOM. |
 | `src/samples.js` | Made-up sample charts and the templates |
-| `../shared/import.js`, `../shared/handoff.js` | Shared with the other tools: column names and the Excel check, and hand-offs between tools. See [`../shared/README.md`](../shared/README.md). |
+| `../shared/workspace.js`, `../shared/import.js`, `../shared/handoff.js` | Shared with the other tools: projects, share links and comments, column names and the Excel check, and hand-offs between tools. See [`../shared/README.md`](../shared/README.md). |
 | `src/app.js` | The page. It builds everything with DOM methods, never `innerHTML`, because pasted rows are untrusted text. |
 | `styles.css` | The page's styles, light theme only, with a print layout |
 | `test/raci.test.js` | Tests for the model, checks, exports, import and every sample |
 | `test/import.test.js` | Tests for Jira and Azure DevOps columns, the own-CSV round trip of every sample and template, the hand-off from Stakeholder Map, the templates and the onboarding sample |
 | `test/storage.test.js` | Tests for saving and choosing what the page opens with, including blocked storage |
+| `test/workspace.test.js` | Tests for the key in each project, the summary, the comment items, the project pack for every sample and for bad data, share links and a saved chart that can't be read |
 | `scripts/serve.mjs` | A small local server for development, on port 4312 by default. It serves this folder only, so the shared scripts need a server started in `apps/` instead. |
 
 Contributions are welcome. Please keep the logic in `src/raci.js` and add a test for each change.

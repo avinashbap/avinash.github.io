@@ -8,6 +8,11 @@
  * notes as Markdown, a plain text email, an HTML snippet and CSV.
  *
  * Everything here is plain rules. Nothing is sent anywhere and no AI is used.
+ *
+ * Projects (see ../shared/workspace.js): the work is saved under the page's
+ * project, workInfo(work) is its title and summary for My workspace,
+ * commentItems(work) the groups and lines a comment can be about, and
+ * pack(saved) the notes for the project pack.
  */
 (function (root, factory) {
   const api = factory();
@@ -20,7 +25,11 @@
   const LABEL = { new: "New", improved: "Improved", fixed: "Fixed", internal: "Behind the scenes" };
   const AUDIENCES = ["customers", "team"];
   const MAX_ITEMS = 300;
-  const STORAGE_KEY = "avinashba.release-notes.v1";
+  const TOOL_ID = "release-notes";
+  // On a tool page the key belongs to the page's project (../shared/workspace.js
+  // loads first); "My work" and Node use the key the tool has always used.
+  const STORAGE_KEY = typeof AvinashWorkspace !== "undefined" && AvinashWorkspace && typeof AvinashWorkspace.key === "function"
+    ? AvinashWorkspace.key(TOOL_ID) : "avinashba.release-notes.v1";
   const BACKUP_KEY = `${STORAGE_KEY}.backup`;
   const STORAGE_VERSION = 1;
 
@@ -733,12 +742,15 @@
     return date ? `Released ${date}.` : "";
   }
 
-  function toMarkdown(work) {
-    const out = [`# ${mdEscape(heading(work))}`];
+  // level is the heading level of the title (1 by default); the groups are
+  // one level below it. The project pack uses 3.
+  function toMarkdown(work, level) {
+    const top = "#".repeat(level >= 1 && level <= 5 ? Math.round(level) : 1);
+    const out = [`${top} ${mdEscape(heading(work))}`];
     const i = intro(work);
     if (i) out.push("", mdEscape(i));
     for (const s of sections(work)) {
-      out.push("", `## ${s.label}`, "");
+      out.push("", `${top}# ${s.label}`, "");
       for (const l of s.lines) out.push(`- ${mdEscape(l)}`);
     }
     if (!sections(work).length) out.push("", "_Nothing to announce yet._");
@@ -882,8 +894,30 @@
     } catch (e) {
       return null;
     }
-    if (!isObject(data) || data.version !== STORAGE_VERSION || !isObject(data.work) || !Array.isArray(data.work.items)) return null;
-    return normalize(data.work);
+    return workFrom(data);
+  }
+
+  // The work in a value as it's stored ({ version, work }), already parsed:
+  // from storage, a project file or a share link, so untrusted. Returns the
+  // work, or null when it isn't release notes this version can read.
+  function workFrom(data) {
+    try {
+      if (!isObject(data) || data.version !== STORAGE_VERSION || !isObject(data.work) || !Array.isArray(data.work.items)) return null;
+      return normalize(data.work);
+    } catch (e) {
+      return null;
+    }
+  }
+
+  // What's saved under the key, as text, or null when nothing is.
+  function rawWork(storage) {
+    if (!storage) return null;
+    try {
+      const raw = storage.getItem(STORAGE_KEY);
+      return typeof raw === "string" ? raw : null;
+    } catch (e) {
+      return null;
+    }
   }
 
   function loadWork(storage) {
@@ -950,15 +984,21 @@
     return w;
   }
 
-  // A #sample=<id> link wins over saved work; then saved work; then the
-  // default sample as a worked example.
-  function startingPoint(hash, storage, samples, defaultId, today) {
+  // Shared work from a #share= link (the value it carries, as stored) wins;
+  // then a #sample=<id> link; then saved work; then the default sample as a
+  // worked example. Saved work that can't be read opens as an empty list
+  // ("damaged"), so the page can say so, not as the example.
+  function startingPoint(hash, storage, samples, defaultId, today, shared) {
+    const fromLink = shared === undefined || shared === null ? null : workFrom(shared);
+    if (fromLink) return { from: "shared", work: fromLink, sampleId: null };
     const list = Array.isArray(samples) ? samples : [];
     const linked = (String(hash || "").match(/^#sample=([\w-]+)$/) || [])[1];
     const sample = linked && list.find((s) => s.id === linked);
     if (sample) return { from: "link", work: fromSample(sample, today), sampleId: sample.id };
+    const raw = rawWork(storage);
     const saved = loadWork(storage);
     if (saved) return { from: isBlankWork(saved) ? "empty" : "saved", work: saved, sampleId: null };
+    if (raw !== null && raw.trim() !== "") return { from: "damaged", work: blankWork(), sampleId: null };
     const example = list.find((s) => s.id === defaultId);
     if (example) return { from: "example", work: fromSample(example, today), sampleId: example.id };
     return { from: "empty", work: blankWork(), sampleId: null };
@@ -983,6 +1023,58 @@
   }
 
   // ---------------------------------------------------------------------------
+  // Projects, sharing and comments (see ../shared/workspace.js)
+
+  // The release's name and a short count for My workspace:
+  // "Customer portal 2.4", "10 lines: 4 new, 2 improved, 2 fixed, 2 internal".
+  function workInfo(work) {
+    const w = normalize(work);
+    const title = [w.title, w.version].filter(Boolean).join(" ");
+    if (!w.items.length) return { title, summary: "No lines yet" };
+    const c = counts(w);
+    const parts = CATEGORIES.filter((k) => c[k]).map((k) => `${c[k]} ${k}`);
+    const summary = `${count(w.items.length, "line")}: ${parts.join(", ")}`;
+    return { title, summary: summary.length > 60 ? `${summary.slice(0, 59)}…` : summary };
+  }
+
+  // What a comment can be about: each group, then each line with words in
+  // it. A line's id comes from its ticket, or its original title (its text
+  // when it was added by hand), so a comment stays with its line when lines
+  // are moved or edited. index is where the line is now (-1 for a group).
+  function commentItems(work) {
+    const w = normalize(work);
+    const out = CATEGORIES.map((c) => ({ id: `group:${c}`, label: `The ${LABEL[c]} group`, index: -1, group: c }));
+    const seen = new Map();
+    w.items.forEach((it, i) => {
+      const words = it.text || it.original;
+      if (!words) return;
+      let id = (it.ref ? `ref:${it.ref}` : `line:${it.original || it.text}`).toLowerCase().slice(0, 190);
+      const n = (seen.get(id) || 0) + 1;
+      seen.set(id, n);
+      if (n > 1) id = `${id}~${n}`;
+      out.push({ id, label: it.ref ? `${words} (${it.ref})` : words, index: i, group: it.category });
+    });
+    return out;
+  }
+
+  // The notes for the project pack, as they'd be published: the heading,
+  // the opening line and each group, with a line on any internal items left
+  // out. saved is the value stored for this tool (untrusted). Returns
+  // { title, markdown }, or null when there are no lines. Never throws.
+  function pack(saved) {
+    try {
+      const w = workFrom(saved);
+      if (!w || !w.items.length) return null;
+      let markdown = toMarkdown(w, 3);
+      const hidden = hiddenCount(w);
+      if (hidden) markdown += `\n_${count(hidden, "internal line")} ${hidden === 1 ? "is" : "are"} left out for customers._\n`;
+      return { title: workInfo(w).title, markdown };
+    } catch (e) {
+      return null;
+    }
+  }
+
+  // ---------------------------------------------------------------------------
   // Helpers
 
   function text(v, max) {
@@ -1002,7 +1094,7 @@
   }
 
   return {
-    CATEGORIES, LABEL, AUDIENCES, MAX_ITEMS, STORAGE_KEY, BACKUP_KEY, STORAGE_VERSION, JARGON, PHRASES,
+    CATEGORIES, LABEL, AUDIENCES, MAX_ITEMS, TOOL_ID, STORAGE_KEY, BACKUP_KEY, STORAGE_VERSION, JARGON, PHRASES,
     blankWork, blankItem, normalize, normalizeItem,
     extractRef, stripPrefixes, classify, typeCategory, wordCategory, sentenceCase, isTitleCase, untitle, cleanTitle, rewrite,
     jargonIn, technicalFlags, markNotTechnical,
@@ -1010,7 +1102,8 @@
     setCategory, setText, resetText, setYouCanNow, addItem, addNewItems, removeItem, moveTarget, moveItem,
     sections, hiddenCount, formatDate, heading, intro, toMarkdown, toPlainText, toHTML, toHTMLDocument, toClipboardHTML, toClipboardText,
     toCSV, exportFile, counts, summaryLine,
-    openStorage, serializeWork, parseWork, loadWork, saveWork, isBlankWork, savedWork, backupWork, fromSample, startingPoint, todayString, addDays,
+    openStorage, serializeWork, parseWork, workFrom, rawWork, loadWork, saveWork, isBlankWork, savedWork, backupWork, fromSample, startingPoint, todayString, addDays,
+    workInfo, commentItems, pack,
     joinList, count,
   };
 });

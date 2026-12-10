@@ -48,6 +48,9 @@
   </div>
 </nav>
 <!-- site-bar:end -->
+<!-- workspace-bar:start -->
+<div class="ws-bar" id="ws-bar" hidden></div>
+<!-- workspace-bar:end -->
 
 <header class="site-header">
   <div class="wrap">
@@ -88,9 +91,16 @@
   <section class="block" aria-labelledby="story-title">
     <h2 id="story-title" tabindex="-1"><span class="step">1</span> Your story</h2>
     <div class="story-fields">
-      <div class="field name-field">
-        <label for="title">Short name</label>
-        <input type="text" id="title" autocomplete="off" placeholder="For example: Online checkout">
+      <div class="name-row">
+        <div class="field name-field">
+          <label for="title">Short name</label>
+          <input type="text" id="title" autocomplete="off" placeholder="For example: Online checkout">
+        </div>
+        <div class="field id-field">
+          <label for="story-id">Story ID (optional)</label>
+          <input type="text" id="story-id" autocomplete="off" maxlength="40" aria-describedby="story-id-hint" placeholder="For example: S-1">
+          <p class="hint" id="story-id-hint">Names the parent of the smaller stories in the backlog CSV and the story map.</p>
+        </div>
       </div>
       <div class="field">
         <label for="story">User story</label>
@@ -315,6 +325,9 @@
   </div>
 </footer>
 
+<!-- workspace-script:start -->
+<script src="../shared/workspace.js"></script>
+<!-- workspace-script:end -->
 <script src="../shared/handoff.js"></script>
 <script src="../shared/backlog.js"></script>
 <script src="src/splitter.js"></script>

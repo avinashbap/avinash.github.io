@@ -174,13 +174,17 @@ test("a first visit shows the example", () => {
   assert.deepEqual(startPlan("", throwingStorage, ids), example, "storage that throws");
 });
 
-test("malformed saved work is dropped and the example shows instead", () => {
+// Was "the example shows instead": the workspace spec asks for the empty tool
+// and a note, so the person knows their saved diagram couldn't be read.
+test("malformed saved work is dropped, and the tool starts empty with a note instead of the example", () => {
   const storage = memoryStorage({ [STORAGE_KEY]: '{"version":1,"text":' });
-  assert.equal(startPlan("", storage, ids).from, "example");
+  assert.deepEqual(startPlan("", storage, ids), { from: "saved", text: "", note: "unreadable" });
   assert.ok(!storage.data.has(STORAGE_KEY));
   const old = memoryStorage({ [STORAGE_KEY]: JSON.stringify({ version: 0, text: "A -> B" }) });
-  assert.equal(startPlan("", old, ids).from, "example");
+  assert.deepEqual(startPlan("", old, ids), { from: "saved", text: "", note: "unreadable" });
   assert.ok(!old.data.has(STORAGE_KEY));
+  // Nothing saved at all is still a first visit.
+  assert.equal(startPlan("", memoryStorage({ [STORAGE_KEY]: "  " }), ids).from, "example", "blank isn't unreadable work");
 });
 
 test("backupWork copies saved work that isn't blank to the backup key, and nothing else", () => {

@@ -12,6 +12,14 @@ Work out the hours your team really has this sprint, after days off, meetings an
 - **Stories from other tools**: [Prioritization Calculator](../prioritization/) can send its ranked items here as planned stories. They're added to your saved plan, or start a new plan when nothing is saved.
 - **Undo** brings back a removed person or story, the plan you had before Start over, an import, a hand-off or a sample, and your earlier work after you change a sample.
 
+## Projects, sharing and comments
+
+- **Projects.** The bar at the top shows which project this plan belongs to. Each project has its own plan; "My work" is the one you had before projects, under the same key. Switching project saves first, and nothing is lost. [My workspace](../workspace/) lists every project and what's in it, using the plan's name and a summary such as "5 people, 226.9 hours, forecast 31 points, 6 stories".
+- **Share** puts a copy of the plan in a link (after the `#`, so it never reaches a server). The link opens as a shared copy, like an example: it isn't saved until you change it, and the bar offers Save as a new project or Replace. Sharing is off while an example or shared copy is on screen.
+- **Comments** can be about the whole plan, a person or a planned story (by name, so a comment stays with them when the rows are reordered). Go to puts the cursor in that person's or story's name.
+- **Project pack**: My workspace can put this plan in one document with the rest of the project: the summary, the team's hours, the planned stories and the warnings (`Capacity.pack` in `src/capacity.js`).
+- A page opened with a share link shows the shared copy first, then stories sent from another tool, then a sample link, then your saved plan, then the example. Saved work that can't be read opens an empty plan with a note, not the example.
+
 ## Your data never leaves your computer
 
 Sprint Capacity Planner is one static web page with no server behind it. Your plan stays in your own browser.
@@ -26,7 +34,7 @@ Sprint Capacity Planner is one static web page with no server behind it. Your pl
 - Online: https://avinashba.com/apps/sprint-capacity/
 - Offline: download the repository (Code, then Download ZIP) and open `apps/sprint-capacity/index.html`.
 - The first time you open it, it shows the `five-person-team` sample as a worked example. Press Start over to clear it and make your own.
-- After that, it opens with the plan you were working on, saved in this browser under the key `avinashba.sprint-capacity.v1`.
+- After that, it opens with the plan you were working on, saved in this browser under the key `avinashba.sprint-capacity.v1` (in another project, `avinashba.sprint-capacity.v1.<project id>`).
 - Link straight to a sample with `#sample=<id>`, for example `index.html#sample=holiday-sprint`. A sample link wins over saved work and leaves it alone: "Back to my work" in the example note brings your plan back. When you change a sample, your earlier plan is copied to `avinashba.sprint-capacity.v1.backup` and Undo brings it back. The ids are `five-person-team`, `holiday-sprint` and `shared-team` (a part-time team shared with other work, with no past velocity yet), defined in [`src/samples.js`](src/samples.js).
 
 ## Develop
@@ -43,11 +51,13 @@ node scripts/serve.mjs
 | `src/capacity.js` | The plan model, the hours and points forecast, the warnings, the exports, importing planned stories (`importStories`, `fromHandoff`) and saving in this browser. Pure functions with no DOM. |
 | `src/samples.js` | Made-up sample plans |
 | `src/app.js` | The page. It builds everything with DOM methods, never `innerHTML`. |
+| `../shared/workspace.js` | Projects, share links and comments (shared by the tools; loads first) |
 | `../shared/import.js`, `../shared/handoff.js` | The import panel and reading rows, and receiving stories from another tool (shared by the tools) |
 | `styles.css` | The page's styles, light theme only, with a print layout |
 | `test/capacity.test.js` | Tests for the model, hours, forecast, warnings, exports and every sample |
 | `test/import.test.js` | Tests for Jira and Azure DevOps headers, Add and Replace, reading the CSV's stories back, stories sent by Prioritization, and the part-time team sample |
 | `test/storage.test.js` | Tests for saving and choosing what the page opens with, including blocked storage |
+| `test/workspace.test.js` | Tests for the project's storage key, the summary, the people and stories for comments, the project pack for every sample and for bad data, damaged saved work, and stories sent by Prioritization with an ID column |
 | `scripts/serve.mjs` | A small local server for development, on port 4324 by default |
 
 Contributions are welcome. Please keep the logic in `src/capacity.js` and add a test for each change.

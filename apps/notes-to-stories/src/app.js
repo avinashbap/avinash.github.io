@@ -12,6 +12,10 @@
  * A first visit opens a sample as a worked example. A sample is never saved
  * by itself: only once it's edited, and then the work saved before it is
  * kept in a backup and on the undo stack, so nothing is lost.
+ *
+ * Projects (../shared/workspace.js): the work is saved in this page's
+ * project, the project bar is shown, and a share link opens as a copy that
+ * behaves like a sample: shown, not saved, until it's changed.
  */
 (function () {
   "use strict";
@@ -20,14 +24,19 @@
   // Shared with the other tools (../shared/). A copy of this folder on its
   // own works without it: there's just no Next step box.
   const H = window.AvinashHandoff || null;
+  const W = window.AvinashWorkspace || null;
+  const TOOL = "notes-to-stories";
   const $ = (id) => document.getElementById(id);
   const DEFAULT_SAMPLE = "returns-workshop";
   const SAVE_DELAY = 400;
   const NOTE = {
     example: "This is an example, so you can see how it works. Start over to clear it and use your own.",
     saved: "Your work from last time is back. It's saved only in this browser, on this computer.",
+    shared: "This is a shared copy. It isn't saved until you change it.",
+    unreadable: "The work saved here couldn't be read, so Notes to Stories starts empty. It may be damaged, or from a newer version of this page.",
   };
   const ADOPTED = "This example is now your work. Your earlier work is kept: Undo brings it back.";
+  const ADOPTED_SHARED = "This shared copy is now your work. Your earlier work is kept: Undo brings it back.";
   const COPIED_FOR = 2000;
   const GROUP_HINT = {
     story: "Lines where someone needs, wants or must have something.",
@@ -42,9 +51,17 @@
   let saveTimer = null;
   let statusTimer = null;
   let sampleShowing = false;   // true while an unedited sample is on screen
+  let sharedShowing = false;   // …and that sample is a shared copy from a link
   let adoptNote = "";          // added to the next status message, see adoptSample
   const storage = N.openStorage(window);
   const undoStack = [];
+  // The project bar: null when there's no workspace or storage is blocked.
+  const bar = W ? W.register(TOOL, {
+    items: () => N.commentItems(work.items),
+    focusItem: focusItem,
+    isSample: () => sampleShowing,
+    flush: flushSave,
+  }) : null;
 
   for (const s of N.SAMPLES) $("sample").append(h("option", { value: s.id }, s.label));
   if (!N.hasBacklog) $("format").querySelector('option[value="backlog"]').remove();
@@ -82,12 +99,13 @@
     const kept = wasSample && keepEarlier("starting over");
     // Starting over from an example with no earlier work: Undo brings the
     // example back, still unsaved.
-    if (wasSample && !kept && hasWork()) addUndo("starting over", JSON.stringify(work), true);
+    if (wasSample && !kept && hasWork()) addUndo("starting over", JSON.stringify(work), true, sharedShowing);
+    sharedShowing = false;
     load(N.blankWork());
     history.replaceState(null, "", location.pathname + location.search);
     hideNote();
     saveNow();
-    say(`Started over with empty notes.${had ? " Undo brings back the old ones." : kept ? " Your earlier work is kept: Undo brings it back." : wasSample ? " Undo brings back the example." : ""}`);
+    say(`Started over with empty notes.${had ? " Undo brings back the old ones." : kept ? " Your earlier work is kept: Undo brings it back." : wasSample ? " Undo brings it back." : ""}`);
     $("notes").focus();
   }
 
@@ -96,6 +114,7 @@
     const mine = N.savedWork(storage);
     if (!mine) return;
     sampleShowing = false;
+    sharedShowing = false;
     load(mine);
     history.replaceState(null, "", location.pathname + location.search);
     hideNote();
@@ -109,9 +128,9 @@
     if (last.sample) {
       // The example comes back as it was: on screen, not saved.
       load(JSON.parse(last.json));
-      showSample();
+      showSample(last.shared);
       $("undo").disabled = undoStack.length === 0;
-      say(`Undid ${last.label}. The example is back; it isn't saved.`);
+      say(`Undid ${last.label}. The ${last.shared ? "shared copy" : "example"} is back; it isn't saved.`);
       return;
     }
     // What comes back is the user's own work, never a sample to keep apart.
@@ -295,7 +314,8 @@
   function card(item, n, list) {
     const id = item.id;
     const li = h("li", { class: "card", id: `card-${id}` });
-    const label = `${N.TYPE_LABELS[item.type]} ${n + 1}`;
+    // Stories show their ID (S-1 …), the one every export and hand-off uses.
+    const label = item.type === "story" ? `${N.TYPE_LABELS.story} ${N.storyId(n + 1)}` : `${N.TYPE_LABELS[item.type]} ${n + 1}`;
 
     const typeSel = h("select", { id: `${id}-type` });
     for (const t of N.TYPES) {
@@ -394,7 +414,18 @@
 
   function cardLabel(item) {
     const list = work.items.filter((i) => i.type === item.type);
-    return `${N.TYPE_LABELS[item.type]} ${list.indexOf(item) + 1}`;
+    const n = list.indexOf(item) + 1;
+    return item.type === "story" ? `${N.TYPE_LABELS.story} ${N.storyId(n)}` : `${N.TYPE_LABELS[item.type]} ${n}`;
+  }
+
+  // A comment's "Go to": the item's card, with the cursor in its first field.
+  function focusItem(commentId) {
+    const item = N.itemFor(work.items, commentId);
+    const box = item && $(`card-${item.id}`);
+    if (!box) return;
+    box.scrollIntoView({ block: "center" });
+    const first = box.querySelector(".card-body input") || box.querySelector("select");
+    if (first) first.focus();
   }
 
   function focusField(id, key) {
@@ -479,9 +510,11 @@
   // the undo stack, and the status line says so.
   function adoptSample() {
     if (!sampleShowing) return;
+    const shared = sharedShowing;
     sampleShowing = false;
-    if (!keepEarlier("using the example as your work")) return;
-    adoptNote = ADOPTED;
+    sharedShowing = false;
+    if (!keepEarlier(shared ? "using the shared copy as your work" : "using the example as your work")) return;
+    adoptNote = shared ? ADOPTED_SHARED : ADOPTED;
     say("");
     // A message from the same click (such as "Deleted.") is shown with it.
     setTimeout(() => (adoptNote = ""), 0);
@@ -497,18 +530,21 @@
     return true;
   }
 
-  // A sample is on screen and not saved. The note says so, with a way back
-  // to the saved work when there is some.
-  function showSample() {
+  // A sample (or a shared copy) is on screen and not saved. The note says
+  // so, with a way back to the saved work when there is some.
+  function showSample(shared) {
     sampleShowing = true;
-    showNote(NOTE.example);
+    sharedShowing = Boolean(shared);
+    showNote(sharedShowing ? NOTE.shared : NOTE.example);
     $("state-note-back").hidden = !N.savedWork(storage);
+    if (bar) bar.refresh();
   }
 
+  // Saved, and the project list told what's in it.
   function saveNow() {
     clearTimeout(saveTimer);
     saveTimer = null;
-    N.saveWork(storage, work);
+    if (N.saveWork(storage, work) && W) W.saved(TOOL, N.summary(work));
   }
 
   function flushSave() {
@@ -527,8 +563,8 @@
     addUndo(label, JSON.stringify(work));
   }
 
-  function addUndo(label, json, sample) {
-    undoStack.push({ label, json, sample: !!sample });
+  function addUndo(label, json, sample, shared) {
+    undoStack.push({ label, json, sample: !!sample, shared: !!(sample && shared) });
     if (undoStack.length > 100) undoStack.shift();
     $("undo").disabled = false;
   }
@@ -592,22 +628,48 @@
   // tool down after the first paint. Hide it first; the lines below show it
   // again when there is something to say.
   hideNote();
-  // Notes sent from another tool (#from=… in the address) are added after
-  // the notes saved in this browser, or become the notes when there are
-  // none. They're read once, so a reload doesn't add them again.
-  const incoming = H ? H.receive("notes-to-stories") : null;
-  const base = N.savedWork(storage) || N.blankWork();
-  const merged = incoming && incoming.format === "notes" ? N.mergeNotes(base, incoming.text, incoming.data && incoming.data.title) : null;
-  if (merged && merged.added) {
-    const from = H.TOOL_NAMES[incoming.from] || "another tool";
-    addUndo(`bringing in notes from ${from}`, JSON.stringify(base));
-    load(merged.work);
-    saveNow();
-    say(`Brought in ${merged.added} ${plural(merged.added, "note line")} from ${from} and sorted ${merged.added === 1 ? "it" : "them"}. Undo takes ${merged.added === 1 ? "it" : "them"} out again.`);
-  } else {
-    const start = N.startingPoint(location.hash, storage, N.SAMPLES, DEFAULT_SAMPLE);
-    load(start.work);
-    if (start.from === "example" || start.from === "link") showSample();
-    else if (start.from === "saved") showNote(NOTE.saved);
+  // What opens: a share link (#share=…), then notes sent from another tool
+  // (#from=…), then a sample link, then saved work, then the example.
+  start();
+
+  async function start() {
+    // A share link shows the shared work as a copy, like a sample: it's
+    // saved only once it's changed. The project bar offers to save it as a
+    // new project. A damaged link leaves the bar's message and opens as usual.
+    if (W && W.hasShare()) {
+      const shared = await W.receiveShare(TOOL);
+      const sharedCopy = shared ? N.sharedWork(shared.data) : null;
+      if (sharedCopy) {
+        load(sharedCopy);
+        showSample(true);
+        return;
+      }
+      if (shared) say("That link doesn't hold notes this page can open.", true);
+    }
+    // Notes sent from another tool are added after the notes saved in this
+    // browser, or become the notes when there are none. They're read once,
+    // so a reload doesn't add them again.
+    // Damaged saved work is noted first: reading it removes it.
+    const unreadable = N.isUnreadable(storage);
+    const incoming = H ? H.receive("notes-to-stories") : null;
+    const notes = incoming && incoming.format === "notes" ? incoming : null;
+    const base = notes ? N.savedWork(storage) || N.blankWork() : null;
+    const merged = notes ? N.mergeNotes(base, notes.text, notes.data && notes.data.title) : null;
+    if (merged && merged.added) {
+      const from = H.TOOL_NAMES[incoming.from] || "another tool";
+      addUndo(`bringing in notes from ${from}`, JSON.stringify(base));
+      load(merged.work);
+      saveNow();
+      say(`Brought in ${merged.added} ${plural(merged.added, "note line")} from ${from} and sorted ${merged.added === 1 ? "it" : "them"}. Undo takes ${merged.added === 1 ? "it" : "them"} out again.`);
+      if (unreadable) showNote(NOTE.unreadable);
+    } else {
+      let begin = N.startingPoint(location.hash, storage, N.SAMPLES, DEFAULT_SAMPLE);
+      if (unreadable && begin.from === "example") begin = { from: "unreadable", work: N.blankWork(), sampleId: null };
+      load(begin.work);
+      if (begin.from === "example" || begin.from === "link") showSample();
+      else if (begin.from === "saved") showNote(NOTE.saved);
+      else if (begin.from === "unreadable") showNote(NOTE.unreadable);
+    }
+    if (bar) bar.refresh();
   }
 })();

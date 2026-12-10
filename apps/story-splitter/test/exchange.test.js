@@ -19,6 +19,7 @@ test("a story from Story Checker becomes the story, its criteria and its title",
   const w = S.workFromStory("As a customer, I want to start a return, so that I don't have to phone the shop.\n- I can start a return within 30 days of delivery.\n- Opened earrings can't be returned.", { title: "Start a return", notes: "Ask about gift returns." }, "azure-devops");
   assert.deepEqual(w.input, {
     title: "Start a return",
+    id: "",
     story: "As a customer, I want to start a return, so that I don't have to phone the shop.",
     criteria: "I can start a return within 30 days of delivery.\nOpened earrings can't be returned.",
     notes: "Ask about gift returns.",
@@ -174,7 +175,7 @@ const app = fs.readFileSync(path.join(__dirname, "..", "src", "app.js"), "utf8")
 
 test("the page loads the shared hand-off and backlog scripts first", () => {
   const order = [...html.matchAll(/<script src="([^"]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(order, ["../shared/handoff.js", "../shared/backlog.js", "src/splitter.js", "src/samples.js", "src/app.js"]);
+  assert.deepEqual(order, ["../shared/workspace.js", "../shared/handoff.js", "../shared/backlog.js", "src/splitter.js", "src/samples.js", "src/app.js"]);
 });
 
 test("the export offers a backlog CSV for Jira or Azure DevOps, and a Next step box for the story map", () => {

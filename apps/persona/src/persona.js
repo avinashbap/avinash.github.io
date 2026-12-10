@@ -34,9 +34,20 @@
   const MAX_ITEMS = 40;
   const MAX_TEXT = 400;
 
-  const STORAGE_KEY = "avinashba.persona.v1";
+  // The key for the project this page is on (see ../shared/workspace.js).
+  // "My work" uses the key the tool used before projects; without
+  // workspace.js (in Node, or a copy of this folder on its own) that is
+  // always the key.
+  const LEGACY_KEY = "avinashba.persona.v1";
+  /* global AvinashWorkspace */
+  const STORAGE_KEY = typeof AvinashWorkspace !== "undefined" && AvinashWorkspace && typeof AvinashWorkspace.key === "function"
+    ? AvinashWorkspace.key("persona")
+    : LEGACY_KEY;
   const STORAGE_VERSION = 1;
   const BACKUP_KEY = `${STORAGE_KEY}.backup`;
+  // A stored value longer than this isn't read: it's more than a browser
+  // keeps for one site, so the tool never saved it.
+  const MAX_SAVED = 5000000;
 
   // Words that name a thing to build rather than an outcome a person wants.
   // They only count in feature-shaped wording (see featureWord): everyday
@@ -430,27 +441,36 @@
     return JSON.stringify({ version: STORAGE_VERSION, set: normalize(set) });
   }
 
+  // The personas in a stored value that has been read already, or null when
+  // it isn't one this version can open.
+  function workFrom(data) {
+    if (!isObject(data) || data.version !== STORAGE_VERSION || !isObject(data.set) || !Array.isArray(data.set.personas)) return null;
+    return normalize(data.set);
+  }
+
   function parseWork(raw) {
-    if (typeof raw !== "string" || !raw) return null;
+    if (typeof raw !== "string" || !raw || raw.length > MAX_SAVED) return null;
     let data;
     try {
       data = JSON.parse(raw);
     } catch (e) {
       return null;
     }
-    if (!isObject(data) || data.version !== STORAGE_VERSION || !isObject(data.set) || !Array.isArray(data.set.personas)) return null;
-    return normalize(data.set);
+    return workFrom(data);
   }
 
-  function loadWork(storage) {
-    if (!storage) return null;
+  // { set, damaged }: the saved personas, or null; damaged is true when
+  // something was saved but couldn't be read (it's removed, as loadWork
+  // always has).
+  function readSaved(storage) {
+    if (!storage) return { set: null, damaged: false };
     let raw;
     try {
       raw = storage.getItem(STORAGE_KEY);
     } catch (e) {
-      return null;
+      return { set: null, damaged: false };
     }
-    if (raw === null || raw === undefined) return null;
+    if (raw === null || raw === undefined) return { set: null, damaged: false };
     const set = parseWork(raw);
     if (!set) {
       try {
@@ -459,7 +479,11 @@
         // Ignored either way.
       }
     }
-    return set;
+    return { set, damaged: !set && String(raw).trim() !== "" };
+  }
+
+  function loadWork(storage) {
+    return readSaved(storage).set;
   }
 
   function saveWork(storage, set) {
@@ -505,15 +529,21 @@
     return JSON.stringify(normalize(set)) === JSON.stringify(normalize(blankSet()));
   }
 
-  // A #sample=<id> link wins over saved work; then saved work; then the
-  // default sample as a worked example.
-  function startingPoint(hash, storage, samples, defaultId) {
+  // The work from a share link wins (shared is the stored value it carries,
+  // when it's one this version can open); then a #sample=<id> link; then
+  // saved work; then the default sample as a worked example. Saved work that
+  // can't be read gives "damaged": the page starts empty and says so.
+  function startingPoint(hash, storage, samples, defaultId, shared) {
+    const fromLink = shared === undefined || shared === null ? null : workFrom(shared);
+    if (fromLink) return { from: "shared", set: fromLink, sampleId: null };
     const list = Array.isArray(samples) ? samples : [];
     const linked = (String(hash || "").match(/^#sample=([\w-]+)$/) || [])[1];
     const sample = linked && list.find((x) => x.id === linked);
     if (sample) return { from: "link", set: normalize(sample.set), sampleId: sample.id };
-    const saved = loadWork(storage);
+    const read = readSaved(storage);
+    const saved = read.set;
     if (saved) return { from: isBlankWork(saved) ? "empty" : "saved", set: saved, sampleId: null };
+    if (read.damaged) return { from: "damaged", set: blankSet(), sampleId: null };
     const example = list.find((x) => x.id === defaultId);
     if (example) return { from: "example", set: normalize(example.set), sampleId: example.id };
     return { from: "empty", set: blankSet(), sampleId: null };
@@ -753,6 +783,88 @@
   }
 
   // ---------------------------------------------------------------------------
+  // Projects (../shared/workspace.js): the line under the tool's name on My
+  // workspace, the things a comment can be about, and the project pack.
+
+  // "2 personas, 1 problem, 3 warnings" or "2 personas, all checks pass",
+  // at most 60 characters. Notes don't count: they're suggestions.
+  function workSummary(set) {
+    const s = normalize(set);
+    if (isBlankWork(s) || !s.personas.length) return "No personas yet";
+    const r = check(s);
+    const e = r.issues.filter((x) => x.level === "error").length;
+    const w = r.issues.filter((x) => x.level === "warning").length;
+    const parts = [count(s.personas.length, "persona")];
+    if (e) parts.push(count(e, "problem"));
+    if (w) parts.push(count(w, "warning"));
+    if (!e && !w) parts.push("all checks pass");
+    return parts.join(", ").slice(0, 60);
+  }
+
+  // Every section a comment can be about, in the order the editor shows them.
+  const SECTIONS = ["role", "basedOn", "quote", "context"].concat(LISTS);
+
+  // Each persona, then each of its sections. The id comes from the persona's
+  // name, so a comment stays with its persona when the order changes; a
+  // repeated name gets "#2". persona and field say where Go to goes.
+  function commentItems(set) {
+    const s = normalize(set);
+    const seen = new Map();
+    const out = [];
+    s.personas.forEach((p, i) => {
+      const name = personaName(p, i);
+      const base = `persona:${name.toLowerCase()}`;
+      const n = (seen.get(base) || 0) + 1;
+      seen.set(base, n);
+      const id = n > 1 ? `${base}#${n}` : base;
+      out.push({ id, label: name, persona: i, field: "label" });
+      for (const k of SECTIONS) out.push({ id: `${id}/${k}`, label: `${name}: ${TITLES[k]}`, persona: i, field: k });
+    });
+    return out;
+  }
+
+  // Text for the pack's Markdown: one line, with the characters that would
+  // turn into formatting or split a table cell escaped.
+  function mdSafe(v) {
+    return text(v, 2000).replace(/([\\`*_|])/g, "\\$1");
+  }
+
+  // The project pack's Markdown: each persona under a ### heading, its
+  // profile lists under #### headings and the empathy map as a table.
+  function packMarkdown(set) {
+    const s = normalize(set);
+    const out = [`${workSummary(s)}.`, ""];
+    s.personas.forEach((p, i) => {
+      out.push(`### ${mdSafe(personaName(p, i))}`, "");
+      if (p.role) out.push(`**Role:** ${mdSafe(p.role)}`, "");
+      if (p.context) out.push(`**Context:** ${mdSafe(p.context)}`, "");
+      out.push(`**Based on:** ${p.basedOn ? mdSafe(p.basedOn) : "_not recorded yet_"}`, "");
+      if (p.quote) out.push(`_“${mdSafe(p.quote)}”_`, "");
+      for (const k of PROFILE_LISTS) {
+        if (!p[k].length) continue;
+        out.push(`#### ${TITLES[k]}`, "", ...p[k].map((x) => `- ${mdSafe(x)}`), "");
+      }
+      out.push("#### Empathy map", "", "| Part | Notes |", "| --- | --- |");
+      for (const k of MAP_LISTS) out.push(`| ${TITLES[k]} | ${p[k].length ? p[k].map(mdSafe).join("; ") : "_none yet_"} |`);
+      out.push("");
+    });
+    return out.join("\n").trimEnd() + "\n";
+  }
+
+  // This tool's part of the project pack: { title, markdown }, or null when
+  // there's nothing to show. saved is the stored value (parsed or not); it
+  // may come from a file or a link, so it's checked first. Never throws.
+  function pack(saved) {
+    try {
+      const set = typeof saved === "string" ? parseWork(saved) : workFrom(saved);
+      if (!set || !set.personas.length || isBlankWork(set)) return null;
+      return { title: set.name, markdown: packMarkdown(set) };
+    } catch (e) {
+      return null;
+    }
+  }
+
+  // ---------------------------------------------------------------------------
   // Helpers
 
   function isObject(x) {
@@ -775,7 +887,8 @@
     initials, personaName, isEmptyPersona,
     words, stem, featureWord, isFeatureGoal, matchingGoal, check, summaryLine, lineRange,
     toMarkdown, toCSV, csvCell, escapeHTML, toHTML, toPlainText,
-    openStorage, serializeWork, parseWork, loadWork, saveWork, saveBackup, clearBackup, keepableWork, isBlankWork, startingPoint,
+    openStorage, serializeWork, workFrom, parseWork, readSaved, loadWork, saveWork, saveBackup, clearBackup, keepableWork, isBlankWork, startingPoint,
+    workSummary, SECTIONS, commentItems, packMarkdown, pack,
     joinList,
     IMPORT_FIELDS, SECTION_WORDS, sectionKey, unguard, importRows,
     HANDOFF_FROM, HANDOFF_TO, HANDOFF_BUTTON, storyRole, article, goalPhrase, storyLine, storiesFor, handoffPayload,

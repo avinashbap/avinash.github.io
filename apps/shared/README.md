@@ -1,24 +1,27 @@
 # Shared files for the tools
 
-The tools in `apps/` share a stylesheet and three small scripts. Each script is a plain `<script src>` file with no dependencies: it works on the site and from a downloaded copy opened as a file, makes no network requests and saves nothing by itself. Each defines one global in the browser and `module.exports` in Node, so the tools' tests can `require` it.
+The tools in `apps/` share a stylesheet and four small scripts. Each script is a plain `<script src>` file with no dependencies: it works on the site and from a downloaded copy opened as a file and makes no network requests. Only `workspace.js` saves anything itself (the list of projects, notes on each tool's work, and comments). Each defines one global in the browser and `module.exports` in Node, so the tools' tests can `require` it.
 
 | File | Global | What it does |
 | --- | --- | --- |
-| `tools.css` | | The site's fonts and colours, the bar, notes, feedback box and More free tools list, the import panel (`.imp-`) and the Next step box (`.handoff-`) |
+| `tools.css` | | The site's fonts and colours, the bar, notes, feedback box and More free tools list, the import panel (`.imp-`), the Next step box (`.handoff-`) and the project bar (`.ws-`) |
+| `workspace.js` | `AvinashWorkspace` | Projects, share links and comments: which project a page saves to, the project bar, and the files that carry a project, every project or a set of comments |
 | `import.js` | `AvinashImport` | Reads pasted or opened rows, matches columns to a tool's fields, reads levels such as High or 80%, and draws the import panel |
 | `handoff.js` | `AvinashHandoff` | Sends a result from one tool to another in the same browser |
 | `backlog.js` | `AvinashBacklog` | Writes stories and tasks as a CSV that Jira or Azure DevOps can import |
+| `markdown.js` | `AvinashMarkdown` | `toHtml(md)` turns the small Markdown the tools write (headings from `###`, paragraphs, lists, tables with a header row, bold, italic, code, fences, quotes) into HTML for the project pack on My workspace. Everything is escaped: no raw HTML, no links; it never throws. Tested in `test/markdown.test.js`, with escaping and injection cases |
 
 Load them before the tool's own scripts:
 
 ```html
+<script src="../shared/workspace.js"></script>
 <script src="../shared/import.js"></script>
 <script src="../shared/handoff.js"></script>
 <script src="../shared/backlog.js"></script>
 <script src="src/app.js"></script>
 ```
 
-The pages' Content Security Policy (`script-src 'self'`) already allows them.
+`workspace.js` must come first: a tool's storage key depends on the page's project, and the page's project is settled when `workspace.js` loads. `tools/apps-chrome.mjs` writes that line (the `workspace-script` block) and the bar's placeholder (`workspace-bar`) into every tool page. The pages' Content Security Policy (`script-src 'self'`) already allows them.
 
 ## import.js
 
@@ -67,6 +70,89 @@ A tool can hand its result to another tool. The contract:
 
 `accept(json, toolId, now)` is the pure check behind `receive`, and `url(to, from, protocol)` the address `send` opens, for tests. The payload never leaves the browser: it's in local storage for the moment between two pages of the same site.
 
+## workspace.js: projects, share links and comments
+
+Everything stays in this browser. A share link carries a copy of one tool's work after the `#`, which browsers never send to a server; a file only leaves the computer when the person downloads it.
+
+### Storage
+
+All keys start `avinashba.`.
+
+| Key | What it holds |
+| --- | --- |
+| `avinashba.workspace.v1` (`INDEX_KEY`) | `{ v: 1, active, author, backupAt, projects: [{ id, uid, name, created }] }` |
+| `dataKey(tool, id)` | The tool's own saved work, in its own shape |
+| `dataKey(tool, id) + ".backup"` | Earlier work, kept when something replaced it |
+| `dataKey(tool, id) + ".meta"` | `{ updated, title, summary, from: [{ tool, at }] }` (the last five hand-offs) |
+| `dataKey(tool, id) + ".comments"` | `[{ id, about: { id, label } \| null, text, author, at, resolved, resolvedAt }]` |
+
+- `dataKey(tool, "default")` is `avinashba.<tool>.v1`, the key every tool used before projects, so work saved then is simply in the project "My work". Other projects add their id: `avinashba.<tool>.v1.<id>`.
+- `id` is the local id used in keys: `"default"`, or `"p-"` and 8 letters and digits. `uid` is the project's identity in files and links, so comments sent back find the right project. New projects have `id === uid`; "My work" gets a random uid when the index is first made.
+- `readIndex` never throws. A missing or garbled index becomes a fresh one with "My work"; projects with bad ids are left out; work, a backup or comments saved under an id the index doesn't list comes back as "Recovered project". The repaired index is written back, so the "My work" uid stays the same. No work is deleted.
+- `author` is the name last typed in a comment form. `backupAt` is when every project was last downloaded.
+- `resolvedAt` is when a comment was last resolved or reopened; merging takes the newer state.
+- A tool has work in a project when its data key exists and isn't blank. Deleting a project removes all four keys for every tool; "My work" can only be cleared.
+
+### Pure functions
+
+They take a `storage` object like `localStorage` (`getItem`, `setItem`, `removeItem`, `key`, `length`) and an optional `now` (a number, a `Date` or an ISO date), so the tests run them in Node with a stand-in. Bad stored data is read as empty, never thrown. Functions that change something throw an `Error` with a plain message when they can't (for example "Give the project a name." or "This browser didn't let the page save…").
+
+- `INDEX_KEY`, `DEFAULT_ID` (`"default"`), `DEFAULT_NAME` (`"My work"`), `LIMITS` (the caps below).
+- `TOOLS`: the 22 hosted tools, frozen, in stage order: `{ id, name, stage, global, scripts }`. `global` is the tool's browser global (`StoryMap`, `Prio`, …) and `scripts` its own files as listed in its `index.html`, in order, without `src/app.js`, so a page can load a tool's core code. `STAGES`: `{ id, label, hint }` for discover, define, plan and deliver. `toolById(id)` returns a tool or `null`.
+- `dataKey(tool, projectId)`, `readIndex(storage, now?)`, `writeIndex(storage, index)` (cleans the index, saves it and returns it).
+- `createProject(storage, name, now?)` returns `{ id, uid, name, created }`. The name is trimmed to one line of at most 80 characters; a name already used gets " (2)", " (3)" and so on. It doesn't switch to the new project.
+- `renameProject(storage, id, name)`, `deleteProject(storage, id)` and `clearProject(storage, id)` (both return how many keys were removed), `setActive(storage, id)` (`true`, or `false` for an unknown project).
+- `toolState(storage, tool, id)` returns `{ hasWork, bytes, meta, comments }`. `projectSummary(storage, id)` returns `{ project, active, updated, bytes, withWork, openComments, tools }`, where `tools` has all 22 as `{ id, name, stage, hasWork, bytes, meta, comments, openComments }` (the last two are counts), or `null` for an unknown project. `readMeta(storage, tool, id)` returns the clean meta or `null`.
+- `recordSaved(storage, tool, id, { title, summary }, now?)` writes the meta and keeps `from`. `recordArrival(storage, tool, id, fromTool, now?)` adds a hand-off to `from`.
+- `comments(storage, tool, id)`, `addComment(storage, tool, id, { about, text, author }, now?)`, `setResolved(storage, tool, id, commentId, resolved, now?)` (the comment, or `null`), `deleteComment(storage, tool, id, commentId)` (`true` when it was there).
+- `toProjectFile(storage, id, now?)` returns `{ format: "avinashba-project", v: 1, exported, project: { uid, name }, tools: { <tool>: { data, meta, comments } } }` with the tools that have work or comments (`data` is `null` for comments only, and for work that can't be read).
+- `toWorkspaceFile(storage, now?)` returns `{ format: "avinashba-workspace", v: 1, exported, projects: [<project file>] }` and sets `backupAt` in the index.
+- `toCommentsFile(storage, id, now?)` returns `{ format: "avinashba-comments", v: 1, exported, project: { uid, name }, author, comments: { <tool>: [ … ] } }`.
+- `parseFile(text)` returns `{ kind: "project" | "workspace" | "comments", value }` or throws a plain `Error`. It refuses text over 10 MB, anything that isn't one of the three formats, a newer `v`, a tool these pages don't have, and data, notes or comments of the wrong type (data must be an object, an array or `null`). Text is capped (names 80 characters, titles 200, summaries 120, comments 2,000, 500 comments a tool), broken comments are dropped and unknown fields are left out.
+- `importProject(storage, projectFile, mode, now?)` returns `{ project, tools, backups }`. `"new"` adds the project with the file's uid when no project here has it, otherwise with a new one (a repeated name gets " (2)"). `"update"` finds the project with the file's uid and replaces its work tool by tool, keeping each tool's old work as its `.backup`; tools not in the file are left alone and comments are merged. It throws when there's no project to update.
+- `mergeComments(storage, commentsFile, now?)` returns `{ project, added, updated }`: it adds comments it hasn't got (by comment id, so the same file twice adds nothing) and takes a resolved or reopened state that's newer than its own. It throws when no project here has the file's uid.
+- `encodeShare(object)` resolves to `"z."` and base64url of the deflate-raw JSON, or `"j."` and base64url of the JSON where the browser has no `CompressionStream`. `decodeShare(text)` resolves to the object, or rejects with a plain `Error` for a damaged or cut link, more than 3 MB once unpacked, more than 200,000 characters, or a browser that can't unpack it. A full stop or bracket pasted on the end is ignored.
+- `makeShare({ tool, data, title, project, author }, now?)` is what a link carries: `{ format: "avinashba-share", v: 1, tool, title, project: { uid, name }, author, at, data }`. `readShare(value)` checks it: a known tool and `data` an object or array, or `null`.
+- `usage(storage)` returns `{ bytes, keys }` for the `avinashba.` keys, at two bytes a character. `shortDate(iso, withYear?)` gives "10 Dec", or "4 Mar 2025" outside this year.
+
+### The page
+
+In the browser the page's project is settled when the script loads, before anything else:
+
+1. `?project=<id>` in the address makes that project active and leaves the address (`history.replaceState`). An unknown id leaves the active project as it was, and the bar says so.
+2. `#from=<tool>` with a fresh hand-off payload (`avinashba.handoff`) for this page that carries `project` uses that project and makes it active, so a hand-off never lands in another project. The payload stays for `AvinashHandoff.receive`.
+
+Then:
+
+- `key(tool)`: the data key for this page's project. Use it for the tool's `STORAGE_KEY`; the backup key stays `STORAGE_KEY + ".backup"`.
+- `project()`: `{ id, uid, name }` of this page's project. `storage()`: `localStorage`, or `null` when it's blocked.
+- `saved(tool, { title, summary })`: call after every save. It writes the meta at most once a second, always after the last call, and when the page is hidden or left.
+- `register(tool, { items, focusItem, isSample, flush, saves })`: shows the project bar; returns `{ refresh }`, or `null` when storage is blocked or the tool isn't in `TOOLS`. `items()` lists `[{ id, label }]` a comment can be about (500 at most); `focusItem(id)` scrolls to one and focuses it; `openShared(data, info)` shows shared work as an unsaved copy (the tool's sample mode); `isSample()` is true while an example or shared copy is on screen; `flush()` saves anything pending (called before switching project and before sharing). Every callback is optional and wrapped, so a throwing callback doesn't break the bar. `saves: false` is for a tool that keeps nothing it loads (Compare Two Exports): the Share panel and the switch messages say so, and only comments are kept. The tool itself reads a `#share=` link at start-up with `receiveShare` and shows it in its sample mode; `openShared` is not called by the bar. A `#share=` link pasted into a page that is already open reloads it.
+- `refresh()`: draws the bar again. The bar also looks again after clicks, edits, `saved()` and changes in other tabs, so tools rarely need it.
+- `hasShare()`: `true` when the address has `#share=`. `receiveShare(tool)` takes `#share=…` out of the address and resolves to `{ data, title, project: { uid, name }, author, at }`, or `null` when the link is damaged or for another tool; the bar says which, with a link to the right tool.
+- `noteArrival(fromTool, toTool)`: `AvinashHandoff.receive` calls it, for the "Came from" link.
+- `requestPersist()`: asks the browser to keep the site's storage (`navigator.storage.persist()`), without waiting.
+
+Loaded on a page that never calls `register`, the script only settles the project (and writes the index the first time); the bar stays hidden.
+
+### The project bar
+
+`register` fills `<div class="ws-bar" id="ws-bar">` and gives it `role="region"` and the label "Project". Everything is built with `textContent`.
+
+| Part | id / class | What it does |
+| --- | --- | --- |
+| Project list | `#ws-project` (`.ws-select`), label "Project" | The projects, then "New project…". Choosing another project asks first (`#ws-switch`: "Switch this page to “X”? Nothing is lost…", `#ws-switch-go`, `#ws-switch-cancel`), so moving through the list with the keyboard doesn't reload the page. Switching saves, makes it active and reloads without the `#` part. |
+| New project form | `#ws-new`, `#ws-new-name`, `#ws-new-create`, `#ws-new-cancel`, `#ws-new-status` | Creates the project, asks the browser to keep the storage, saves, switches and reloads. |
+| Came from | `#ws-from` (`.ws-from`) | "Came from Notes to Stories · 10 Dec", a link to that tool in this project; only after a hand-off. |
+| Share | `#ws-share-button` (`aria-expanded`), panel `#ws-share` | The link in a read-only field (`#ws-share-link`), Copy link (`#ws-share-copy`; without clipboard access it selects the link and says to press Ctrl+C), the length (`#ws-share-length`), a warning over 8,000 characters and no link over 200,000 (`#ws-share-warn`), and Download the project file (`#ws-share-file`). While an example or shared copy is on screen, or nothing is saved, the panel says why instead of showing a link (`#ws-share-reason`). |
+| Comments | `#ws-comments-button` ("Comments (n)", n open), panel `#ws-comments` | Open comments first, newest first, each with About (and Go to when the item is still there), text, author, date, Resolve or Reopen, and Delete with a confirm step. The add form (`#ws-comment-about`, `#ws-comment-text`, `#ws-comment-author`, `#ws-comment-add`); Download comments to send back (`#ws-comments-download`) and Open a comments file (`#ws-comments-open`). Off while an example or shared copy is on screen (`#ws-comments-reason`). |
+| My workspace | `#ws-home` | `../workspace/` |
+| Notes | `#ws-status` (`role="status"`), `#ws-notice`, `#ws-tab-note`, `#ws-shared-note` | Results, including the one after a reload; a link that couldn't be opened or an unknown project; "You switched to “X” in another tab…" with Switch here too (`#ws-tab-switch`); "Shared with you: …" with Save as a new project (`#ws-shared-new`) and Replace my … (`#ws-shared-replace`, with a confirm step when there's work to replace). |
+
+Escape closes a panel (focus goes back to its button), the new project form or the switch question. Opening a panel moves focus to its heading. The look is in `tools.css` (`.ws-`): one row that wraps on narrow screens, 44-pixel controls on phones and touch screens, and nothing in print.
+
+Shared work: after `receiveShare` gives data and the tool shows it with `openShared`, the bar's note offers Save as a new project (a project with the link's uid and name when that uid is free here, otherwise a new uid and the name with " (shared)"; it's made active and the page reloads) and Replace my … in “project” (the current work goes to `.backup`, the shared work is saved and the page reloads, saying Undo isn't available but the backup is kept). The note shows while `isSample()` is true.
+
 ## backlog.js
 
 - `TARGETS` is `[{ id: "jira", label: "Jira" }, { id: "azure-devops", label: "Azure DevOps" }]`.
@@ -88,5 +174,8 @@ node --test
 | `test/import.test.js` | Reading tab, comma and semicolon text, quotes, line breaks, the byte-order mark, unclosed quotes; Jira and Azure DevOps headers; records and skipped rows; levels |
 | `test/handoff.test.js` | Payloads, the age and tool checks, sending and receiving with a stand-in window, and that `TOOL_NAMES` matches the folders in `apps/` |
 | `test/backlog.test.js` | Both CSV shapes, quoting, criteria, labels and tags, priorities, titles, and reading a backlog CSV back with `import.js` |
+| `test/workspace.test.js` | `TOOLS` against `_data/tools.yml` and each tool page's scripts and bar, keys, index repair, projects, notes, comments and merging, the three files, `parseFile` refusals, `importProject`, share links (both kinds, damaged and oversized) |
 
-The panel needs a browser; check it by opening a tool that uses it.
+`test/handoff.test.js` also checks that a payload carries the sender's project and that `receive` tells the workspace where it came from.
+
+The import panel and the project bar need a browser. Check the panel by opening a tool that uses it. For the bar, serve the `apps/` folder with any static file server and open `/shared/test/bar.html`: a stand-in tool (`test/bar-fixture.js`) that registers as User Story Map with a few made-up stories. `node --test` also runs that file; outside a browser it does nothing.

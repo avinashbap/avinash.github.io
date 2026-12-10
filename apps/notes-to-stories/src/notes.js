@@ -28,8 +28,19 @@
  *   itemText(item)                 one line for any item
  *   missingParts(item)             which placeholders a story still has
  *   counts(items)                  how many of each type
+ *   storyId(n), storyIds(items)    stories are numbered S-1, S-2 … in the
+ *                                  order they're listed; storyIds maps each
+ *                                  story item to its ID
+ *   summaryText(items)             "5 stories, 2 decisions, 3 action items" (≤ 60 characters)
+ *   commentItems(items)            [{ id, label }]: the stories, decisions,
+ *                                  action items and questions a comment can be
+ *                                  about ("S-1", "decision-2" …)
+ *   itemFor(items, id)             the item a comment id points at, or null
  *   toMarkdown(items, title), toCSV(items), toPlainText(items, title)
- *   csvRows(items)                 the CSV as rows of cells, header first
+ *   packMarkdown(items)            the stories and notes for a project pack:
+ *                                  ### headings, lists and bold only
+ *   csvRows(items)                 the CSV as rows of cells, header first,
+ *                                  with the story ID in the first column
  *   toTSV(items)                   the same rows, tab-separated, for pasting into Excel
  *   toHTML(items, title)           the stories and notes as a clean HTML fragment
  *   toHTMLTable(items)             the CSV rows as an HTML table
@@ -41,13 +52,15 @@
  * Hand-offs to other tools (see ../shared/handoff.js) and the backlog CSV
  * (../shared/backlog.js):
  *   storiesText(items)             the stories as Story Checker reads them,
- *                                  one per paragraph
- *   storyMapCSV(items)             Activity,Step,Story,Release with a row per story
- *   prioritizationCSV(items)       Item,Notes with a row per story
+ *                                  one per paragraph: "S-1: As a …"
+ *   storyMapCSV(items)             ID,Activity,Step,Story,Release with a row per story
+ *   prioritizationCSV(items)       ID,Item,Notes with a row per story
  *   handoffPayload(to, items, title)  what to send to "story-checker",
  *                                  "story-map" or "prioritization", or null
  *                                  when there are no stories
- *   backlogItems(items)            stories and action items as backlog items
+ *   backlogItems(items)            stories and action items as backlog items;
+ *                                  a story's ID goes in its labels (Jira) or tags
+ *                                  (Azure DevOps)
  *   toBacklogCSV(items, target)    a CSV Jira ("jira") or Azure DevOps
  *                                  ("azure-devops") can import, or "" when
  *                                  ../shared/backlog.js isn't there
@@ -364,6 +377,63 @@
     return c;
   }
 
+  // Stories are numbered in the order they're listed: S-1, S-2 … The same
+  // number shows on the card, in every export and in what Next step sends,
+  // so a story can be found again in Story Checker or a backlog.
+  function storyId(n) {
+    return `S-${n}`;
+  }
+
+  function storyIds(items) {
+    const ids = new Map();
+    for (const it of items || []) if (it && it.type === "story") ids.set(it, storyId(ids.size + 1));
+    return ids;
+  }
+
+  // What a comment can be about: each story by its ID, and each decision,
+  // action item and question by its place in its list, as the cards number
+  // them. Other notes aren't in any export, so they're left out.
+  const COMMENT_TYPES = { decision: "Decision", action: "Action item", question: "Open question" };
+
+  function commentItems(items) {
+    const ids = storyIds(items);
+    const seen = { decision: 0, action: 0, question: 0 };
+    const out = [];
+    for (const it of items || []) {
+      if (!it) continue;
+      if (it.type === "story") out.push({ id: ids.get(it), label: `${ids.get(it)}: ${storyText(it, { omitEmptyBenefit: true })}` });
+      else if (COMMENT_TYPES[it.type]) {
+        const n = ++seen[it.type];
+        out.push({ id: `${it.type}-${n}`, label: `${COMMENT_TYPES[it.type]} ${n}: ${itemText(it)}` });
+      }
+    }
+    return out;
+  }
+
+  function itemFor(items, id) {
+    const ids = storyIds(items);
+    const seen = { decision: 0, action: 0, question: 0 };
+    for (const it of items || []) {
+      if (!it) continue;
+      if (it.type === "story" ? ids.get(it) === id : COMMENT_TYPES[it.type] && `${it.type}-${++seen[it.type]}` === id) return it;
+    }
+    return null;
+  }
+
+  // "5 stories, 2 decisions, 3 action items, 1 question", for the list of
+  // projects. Kept to 60 characters by leaving parts off the end.
+  function summaryText(items) {
+    const c = counts(items);
+    const parts = [];
+    if (c.story) parts.push(`${c.story} ${c.story === 1 ? "story" : "stories"}`);
+    if (c.decision) parts.push(`${c.decision} ${c.decision === 1 ? "decision" : "decisions"}`);
+    if (c.action) parts.push(`${c.action} ${c.action === 1 ? "action item" : "action items"}`);
+    if (c.question) parts.push(`${c.question} ${c.question === 1 ? "question" : "questions"}`);
+    if (!parts.length && c.note) parts.push(`${c.note} ${c.note === 1 ? "note" : "notes"}`);
+    while (parts.join(", ").length > 60) parts.pop();
+    return parts.join(", ");
+  }
+
   const SECTIONS = [
     ["story", "User stories"],
     ["decision", "Decisions"],
@@ -384,7 +454,7 @@
     const stories = ofType(items, "story");
     if (stories.length) {
       lines.push("", "## User stories");
-      for (const it of stories) lines.push("", mdEscape(storyText(it)));
+      stories.forEach((it, n) => lines.push("", `${storyId(n + 1)}: ${mdEscape(storyText(it))}`));
     }
     const rest = SECTIONS.filter(([type]) => type !== "story" && ofType(items, type).length);
     if (rest.length) lines.push("", "## Notes");
@@ -402,6 +472,38 @@
     return String(s).replace(/([\\`*_|<>])/g, "\\$1");
   }
 
+  // For the project pack on My workspace: the same sections as the Markdown
+  // export, under ### headings, with no title (the pack has its own) and
+  // plain lists (no checkboxes). Other notes are counted, not listed.
+  function packMarkdown(items) {
+    const out = [];
+    const stories = ofType(items, "story");
+    if (stories.length) {
+      out.push("### User stories", "");
+      stories.forEach((it, n) => out.push(`- **${storyId(n + 1)}**: ${packEscape(storyText(it))}`));
+      out.push("");
+    }
+    for (const [type, heading] of SECTIONS) {
+      if (type === "story") continue;
+      const list = ofType(items, type);
+      if (!list.length) continue;
+      out.push(`### ${heading}`, "");
+      for (const it of list) {
+        if (type === "action") out.push(`- **${packEscape(tidy(it.owner) || PLACEHOLDER.owner)}**: ${packEscape(tidy(it.text))}`);
+        else out.push(`- ${packEscape(tidy(it.text))}`);
+      }
+      out.push("");
+    }
+    const notes = counts(items).note;
+    if (notes) out.push(`_${notes} other ${notes === 1 ? "note" : "notes"} left out._`, "");
+    return out.join("\n").replace(/\n+$/, "\n");
+  }
+
+  // The pack's Markdown escapes square brackets too, so text can't look like a link.
+  function packEscape(s) {
+    return mdEscape(s).replace(/([[\]])/g, "\\$1");
+  }
+
   // A cell a spreadsheet would run as a formula gets a leading ' instead.
   function guard(v) {
     const s = String(v === undefined || v === null ? "" : v);
@@ -414,7 +516,7 @@
   }
 
   const CSV_TYPES = { story: "User Story", action: "Task" };
-  const CSV_HEADER = ["Work Item Type", "Title", "Description", "Role", "Goal", "Benefit", "Owner", "Notes"];
+  const CSV_HEADER = ["ID", "Work Item Type", "Title", "Description", "Role", "Goal", "Benefit", "Owner", "Notes"];
 
   // The meeting's decisions and open questions, one per line, for the Notes
   // column. They aren't work items, so they don't get rows of their own.
@@ -424,16 +526,18 @@
   }
 
   // Stories become User Stories and action items become Tasks, the work item
-  // types Jira and Azure DevOps know. Every row carries the meeting's
-  // decisions and open questions in Notes.
+  // types Jira and Azure DevOps know. Stories have their ID (S-1 …) in the
+  // first column. Every row carries the meeting's decisions and open
+  // questions in Notes.
   function csvRows(items) {
     const rows = [CSV_HEADER.slice()];
     const notes = meetingNotes(items);
+    const ids = storyIds(items);
     for (const it of items || []) {
       if (it.type === "story") {
-        rows.push([CSV_TYPES.story, shortTitle(it.goal || it.text), storyText(it, { omitEmptyBenefit: true }), it.role, it.goal, it.benefit, "", notes]);
+        rows.push([ids.get(it), CSV_TYPES.story, shortTitle(it.goal || it.text), storyText(it, { omitEmptyBenefit: true }), it.role, it.goal, it.benefit, "", notes]);
       } else if (it.type === "action") {
-        rows.push([CSV_TYPES.action, shortTitle(it.text), it.text, "", "", "", it.owner, notes]);
+        rows.push(["", CSV_TYPES.action, shortTitle(it.text), it.text, "", "", "", it.owner, notes]);
       }
     }
     return rows;
@@ -462,7 +566,7 @@
       const list = ofType(items, type);
       if (!list.length) continue;
       lines.push("", heading.toUpperCase());
-      list.forEach((it, n) => lines.push(`${n + 1}. ${itemText(it)}`));
+      list.forEach((it, n) => lines.push(type === "story" ? `${storyId(n + 1)}: ${itemText(it)}` : `${n + 1}. ${itemText(it)}`));
     }
     return lines.join("\n") + "\n";
   }
@@ -479,8 +583,8 @@
     for (const [type, heading] of SECTIONS) {
       const list = ofType(items, type);
       if (!list.length) continue;
-      const tag = type === "story" ? "ol" : "ul";
-      out.push(`<h3>${escapeHtml(heading)}</h3>`, `<${tag}>${list.map((it) => `<li>${itemHtml(it)}</li>`).join("")}</${tag}>`);
+      // Stories carry their ID, so they're a plain list rather than numbered twice.
+      out.push(`<h3>${escapeHtml(heading)}</h3>`, `<ul>${list.map((it, n) => `<li>${type === "story" ? `<b>${storyId(n + 1)}</b>: ` : ""}${itemHtml(it)}</li>`).join("")}</ul>`);
     }
     return out.join("\n");
   }
@@ -538,12 +642,13 @@
 
   const TOOL_ID = "notes-to-stories";
 
-  // One story per paragraph, the sentence first, as Story Checker reads
-  // them. A story with no benefit ends after the goal, so Story Checker can
-  // point out the missing "so that". Decisions, action items and questions
-  // aren't sent: they'd be read as notes on the last story.
+  // One story per paragraph, its ID then the sentence ("S-1: As a …"), as
+  // Story Checker reads them: it keeps S-1 as the story's key. A story with
+  // no benefit ends after the goal, so Story Checker can point out the
+  // missing "so that". Decisions, action items and questions aren't sent:
+  // they'd be read as notes on the last story.
   function storiesText(items) {
-    return ofType(items, "story").map((it) => storyText(it, { omitEmptyBenefit: true })).join("\n\n");
+    return ofType(items, "story").map((it, n) => `${storyId(n + 1)}: ${storyText(it, { omitEmptyBenefit: true })}`).join("\n\n");
   }
 
   // The "I want" part of a story as a short card title: "Start a return".
@@ -561,15 +666,15 @@
   }
 
   // User Story Map lays the stories out; the activity, step and release
-  // are left for the person to choose there.
+  // are left for the person to choose there. The ID column comes first.
   function storyMapCSV(items) {
-    return rowsCSV([["Activity", "Step", "Story", "Release"], ...ofType(items, "story").map((it) => ["", "", storyTitle(it), ""])]);
+    return rowsCSV([["ID", "Activity", "Step", "Story", "Release"], ...ofType(items, "story").map((it, n) => [storyId(n + 1), "", "", storyTitle(it), ""])]);
   }
 
   // Prioritization Calculator ranks items by their names; the whole story
-  // sentence goes with each one as its notes.
+  // sentence goes with each one as its notes. The ID column comes first.
   function prioritizationCSV(items) {
-    return rowsCSV([["Item", "Notes"], ...ofType(items, "story").map((it) => [storyTitle(it), storyText(it, { omitEmptyBenefit: true })])]);
+    return rowsCSV([["ID", "Item", "Notes"], ...ofType(items, "story").map((it, n) => [storyId(n + 1), storyTitle(it), storyText(it, { omitEmptyBenefit: true })])]);
   }
 
   const HANDOFFS = {
@@ -597,13 +702,16 @@
   // Backlog CSV for Jira or Azure DevOps
 
   // Stories become stories and action items become tasks, with the owner in
-  // the description. Decisions, open questions and other notes aren't work
-  // items, so they're left out (leftOut says how many).
+  // the description. A story's ID (S-1 …) is its label in Jira or its tag in
+  // Azure DevOps: neither import has a column for an ID from elsewhere.
+  // Decisions, open questions and other notes aren't work items, so they're
+  // left out (leftOut says how many).
   function backlogItems(items) {
     const out = [];
+    const ids = storyIds(items);
     for (const it of items || []) {
       if (it.type === "story") {
-        out.push({ title: storyTitle(it), story: storyText(it, { omitEmptyBenefit: true }), description: "", criteria: [], type: "story", parent: "", priority: "", labels: [] });
+        out.push({ title: storyTitle(it), story: storyText(it, { omitEmptyBenefit: true }), description: "", criteria: [], type: "story", parent: "", priority: "", labels: [ids.get(it)] });
       } else if (it.type === "action" && tidy(it.text)) {
         const owner = tidy(it.owner);
         const task = upperFirst(tidy(it.text));
@@ -637,7 +745,7 @@
     TYPES, TYPE_LABELS, DEFAULT_ROLES, PLACEHOLDER,
     splitLines, stripSpeaker, parseRoles, classifyLine, detectRole, parseAction, parseStory,
     makeItem, parseNotes, reclassify, mergeItems, storyText, itemText,
-    missingParts, counts, toMarkdown, toCSV, toPlainText, shortTitle,
+    missingParts, counts, storyId, storyIds, summaryText, commentItems, itemFor, toMarkdown, packMarkdown, toCSV, toPlainText, shortTitle,
     csvRows, toTSV, toHTML, toHTMLTable, formatted, leftOut, downloadFile, escapeHtml,
     storiesText, storyMapCSV, prioritizationCSV, handoffPayload, backlogItems, toBacklogCSV, backlogRows,
     hasBacklog: Boolean(B),

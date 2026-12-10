@@ -12,11 +12,18 @@
  * Every change is saved in this browser's own storage shortly after it's
  * made (src/storage.js), so a refresh doesn't lose the table. A first visit
  * opens a sample as a worked example, which isn't saved until it's changed.
+ *
+ * The table belongs to the project chosen in the project bar
+ * (../shared/workspace.js), which also shares it as a link and keeps
+ * comments about each condition, the outcome and each rule. A shared copy
+ * opened from a link shows like a sample: not saved until it's changed.
  */
 (function () {
   "use strict";
 
   const T = window.DecisionTable;
+  const W = window.AvinashWorkspace || null;
+  const TOOL_ID = "decision-table-builder";
   const $ = (id) => document.getElementById(id);
   const CASES_SHOWN = 20;
   const GAP_ROWS_SHOWN = 5;
@@ -27,9 +34,15 @@
   const NOTE = {
     example: "This is an example, so you can see how it works. Start over to clear it and use your own.",
     saved: "Your work from last time is back. It's saved only in this browser, on this computer.",
+    shared: "This is a shared copy. It isn't saved until you change it.",
+    damaged: "The decision table saved in this browser couldn't be read, so this starts with an empty table.",
   };
-  const ADOPTED = "This example is now your work. Your earlier work is kept: Undo brings it back.";
+  const ADOPTED = {
+    example: "This example is now your work. Your earlier work is kept: Undo brings it back.",
+    shared: "This shared copy is now your work. Your earlier work is kept: Undo brings it back.",
+  };
   const KEPT = "Your earlier work is kept: Undo brings it back.";
+  const SHARE_UNREADABLE = "That shared link didn't hold a decision table that could be opened.";
 
   let table = T.blankTable();
   let analysis = T.analyze(table);
@@ -42,7 +55,9 @@
   let saveTimer = null;        // set while a change waits to be saved
   let saveFailed = false;      // true when the last save didn't work
   let sampleShowing = false;   // true while an unchanged sample is on screen; it's never saved
+  let sampleKind = "example";  // what that sample is: "example", or "shared" for a shared copy
   let adoptNotice = "";        // ADOPTED, added to messages until the next undo step
+  let projectBar = null;       // the project bar, when ../shared/workspace.js could show it
   const storage = T.openStorage(window);
   const undoStack = [];
   const copyTimers = new Map();
@@ -63,6 +78,7 @@
     if (had) pushUndo(`loading the ${s.label.toLowerCase()} sample`, JSON.stringify(table));
     load(s.table);
     sampleShowing = true;
+    sampleKind = "example";
     showExampleNote();
     history.replaceState(null, "", `#sample=${s.id}`);
     say(`Loaded the sample “${s.label}”. It's made up.${had ? " Undo brings back your table." : ""}`);
@@ -103,8 +119,9 @@
     sampleShowing = false;
     history.replaceState(null, "", location.pathname + location.search);
     hideNote();
+    refreshBar();
     $("rules-title").focus();
-    say("Back to your work. Undo shows the example again.");
+    say(`Back to your work. Undo shows the ${sampleKind === "shared" ? "shared copy" : "example"} again.`);
   });
 
   $("file").addEventListener("change", (e) => {
@@ -149,10 +166,12 @@
     renderAll();
     if (last.sample) {
       sampleShowing = true;
+      sampleKind = last.kind || "example";
       showExampleNote();
     } else {
       changed();
     }
+    refreshBar();
     say(`Undid ${last.label}.`);
   });
 
@@ -966,6 +985,8 @@
     clearTimeout(saveTimer);
     saveTimer = null;
     saveFailed = !T.saveWork(storage, table);
+    // The project's notes: when it was saved, the table's name and counts.
+    if (!saveFailed && W && typeof W.saved === "function") W.saved(TOOL_ID, { title: table.name, summary: T.summary(table) });
   }
 
   // The first change to a sample makes it the user's work, which is saved
@@ -976,7 +997,8 @@
     sampleShowing = false;
     const earlier = T.backupSavedWork(storage);
     if (!earlier) return;
-    pushUndo("making the example your work", JSON.stringify(earlier), false);
+    const shared = sampleKind === "shared";
+    pushUndo(shared ? "making the shared copy your work" : "making the example your work", JSON.stringify(earlier), false);
     // A typed edit then adds no step of its own, so the first Undo brings
     // the earlier work straight back.
     editStart = null;
@@ -984,7 +1006,7 @@
     // message until the next undo step, so a later message (such as the one
     // when values are applied) can't hide it. A typed edit has no message of
     // its own, so it's shown alone then.
-    adoptNotice = ADOPTED;
+    adoptNotice = shared ? ADOPTED.shared : ADOPTED.example;
     setTimeout(() => {
       if (adoptNotice && !$("status").textContent.includes(adoptNotice)) say("");
     }, 0);
@@ -1003,8 +1025,9 @@
   }
 
   // "Back to my work" is offered only when there is saved work to go back to.
+  // A shared copy gets its own words; it works like an example otherwise.
   function showExampleNote() {
-    showNote(NOTE.example);
+    showNote(sampleKind === "shared" ? NOTE.shared : NOTE.example);
     const saved = T.loadWork(storage);
     $("state-note-back").hidden = !saved || T.isBlankWork(saved);
   }
@@ -1017,7 +1040,7 @@
   // as one instead of saving it.
   function pushUndo(label, json, sample = sampleShowing) {
     adoptNotice = "";
-    undoStack.push({ label, json, sample });
+    undoStack.push({ label, json, sample, kind: sampleKind });
     if (undoStack.length > 100) undoStack.shift();
     $("undo").disabled = false;
   }
@@ -1146,13 +1169,70 @@
   // when there is something to say. Nothing is painted in between.
   // A sample, from a link or as the first-visit example, isn't saved until
   // it's changed.
+  //
+  // A share link (#share=…) comes first: its table shows as a shared copy,
+  // like a sample. Saved work that can't be read opens the empty table with
+  // a note. The project bar goes up first, so it can say what it found.
   hideNote();
-  const start = T.startingPoint(location.hash, storage, T.SAMPLES, DEFAULT_SAMPLE);
-  load(start.table);
-  if (start.from === "example" || start.from === "link") {
-    sampleShowing = true;
-    showExampleNote();
-  } else if (start.from === "saved") {
-    showNote(NOTE.saved);
+  if (W && typeof W.register === "function") {
+    projectBar = W.register(TOOL_ID, {
+      items: () => T.commentItems(table).map(({ id, label }) => ({ id, label })),
+      focusItem,
+      isSample: () => sampleShowing,
+      flush: flushSave,
+    });
+  }
+  start().finally(refreshBar);
+
+  async function start() {
+    let unreadable = false;
+    if (W && typeof W.hasShare === "function" && W.hasShare()) {
+      let shared = null;
+      try {
+        shared = await W.receiveShare(TOOL_ID);
+      } catch (e) {
+        shared = null;
+      }
+      const t = shared ? T.readShared(shared.data) : null;
+      if (t) {
+        load(t);
+        sampleShowing = true;
+        sampleKind = "shared";
+        showExampleNote();
+        return;
+      }
+      // A link that was damaged or for another tool is explained in the bar.
+      unreadable = Boolean(shared);
+    }
+    const begin = T.openingPoint(location.hash, storage, T.SAMPLES, DEFAULT_SAMPLE);
+    load(begin.table);
+    if (begin.from === "example" || begin.from === "link") {
+      sampleShowing = true;
+      sampleKind = "example";
+      showExampleNote();
+    } else if (begin.from === "saved") {
+      showNote(NOTE.saved);
+    } else if (begin.from === "damaged") {
+      showNote(NOTE.damaged);
+    }
+    if (unreadable) say(SHARE_UNREADABLE, "warn");
+  }
+
+  // A comment's "Go to": the condition's name, the outcome column's name, or
+  // the rule's row. Conditions and the outcome may be folded away.
+  function focusItem(id) {
+    const item = T.commentItems(table).find((x) => x.id === id);
+    if (!item) return;
+    if (item.kind === "rule") return goToRule(item.index);
+    if (item.kind === "condition") return goToCondition(item.index, "name");
+    setSetupOpen(true);
+    const input = $(item.target);
+    if (!input) return;
+    input.scrollIntoView({ block: "center" });
+    input.focus({ preventScroll: true });
+  }
+
+  function refreshBar() {
+    if (projectBar && typeof projectBar.refresh === "function") projectBar.refresh();
   }
 })();

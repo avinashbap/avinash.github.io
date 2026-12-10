@@ -3,6 +3,11 @@
  * doesn't lose it, and decides what the page shows when it opens. No DOM, no
  * network: the page passes the storage object in.
  *
+ * STORAGE_KEY is the key for the page's project when ../shared/workspace.js
+ * is on the page (AvinashWorkspace.key), and
+ * "avinashba.usage-review-sorter.v1", the key used before projects,
+ * everywhere else (the tests, for one).
+ *
  * What is saved, as JSON under STORAGE_KEY:
  *   {
  *     version: 1,
@@ -20,9 +25,14 @@
  * loadState(storage)        -> the same, or null. Removes saved data it can't use.
  * saveState(storage, state) -> true when it was saved
  * startPlan({ hash, storage, keptText, samples, example }) -> what to show first:
- *   { kind: "sample", sample }   a #sample=<id> link wins over everything
+ *   { kind: "share" }            a #share= link from the project bar wins over
+ *                                everything; the page reads it with
+ *                                AvinashWorkspace.receiveShare
+ *   { kind: "sample", sample }   a #sample=<id> link wins over saved work
  *   { kind: "saved", state }     your work from last time
  *   { kind: "kept" }             text the browser kept in the box after a reload
+ *   { kind: "unreadable" }       something was saved that can't be read: it is
+ *                                removed, and the page starts empty with a note
  *   { kind: "example", sample }  a first visit: the worked example
  *   { kind: "empty" }            no samples at all
  * backupSaved(storage)      -> copies saved work with rows or text to BACKUP_KEY, just
@@ -31,6 +41,17 @@
  * startOverState(rules)     -> the empty page after Start over. Your rules stay:
  *                              they are reset only with "Reset the rules".
  * rulesChanges(rules), rulesFrom(changes)
+ *
+ * For the project bar and the project pack (see ../shared/README.md):
+ * hasShareLink(hash)        -> true for a #share= link
+ * readShared(data)          -> the work in a share link, checked like saved work
+ *                              (at most MAX_ROWS rows), or null
+ * describeWork(summary)     -> { title, summary } for AvinashWorkspace.saved, from
+ *                              summarize()'s result, so the page doesn't sort twice
+ * reviewItems(analyses)     -> [{ id, label, rowId?, group? }] what a comment can be
+ *                              about: each group, then each item
+ * pack(saved)               -> { title, markdown } or null; saved is the stored value,
+ *                              already parsed (untrusted). Never throws.
  *
  * Storage can be missing, full or blocked (private windows, some file://
  * pages), so every call to it is wrapped, and a failure means "nothing saved".
@@ -47,12 +68,18 @@
 })(typeof self !== "undefined" ? self : this, function (S) {
   "use strict";
 
-  const STORAGE_KEY = "avinashba.usage-review-sorter.v1";
+  const TOOL = "usage-review-sorter";
+  const STORAGE_KEY = typeof AvinashWorkspace !== "undefined" && AvinashWorkspace && typeof AvinashWorkspace.key === "function"
+    ? AvinashWorkspace.key(TOOL)
+    : `avinashba.${TOOL}.v1`;
   const BACKUP_KEY = `${STORAGE_KEY}.backup`;
   const VERSION = 1;
   const FIELDS = S.KEYS.concat(S.OPTIONAL_KEYS);
   const DELIMITERS = ["\t", ",", ";"];
   const SAMPLE_LINK = /^#sample=([\w-]+)$/;
+  const MAX_ROWS = 2000; // as many rows as parseInventory reads
+  const SUMMARY_MAX = 60;
+  const GROUP_ORDER = ["Migrate", "Redesign", "Automate", "Retire", "Not decided"];
 
   // ---------------------------------------------------------------------------
   // Writing and reading the saved text
@@ -166,16 +193,21 @@
   // Storage
 
   function loadState(storage) {
+    return loadStored(storage).state;
+  }
+
+  // The saved work, and whether something was saved that couldn't be read.
+  function loadStored(storage) {
     let saved = null;
     try {
       saved = storage ? storage.getItem(STORAGE_KEY) : null;
     } catch (e) {
-      return null;
+      return { state: null, unreadable: false };
     }
-    if (saved === null || saved === undefined) return null;
+    if (saved === null || saved === undefined) return { state: null, unreadable: false };
     const state = parseState(saved);
     if (!state) forget(storage);
-    return state;
+    return { state, unreadable: !state && String(saved).trim() !== "" };
   }
 
   function saveState(storage, state) {
@@ -219,19 +251,104 @@
   // ---------------------------------------------------------------------------
   // What to show when the page opens
 
+  function hasShareLink(hash) {
+    return /^#?share=/.test(String(hash || ""));
+  }
+
   function startPlan(options) {
     const o = options || {};
     const samples = o.samples || [];
-    // A link to a sample, for example from a guide, wins. Other things after
-    // the #, such as #how-it-works, are places on the page, not your work.
+    // A share link from the project bar wins, then a link to a sample, for
+    // example from a guide. Other things after the #, such as #how-it-works,
+    // are places on the page, not your work.
+    if (hasShareLink(o.hash)) return { kind: "share" };
     const linked = (String(o.hash || "").match(SAMPLE_LINK) || [])[1];
     const sample = linked && samples.find((s) => s.id === linked);
     if (sample) return { kind: "sample", sample };
-    const state = loadState(o.storage);
+    const { state, unreadable } = loadStored(o.storage);
     if (state) return { kind: "saved", state };
     if (String(o.keptText || "").trim()) return { kind: "kept" };
+    if (unreadable) return { kind: "unreadable" };
     const example = samples.find((s) => s.id === o.example) || samples[0];
     return example ? { kind: "example", sample: example } : { kind: "empty" };
+  }
+
+  // ---------------------------------------------------------------------------
+  // The project bar and the project pack
+
+  // A share link carries the saved work. It is checked the same way, and
+  // cut to as many rows as the page reads from a sheet.
+  function readShared(data) {
+    if (!isObject(data)) return null;
+    let state = null;
+    try {
+      state = parseState(JSON.stringify(data));
+    } catch (e) {
+      return null;
+    }
+    if (!state) return null;
+    if (state.rows.length > MAX_ROWS) state.rows = state.rows.slice(0, MAX_ROWS);
+    return state;
+  }
+
+  // The note the project bar keeps: how many items and where they went, in
+  // at most 60 characters ("15 items: 4 migrate, 3 redesign, 3 automate,
+  // 3 retire"). There's no name for the work, so no title.
+  function describeWork(summary) {
+    const s = summary || {};
+    const listed = Number(s.listed) || 0;
+    if (!listed) return { title: "", summary: "No items yet" };
+    const num = (n) => n.toLocaleString("en-US");
+    const counts = new Map((Array.isArray(s.byGroup) ? s.byGroup : []).map((g) => [g.group, Number(g.count) || 0]));
+    const head = `${num(listed)} ${listed === 1 ? "item" : "items"}`;
+    const groups = GROUP_ORDER.slice(0, 4).filter((g) => counts.get(g)).map((g) => `${num(counts.get(g))} ${g.toLowerCase()}`);
+    const undecided = counts.get("Not decided") || 0;
+    const tries = [
+      groups.concat(undecided ? [`${num(undecided)} not decided`] : []),
+      groups,
+      [`${num(listed - undecided)} decided`, `${num(undecided)} not decided`].filter((x) => !/^0 /.test(x)),
+    ];
+    for (const parts of tries) {
+      const text = parts.length ? `${head}: ${parts.join(", ")}` : head;
+      if (parts.length && text.length <= SUMMARY_MAX) return { title: "", summary: text };
+    }
+    return { title: "", summary: head };
+  }
+
+  // The things a comment can be about: each group, then each item in the
+  // sheet's order. Item ids come from the names, so they stay the same when
+  // rows move or the page reloads.
+  function reviewItems(analyses) {
+    const out = GROUP_ORDER.map((g) => ({ id: `group:${g.toLowerCase().replace(/\s+/g, "-")}`, label: `Group: ${g}`, group: g }));
+    const seen = new Map();
+    for (const a of Array.isArray(analyses) ? analyses : []) {
+      if (!a || a.excluded) continue;
+      const name = String(a.name || "").replace(/\s+/g, " ").trim();
+      const base = `item:${name.toLowerCase().slice(0, 120)}`;
+      const n = (seen.get(base) || 0) + 1;
+      seen.set(base, n);
+      out.push({ id: n > 1 ? `${base}#${n}` : base, label: `Item ${a.index}: ${name}`.slice(0, 200), rowId: a.row && a.row.id });
+    }
+    return out;
+  }
+
+  // One section of the project pack: the meeting summary, with its headings
+  // one level down so they sit under the tool's name. null when nothing
+  // usable is saved. Never throws.
+  function pack(saved) {
+    try {
+      const state = readShared(saved);
+      if (!state || !state.rows.length) return null;
+      const analyses = S.analyze(state.rows, state.rules);
+      if (!analyses.some((a) => !a.excluded)) return null;
+      const markdown = S.markdownSummary(analyses)
+        .replace(/^# Usage review summary\n+/, "")
+        .replace(/^## /gm, "### ")
+        .trim();
+      return { title: "", markdown };
+    } catch (e) {
+      return null;
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -252,5 +369,8 @@
     return String(v === null || v === undefined ? "" : v);
   }
 
-  return { STORAGE_KEY, BACKUP_KEY, serializeState, parseState, loadState, saveState, backupSaved, startOverState, startPlan, rulesChanges, rulesFrom };
+  return {
+    STORAGE_KEY, BACKUP_KEY, MAX_ROWS, serializeState, parseState, loadState, saveState, backupSaved, startOverState, startPlan, rulesChanges, rulesFrom,
+    hasShareLink, readShared, describeWork, reviewItems, pack,
+  };
 });

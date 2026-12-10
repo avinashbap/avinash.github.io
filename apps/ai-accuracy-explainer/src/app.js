@@ -6,11 +6,17 @@
  *
  * Everything typed is untrusted text, so all output is built with DOM
  * methods and textContent. No HTML strings are ever parsed.
+ *
+ * The project bar (../shared/workspace.js) does the sharing and comments:
+ * this page tells it when the work is saved, which figures can be commented
+ * on, and whether an example or a shared copy is on screen.
  */
 (function () {
   "use strict";
 
   const A = window.AccuracyExplainer;
+  const W = window.AvinashWorkspace || null;
+  const TOOL = "ai-accuracy-explainer";
   const $ = (id) => document.getElementById(id);
   const KEYS = ["tp", "fp", "fn", "tn"];
   const WORD_FIELDS = ["flags", "action", "one", "many", "real"];
@@ -32,9 +38,13 @@
   let saveTimer = null;
   let report = null; // what the copy buttons copy: see reportText in src/metrics.js
   // What the page shows when it isn't the user's own saved work yet: an
-  // example ("example") or results from a link ("link"). Nothing is saved
-  // until the first change, which makes it their work.
+  // example ("example"), results from an older link ("link") or a shared
+  // copy from the project bar's Share ("shared"). Nothing is saved until the
+  // first change, which makes it their work.
   let showing = null;
+  // The project bar, or null when storage is blocked or the shared script
+  // isn't there. The tool works the same either way.
+  let wsBar = null;
   // Undo steps for changes made with buttons: { label, state, showing, done }.
   // Typing has the browser's own undo (Ctrl+Z) inside each box.
   const undoStack = [];
@@ -70,13 +80,6 @@
   $("state-note-reset").addEventListener("click", startOver);
   $("state-note-back").addEventListener("click", backToWork);
   $("undo").addEventListener("click", undo);
-
-  // The results travel in the link, after the #, which browsers never send
-  // to a server. The address bar itself is left alone.
-  $("copy-link").addEventListener("click", (e) => {
-    const url = `${location.href.split("#")[0]}#${A.linkHash(readState())}`;
-    copy(url, e.currentTarget, "Link copied. The words, counts, costs and targets are inside the link, after the #, so they're never sent to a server. Anyone you send it to can open it.");
-  });
 
   // Typing anywhere in the form recalculates, after a short pause so a
   // screen reader isn't told about every keystroke.
@@ -176,7 +179,8 @@
     const earlier = A.backupSaved(storage());
     if (!earlier) return;
     pushUndo("your change", earlier, null, "Your earlier work is back.");
-    notice(`${kind === "link" ? "These results are" : "This example is"} now your work. Your earlier work is kept: Undo brings it back.`, "ok");
+    const what = { link: "These results are", shared: "This shared copy is" }[kind] || "This example is";
+    notice(`${what} now your work. Your earlier work is kept: Undo brings it back.`, "ok");
   }
 
   function flushSave() {
@@ -188,10 +192,13 @@
     saveTimer = setTimeout(saveNow, SAVE_DELAY);
   }
 
+  // Every save also updates the project's note on this tool: what the AI
+  // flags and the headline numbers, shown on My workspace.
   function saveNow() {
     clearTimeout(saveTimer);
     saveTimer = null;
-    A.saveState(storage(), readState());
+    const state = readState();
+    if (A.saveState(storage(), state) && W) W.saved(TOOL, A.describeWork(state));
   }
 
   function readState() {
@@ -268,7 +275,8 @@
     history.replaceState(null, "", location.pathname + location.search);
     hideNote();
     $("flags").focus();
-    notice(`Your work is back.${had ? ` Undo shows the ${kind === "link" ? "results from the link" : "example"} again.` : ""}`, "ok");
+    const what = { link: "results from the link", shared: "shared copy" }[kind] || "example";
+    notice(`Your work is back.${had ? ` Undo shows the ${what} again.` : ""}`, "ok");
   }
 
   // Keeps the page as it is now as an Undo step, unless it's the empty tool.
@@ -433,8 +441,9 @@
   // Every number, explained
 
   function renderMetrics(items) {
+    // Each card has an id and can take focus, for a comment's Go to.
     $("metrics").replaceChildren(...items.map((i) =>
-      h("li", { class: `metric${i.lessUseful ? " metric--less" : ""}` },
+      h("li", { class: `metric${i.lessUseful ? " metric--less" : ""}`, id: `metric-${i.key}`, tabindex: "-1" },
         h("p", { class: "metric__value" }, i.shown),
         h("div", { class: "metric__body" },
           h("h4", { class: "metric__title" }, i.title, i.lessUseful ? h("span", { class: "tag" }, "Less useful for business decisions") : ""),
@@ -838,32 +847,100 @@
   }
 
   // ---------------------------------------------------------------------------
+  // The project bar
+
+  // The figures a comment can be about, from what's on the page now.
+  function items() {
+    return A.figureItems(readState());
+  }
+
+  // "Go to" in a comment: the count or target box, or the card that
+  // explains precision or recall.
+  function focusItem(id) {
+    const box = id.startsWith("count-") ? id.slice(6) : id.startsWith("target-") ? id : null;
+    const el = box ? $(box) : $(`metric-${id}`);
+    if (!el || el.closest("[hidden]")) return;
+    el.scrollIntoView({ block: "center" });
+    el.focus();
+    if (el.select) el.select();
+  }
+
+  function refreshBar() {
+    if (wsBar) wsBar.refresh();
+  }
+
+  // A #share= link: the project bar reads it and takes it out of the
+  // address. Its results show like an example, unsaved, with the note; the
+  // bar offers to save them as a new project. Resolves true when they showed.
+  // A link pasted into this tab later only changes the #: the project bar
+  // reloads the page for it, so this runs only when the page opens.
+  async function openShareLink() {
+    if (!W) {
+      history.replaceState(null, "", location.pathname + location.search);
+      notice("This link can't be opened here. Open it on avinashba.com, or ask for the numbers.", "warn");
+      return false;
+    }
+    const shared = await W.receiveShare(TOOL);
+    const state = shared ? A.readShared(shared.data) : null;
+    if (!state) {
+      if (shared) notice("This link doesn't hold results this tool can read. Ask for the link again.", "warn");
+      refreshBar();
+      return false;
+    }
+    // The saved work stays saved: Back to my work, or Undo, brings it back.
+    const saved = A.readSaved(storage());
+    if (A.hasWork(saved)) pushUndo("opening the link", saved, null, "Your work is back.");
+    applyState(state);
+    showing = "shared";
+    showNote("shared");
+    refreshBar();
+    return true;
+  }
+
+  // ---------------------------------------------------------------------------
   // Start. This runs last, so everything above is defined first.
-  // A sample can be linked to, for example from a guide: #sample=late-orders.
-  // Such a link wins. Otherwise the user's saved work comes back, and a first
-  // visit shows a worked example. Neither the link nor the example is saved
-  // until the user changes something.
+  // A shared copy from the project bar's Share (#share=...) wins, then an
+  // older link with results (#data=..., from the Copy link button this page
+  // used to have), then a sample link, for example from a guide:
+  // #sample=late-orders. Otherwise the user's saved work comes back, and a
+  // first visit shows a worked example. Neither a link nor the example is
+  // saved until the user changes something.
   // The note starts visible in the page, so showing it doesn't push the tool
   // down after the first paint. Hide it first; the lines below show it again
   // when there is something to say. Nothing is painted in between.
   hideNote();
-  const start = A.decideStart({ hash: location.hash, storage: storage(), sampleIds: A.SAMPLES.map((x) => x.id) });
-  if (start.kind === "link") {
-    // Results from a link win, but only when the page opens. The saved work
-    // stays saved: Back to my work, or Undo, brings it back.
-    const saved = A.readSaved(storage());
-    applyState(start.state);
-    showing = "link";
-    if (A.hasWork(saved)) pushUndo("opening the link", saved, null, "Your work is back.");
-    showNote("link");
-  } else if (start.kind === "restored") {
-    applyState(start.state);
-    // Saved work that is just the empty tool comes back without a note.
-    if (A.hasWork(start.state)) showNote("restored");
-  } else {
-    loadSample(A.SAMPLES.find((x) => x.id === start.id));
-    showing = "example";
-    showNote("example");
-  }
-  if (start.linkError) notice(start.linkError, "warn");
+  wsBar = W ? W.register(TOOL, { items, focusItem, isSample: () => showing !== null, flush: flushSave }) : null;
+  (async function begin() {
+    const ids = A.SAMPLES.map((x) => x.id);
+    let start = A.decideStart({ hash: location.hash, storage: storage(), sampleIds: ids });
+    if (start.kind === "share") {
+      if (await openShareLink()) return;
+      // The link couldn't be opened (the bar says why) and is out of the
+      // address now: carry on as if there had been none.
+      start = A.decideStart({ hash: "", storage: storage(), sampleIds: ids });
+    }
+    if (start.kind === "link") {
+      // Results from a link win, but only when the page opens. The saved work
+      // stays saved: Back to my work, or Undo, brings it back.
+      const saved = A.readSaved(storage());
+      applyState(start.state);
+      showing = "link";
+      if (A.hasWork(saved)) pushUndo("opening the link", saved, null, "Your work is back.");
+      showNote("link");
+    } else if (start.kind === "restored") {
+      applyState(start.state);
+      // Saved work that is just the empty tool comes back without a note.
+      if (A.hasWork(start.state)) showNote("restored");
+    } else if (start.kind === "unreadable") {
+      // What was saved couldn't be read: the empty tool, and a note saying so.
+      applyState(A.emptyState());
+      showNote("unreadable");
+    } else {
+      loadSample(A.SAMPLES.find((x) => x.id === start.id));
+      showing = "example";
+      showNote("example");
+    }
+    if (start.linkError) notice(start.linkError, "warn");
+    refreshBar();
+  })();
 })();

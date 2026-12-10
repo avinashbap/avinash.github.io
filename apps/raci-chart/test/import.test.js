@@ -186,7 +186,7 @@ const app = fs.readFileSync(path.join(__dirname, "..", "src", "app.js"), "utf8")
 
 test("the page loads the shared scripts first, and has every id the app looks up", () => {
   const srcs = [...html.matchAll(/<script src="([^"]+)"/g)].map((x) => x[1]);
-  assert.deepEqual(srcs, ["../shared/import.js", "../shared/handoff.js", "src/raci.js", "src/samples.js", "src/app.js"]);
+  assert.deepEqual(srcs, ["../shared/workspace.js", "../shared/import.js", "../shared/handoff.js", "src/raci.js", "src/samples.js", "src/app.js"]);
   const ids = new Set([...html.matchAll(/\sid="([^"]+)"/g)].map((x) => x[1]));
   for (const [, id] of app.matchAll(/\$\("([^"]+)"\)/g)) assert.ok(ids.has(id), `missing #${id}`);
   assert.match(html, /<button type="button" id="paste-open">Open a CSV file<\/button>/);

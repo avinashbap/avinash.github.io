@@ -45,7 +45,12 @@
  *                                    Word, Outlook, Confluence, Jira or Teams
  *   toAcceptanceCriteria(table, style)   style "gherkin" (default) or "sentences"
  *   toAcceptanceCriteriaHTML(table, style)  the same, as HTML with the keywords in bold
- *   decidedCases(table)              per rule, the rows of cases it actually decides
+ *   packMarkdown(table)              the table's section of the project pack: counts,
+ *                                    conditions, rules and checks, headings from ###
+ *   summary(table)                   plain counts, such as "8 rules, 3 conditions, 4 outcomes"
+ *   commentItems(table)              [{ id, label, target, kind, index }]: each condition,
+ *                                    the outcome and each rule, for comments
+ *   decidedCases(table)             per rule, the rows of cases it actually decides
  *   escapeHTML(text)
  *   defaultPhrase(condition)         how a condition reads when it has no phrase
  *   parseDelimited(text, delimiter)  CSV, semicolon or tab-separated text -> rows of cells
@@ -711,25 +716,128 @@
   }
 
   function toMarkdown(table) {
+    const lines = [];
+    if (table.name) lines.push(`## ${oneLine(table.name)}`, "");
+    lines.push(...rulesMarkdown(table, mdCell));
+    return lines.join("\n") + "\n";
+  }
+
+  // The rules as a Markdown table with the hit policy under it. cell escapes
+  // one cell's text: toMarkdown keeps its own light escaping, the project
+  // pack escapes every Markdown mark.
+  function rulesMarkdown(table, cell) {
     const notes = table.rules.some((r) => r.notes);
     const header = ["Rule", ...table.conditions.map((c, i) => conditionName(c, i)), table.outcome || "Outcome"];
     if (table.useHandledBy) header.push("Handled by");
     if (notes) header.push("Notes");
-    const lines = [];
-    if (table.name) lines.push(`## ${oneLine(table.name)}`, "");
-    lines.push(mdRow(header), mdRow(header.map(() => "---")));
+    const row = (cells) => `| ${cells.map(cell).join(" | ")} |`;
+    const lines = [row(header), row(header.map(() => "---"))];
     table.rules.forEach((r, i) => {
-      const row = [String(i + 1), ...r.when, r.outcome];
-      if (table.useHandledBy) row.push(r.handledBy);
-      if (notes) row.push(r.notes);
-      lines.push(mdRow(row));
+      const cells = [String(i + 1), ...r.when, r.outcome];
+      if (table.useHandledBy) cells.push(r.handledBy);
+      if (notes) cells.push(r.notes);
+      lines.push(row(cells));
     });
     lines.push("", `${policyText(table)}.`);
+    return lines;
+  }
+
+  function mdCell(c) {
+    return oneLine(c).replace(/\\/g, "\\\\").replace(/\|/g, "\\|");
+  }
+
+  // Text for the project pack's Markdown: every mark it could read as
+  // formatting is escaped with a backslash.
+  function mdText(c) {
+    return oneLine(c).replace(/([\\`*_[\]#<>|~])/g, "\\$1");
+  }
+
+  // The project pack's section for this table (../workspace/): headings start
+  // at ###, because the pack gives the tool and the table's name its own
+  // heading, and there's no HTML and no links.
+  function packMarkdown(table) {
+    const t = normalize(table);
+    const lines = [`**${mdText(summary(t))}.**`, ""];
+    lines.push("### Conditions", "");
+    if (t.conditions.length) {
+      t.conditions.forEach((c, i) => lines.push(`- **${mdText(conditionName(c, i))}:** ${c.values.length ? c.values.map(mdText).join(", ") : "_no values yet_"}`));
+    } else {
+      lines.push("No conditions yet.");
+    }
+    lines.push("", "### Rules", "");
+    if (t.rules.length) lines.push(...rulesMarkdown(t, mdText));
+    else lines.push("No rules yet.", "", `${policyText(t)}.`);
+    let checks = "";
+    try {
+      checks = summaryLine(analyze(t), t);
+    } catch (e) {
+      checks = "";
+    }
+    if (checks) lines.push("", "### Checks", "", mdText(checks));
     return lines.join("\n") + "\n";
   }
 
-  function mdRow(cells) {
-    return `| ${cells.map((c) => oneLine(c).replace(/\\/g, "\\\\").replace(/\|/g, "\\|")).join(" | ")} |`;
+  // Plain counts for the project's notes, such as "8 rules, 3 conditions,
+  // 4 outcomes". Outcomes are the different outcomes the rules give.
+  function summary(table) {
+    const t = normalize(table);
+    const conditions = count(t.conditions.length, "condition");
+    if (!t.rules.length) return t.conditions.length ? `No rules yet, ${conditions}` : "No rules yet";
+    const outcomes = new Set(t.rules.map((r) => r.outcome.toLowerCase()).filter(Boolean)).size;
+    return `${count(t.rules.length, "rule")}, ${conditions}, ${count(outcomes, "outcome")}`;
+  }
+
+  // What a comment can be about: each condition, the outcome column and each
+  // rule. target is the id of the box src/app.js focuses.
+  // Ids stay the same when things move. A condition is known by its name
+  // (by its number only while it has none). A rule has no name, and its
+  // number changes when rules move, so it's known by what it covers: its
+  // condition values, by condition name, leaving out Any. Adding a condition
+  // (Any in every rule), reordering conditions or rules, or changing an
+  // outcome keeps every id; a repeat gets "#2", "#3".
+  function commentItems(table) {
+    const t = normalize(table);
+    const out = [];
+    const seen = new Map();
+    const unique = (id) => {
+      const n = (seen.get(id) || 0) + 1;
+      seen.set(id, n);
+      return n === 1 ? id : `${id}#${n}`;
+    };
+    t.conditions.forEach((c, i) => {
+      out.push({
+        id: unique(c.name ? `condition:${idText(c.name)}` : `condition:#${i + 1}`),
+        label: short(`Condition: ${conditionName(c, i)}`),
+        target: `cond-name-${i}`,
+        kind: "condition",
+        index: i,
+      });
+    });
+    out.push({ id: "outcome", label: short(`Outcome: ${t.outcome || "Outcome"}`), target: "outcome", kind: "outcome", index: 0 });
+    t.rules.forEach((r, i) => {
+      const pairs = t.conditions
+        .map((c, k) => ({ name: conditionName(c, k), value: r.when[k] }))
+        .filter((p) => p.value !== ANY);
+      const key = pairs.map((p) => `${idText(p.name)}=${idText(p.value)}`).sort().join(";") || "any";
+      const covers = pairs.map((p) => `${p.name} ${p.value}`).join(", ") || "any case";
+      out.push({
+        id: unique(`rule:${key.slice(0, 180)}`),
+        label: short(`Rule ${i + 1}: ${covers} → ${r.outcome || "no outcome yet"}`),
+        target: `rule-${i}`,
+        kind: "rule",
+        index: i,
+      });
+    });
+    return out;
+  }
+
+  function idText(s) {
+    return oneLine(s).toLowerCase().replace(/\s+/g, " ").slice(0, 120);
+  }
+
+  function short(s) {
+    const text = oneLine(s);
+    return text.length > 160 ? `${text.slice(0, 159)}…` : text;
   }
 
   // The cases each rule really decides, one array of rows (shaped like
@@ -1215,6 +1323,7 @@
     countCombinations, forEachCombination, matches, generateRules,
     analyze, summaryLine, gapRules, simplify, handledBySummary,
     toCSV, toTSV, toHTML, toMarkdown, toAcceptanceCriteria, toAcceptanceCriteriaHTML,
+    packMarkdown, summary, commentItems,
     decidedCases, escapeHTML, defaultPhrase,
     parseDelimited, importTable,
   };

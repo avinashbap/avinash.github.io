@@ -46,7 +46,7 @@ test("Copy formatted sits next to Copy report", () => {
 
 test("the shared import and hand-off scripts load before the tool's own, and exchange.js after check.js", () => {
   const order = [...html.matchAll(/<script src="([^"]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(order, ["../shared/import.js", "../shared/handoff.js", "src/rules.js", "src/parse.js", "src/check.js", "src/exchange.js", "src/report.js", "src/samples.js", "src/state.js", "src/app.js"]);
+  assert.deepEqual(order, ["../shared/workspace.js", "../shared/import.js", "../shared/handoff.js", "src/rules.js", "src/parse.js", "src/check.js", "src/exchange.js", "src/report.js", "src/samples.js", "src/state.js", "src/app.js"]);
 });
 
 test("the import panel sits in a Paste or open rows box under the stories", () => {

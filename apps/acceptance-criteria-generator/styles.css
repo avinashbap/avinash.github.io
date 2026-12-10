@@ -573,6 +573,8 @@ code { font-family: var(--mono); font-size: 0.88em; }
   max-width: 60rem;
 }
 .story-grid input[type="text"] { width: 100%; }
+.id-field { max-width: 60rem; margin-bottom: 0.75rem; }
+.id-field input[type="text"] { width: 100%; max-width: 16rem; }
 
 .rules-input { min-height: 9rem; max-width: 60rem; }
 .inline-hint { margin: 0; }

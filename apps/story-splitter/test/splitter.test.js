@@ -447,7 +447,7 @@ test("own stories are capped", () => {
 
 test("normalize cleans bad input", () => {
   const w = S.normalize({ input: { title: 5, story: null }, edits: { a: { text: 3, keep: "no" }, b: "x", c: { keep: false } }, custom: [null, { id: "zz", text: "t" }] });
-  assert.deepEqual(w.input, { title: "5", story: "", criteria: "", notes: "" });
+  assert.deepEqual(w.input, { title: "5", id: "", story: "", criteria: "", notes: "" });
   assert.deepEqual(w.edits, { c: { keep: false } });
   assert.deepEqual(w.custom, [{ id: "c1", text: "t", keep: true }]);
   assert.deepEqual(S.normalize(null), S.blankWork());

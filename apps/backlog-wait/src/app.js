@@ -27,14 +27,21 @@
   const NOTES = {
     example: "This is an example, so you can see how it works. Start over to clear it and use your own.",
     link: "These numbers come from a link. Your own saved numbers are kept until you change these.",
+    shared: "This is a shared copy. It isn't saved until you change it.",
     restored: "Your work from last time is back. It's saved only in this browser, on this computer.",
+    damaged: "Your saved numbers couldn't be read, so the form starts empty.",
   };
   // Field names for the "Go to" buttons, as the labels say them.
   const FIELD_NAMES = { waiting: "Items waiting now", finished: "Items finished", days: "Days in a period", arrivals: "New items arriving" };
   const ADOPT = {
     example: "This example is now your work. Your earlier work is kept: Undo brings it back.",
     link: "These numbers are now your work. Your earlier work is kept: Undo brings it back.",
+    shared: "This shared copy is now your work. Your earlier work is kept: Undo brings it back.",
   };
+  const TOOL = "backlog-wait";
+  // Projects, share links and comments (../shared/workspace.js). The page
+  // works without it.
+  const W = window.AvinashWorkspace || null;
   const storage = getStorage();
 
   let timer = null;
@@ -44,8 +51,9 @@
   let charts = [];
   let current = null; // the last good result, for "Copy summary"
   let periodNow = "week"; // the period the rates are in, so a change can convert them
-  // An untouched sample, or numbers from someone else's link, is on screen.
-  // It isn't saved until it's changed. sampleKind picks the note: "example" or "link".
+  // An untouched sample, numbers from someone else's link, or a shared copy is
+  // on screen. It isn't saved until it's changed. sampleKind picks the note:
+  // "example", "link" or "shared".
   let showingSample = false;
   let sampleKind = "example";
   let holdStatus = false; // keeps the "This example is now your work" message for the rest of this event
@@ -117,6 +125,7 @@
     update(false);
     setHash(location.pathname + location.search);
     hideNote();
+    refreshBar();
     say("Back to your work.");
     inputs.waiting.focus();
   });
@@ -139,6 +148,7 @@
       edited();
       update(true);
     }
+    refreshBar();
     say(`Undid ${last.label}.`);
   });
 
@@ -212,6 +222,12 @@
   // Someone may paste a new link into the same tab. What was on screen is
   // saved first if it was waiting to be, and Undo brings it back.
   window.addEventListener("hashchange", (e) => {
+    // A share link pasted into this tab opens the way it would in a new one.
+    if (W && W.hasShare()) {
+      if (saveTimer !== null) saveNow();
+      location.reload();
+      return;
+    }
     const link = B.fromHash(location.hash);
     if (!link || (link.sample !== undefined && !B.SAMPLES.some((s) => s.id === link.sample))) return;
     if (saveTimer !== null) saveNow();
@@ -268,7 +284,7 @@
     showingSample = false;
     const earlier = storage ? B.backupWork(storage) : null;
     if (!earlier) return false;
-    pushUndo(sampleKind === "link" ? "your changes to the linked numbers" : "your changes to the example", snapshot(earlier, ""), false);
+    pushUndo({ link: "your changes to the linked numbers", shared: "your changes to the shared copy" }[sampleKind] || "your changes to the example", snapshot(earlier, ""), false);
     say(ADOPT[sampleKind], 10000);
     holdStatus = true;
     setTimeout(() => (holdStatus = false), 0);
@@ -278,7 +294,18 @@
   function saveNow() {
     clearTimeout(saveTimer);
     saveTimer = null;
-    if (storage) B.save(storage, readRaw());
+    if (storage) saveRaw(readRaw());
+  }
+
+  // Saves the numbers and tells the workspace (for My workspace's summary).
+  function saveRaw(raw) {
+    if (B.save(storage, raw) && W) W.saved(TOOL, B.workInfo(raw));
+  }
+
+  // The project bar looks again after clicks and edits; this is for changes
+  // made from code, such as a sample or shared copy going away.
+  function refreshBar() {
+    if (bar) bar.refresh();
   }
 
   // Back to a blank form. The blank form is saved too, so a refresh doesn't
@@ -292,7 +319,7 @@
     writeRaw(B.EMPTY);
     update(false);
     setHash(location.pathname + location.search);
-    if (storage) B.save(storage, B.EMPTY);
+    if (storage) saveRaw(B.EMPTY);
     hideNote();
     say(`Cleared. Enter your own numbers.${had ? " Undo brings back the old ones." : ""}`);
     inputs.waiting.focus();
@@ -334,7 +361,7 @@
   // A link with no saved numbers behind it needs no note.
   function showSample(kind) {
     showingSample = true;
-    sampleKind = kind === "link" ? "link" : "example";
+    sampleKind = kind === "link" || kind === "shared" ? kind : "example";
     const saved = storage ? B.loadSaved(storage) : null;
     const mine = Boolean(saved) && !B.isBlank(saved);
     if (sampleKind === "link" && !mine) return hideNote();
@@ -893,11 +920,53 @@
   // when there is something to say. Nothing is painted in between.
   // A sample, the example and someone else's link aren't saved until they're
   // changed; then the numbers saved before are kept (see adoptSample).
+  //
+  // A share link (#share=) from the project bar comes first: it opens as a
+  // shared copy, shown like a sample.
   hideNote();
-  const start = B.startState(location.hash, storage, B.SAMPLES);
-  writeRaw(start.raw);
-  update(false);
-  if (start.source === "example" || start.source === "sample") showSample("example");
-  else if (start.source === "link" && !isSaved(start.raw)) showSample("link");
-  else showNote(start.note);
+  const bar = W ? W.register(TOOL, {
+    items: () => B.commentItems(readRaw()).map(({ id, label }) => ({ id, label })),
+    focusItem(id) {
+      const it = B.commentItems(readRaw()).find((x) => x.id === id);
+      const el = it && (inputs[it.field] || $(it.field));
+      if (!el) return;
+      el.scrollIntoView({ block: "center" });
+      el.focus({ preventScroll: true });
+    },
+    isSample: () => showingSample,
+    flush() {
+      if (saveTimer !== null) saveNow();
+    },
+  }) : null;
+  if (W && W.hasShare()) openSharedLink();
+  else begin();
+
+  async function openSharedLink() {
+    let shared = null;
+    try {
+      shared = await W.receiveShare(TOOL);
+    } catch (err) {
+      shared = null;
+    }
+    const raw = shared ? B.workFrom(shared.data) : null;
+    if (!raw) {
+      begin();
+      if (shared) say("That link doesn't hold numbers this calculator can read, so your own work is showing.", 10000);
+      return;
+    }
+    writeRaw(raw);
+    update(false);
+    showSample("shared");
+    refreshBar();
+  }
+
+  function begin() {
+    const start = B.startState(location.hash, storage, B.SAMPLES, { blankWhenDamaged: true });
+    writeRaw(start.raw);
+    update(false);
+    if (start.source === "example" || start.source === "sample") showSample("example");
+    else if (start.source === "link" && !isSaved(start.raw)) showSample("link");
+    else showNote(start.note);
+    refreshBar();
+  }
 })();

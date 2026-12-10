@@ -22,15 +22,26 @@ Risk Register is one static web page with no server behind it. Your register sta
 - There are no dependencies, no analytics, no fonts or scripts from other sites, and no build step. What you read in `src/` is exactly what runs.
 - It works offline. Download this repository, open `apps/risk-register/index.html` in a browser, and switch off your Wi-Fi.
 - Your register is saved only in this browser's own storage, so a refresh doesn't lose it. On a shared computer, press Start over when you're done.
+- Share, in the project bar, puts a copy of your register in a link only when you ask. The register travels after the `#`, which browsers never send to a server, but anyone you give the link to can see it.
 
 ## Use it
 
 - Online: https://avinashba.com/apps/risk-register/
 - Offline: download the repository (Code, then Download ZIP) and open `apps/risk-register/index.html`.
 - The first time you open it, it shows the `system-migration` sample as a worked example. Press Start over to clear it and make your own.
-- After that, it opens with the register you were working on, saved in this browser under the key `avinashba.risk-register.v1`.
+- After that, it opens with the register you were working on, saved in this browser under the key `avinashba.risk-register.v1` (in My work; another project adds its id to the key).
 - Link straight to a sample with `#sample=<id>`, for example `index.html#sample=office-move`. A sample link wins over saved work and leaves it alone until you change the sample. Back to my work, in the note above the tool, returns to your saved work; once you change a sample, your earlier work is kept as a backup and Undo brings it back. Undo also reverses Start over, removing an item, an import, a template and loading a sample. The ids are `system-migration`, `office-move` and `finance-upgrade` (upgrading a finance system), defined in [`src/samples.js`](src/samples.js).
 - **Start from a template**, in the same list, loads Common project risks as your own register, saved straight away: a key person leaving, a supplier delivering late, data quality, scope creep, low adoption and the budget, each with a cause and a suggested response, not rated yet and with no owner. While an example is showing, an import or a template works on your own saved register, not the example.
+
+## Projects, sharing and comments
+
+The project bar at the top of the page comes from [`../shared/workspace.js`](../shared/workspace.js).
+
+- **Projects.** The register is saved in the project chosen in the bar. My work is where a register saved before projects existed already is. My workspace lists the register's name and a count such as “6 risks, 1 critical, 2 high, 1 closed” (critical, high and not rated count open risks).
+- **Share** puts a copy of your saved register in a link. Opening the link shows a shared copy, the way a sample is shown: it isn't saved until you change it, and the bar offers to save it as a new project or in place of your register. A share link comes before a sample link, saved work and the example.
+- **Comments** can be about the whole register or one risk. A risk is known by its title (by its number while it has none), so its comments stay with it when it's moved. Go to puts the cursor in the risk's title.
+- **Project pack.** `Risk.pack(saved, today)` gives every risk, ranked, as a table with the checks, the same as the Markdown export without the register's name (the pack shows it above).
+- **Damaged saved work** (from an old file or a broken copy) opens as an empty register with a note, rather than breaking the page.
 
 ## Develop
 
@@ -43,7 +54,7 @@ node scripts/serve.mjs
 
 | File | What it does |
 | --- | --- |
-| `src/risk.js` | The register model, scoring and bands, heat map counts, ranking, the checks, the exports, reading imported rows and saving in this browser. Pure functions with no DOM. |
+| `src/risk.js` | The register model, scoring and bands, heat map counts, ranking, the checks, the exports, reading imported rows, saving in this browser and the project pack. Pure functions with no DOM. |
 | `src/samples.js` | Made-up sample registers and the template |
 | `src/app.js` | The page. It builds everything with DOM methods, never `innerHTML`. |
 | `../shared/import.js` | The import panel and its column matching, shared by the tools |
@@ -51,6 +62,7 @@ node scripts/serve.mjs
 | `test/risk.test.js` | Tests for scoring, editing, the heat map, ranking, checks, exports and every sample |
 | `test/storage.test.js` | Tests for saving and choosing what the page opens with, including blocked storage |
 | `test/import.test.js` | Tests for Not rated, Jira and Azure DevOps columns, reading levels, responses, statuses and dates, adding and replacing, the CSV read back in, the template and the finance sample |
+| `test/workspace.test.js` | Tests for the project's storage key, the note for My workspace, the project pack, comment items, share links and damaged saved work |
 | `scripts/serve.mjs` | A small local server for development, on port 4326 by default |
 
 Contributions are welcome. Please keep the logic in `src/risk.js` and add a test for each change.

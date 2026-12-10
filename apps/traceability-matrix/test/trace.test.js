@@ -463,7 +463,7 @@ test("the page locks itself down and has no inline script or style", () => {
 
 test("the page loads its scripts in order", () => {
   const srcs = [...html.matchAll(/<script src="([^"]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(srcs, ["../shared/import.js", "src/trace.js", "src/samples.js", "src/storage.js", "src/app.js"]);
+  assert.deepEqual(srcs, ["../shared/workspace.js", "../shared/import.js", "src/trace.js", "src/samples.js", "src/storage.js", "src/app.js"]);
 });
 
 test("every id the app looks up is in the page", () => {

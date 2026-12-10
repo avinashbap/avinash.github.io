@@ -14,12 +14,20 @@
  * an Activity, Step, Story, Release table with ../shared/import.js, and the
  * Backlog CSV is written by ../shared/backlog.js. In the page those load
  * first; in Node they're required.
+ *
+ * Projects (../shared/workspace.js, loaded first in the page): the map is
+ * saved under the page's project (STORAGE_KEY). summary() is the line on
+ * My workspace, commentItems() the things a comment can be about, and
+ * pack() the map's part of the project pack.
  */
 (function (root, factory) {
   const node = typeof module === "object" && module.exports;
+  // The workspace (../shared/workspace.js) settles which project the page
+  // saves to; in Node there is none, so the key is the one from before
+  // projects existed.
   const shared = node
-    ? { Import: need("../../shared/import.js"), Backlog: need("../../shared/backlog.js") }
-    : { Import: root.AvinashImport || null, Backlog: root.AvinashBacklog || null };
+    ? { Import: need("../../shared/import.js"), Backlog: need("../../shared/backlog.js"), Workspace: null }
+    : { Import: root.AvinashImport || null, Backlog: root.AvinashBacklog || null, Workspace: root.AvinashWorkspace || null };
   const api = factory(shared);
   if (node) module.exports = api;
   else root.StoryMap = Object.assign(root.StoryMap || {}, api);
@@ -36,8 +44,12 @@
 
   const Imp = shared.Import;
   const Backlog = shared.Backlog;
+  const Workspace = shared.Workspace;
 
-  const STORAGE_KEY = "avinashba.story-map.v1";
+  const TOOL_ID = "story-map";
+  // "My work" keeps the key used before projects; other projects add their
+  // id (avinashba.story-map.v1.p-…).
+  const STORAGE_KEY = Workspace && typeof Workspace.key === "function" ? Workspace.key(TOOL_ID) : "avinashba.story-map.v1";
   // Where the saved map is copied when a sample is first changed, so the
   // sample never replaces it without a way back.
   const BACKUP_KEY = `${STORAGE_KEY}.backup`;
@@ -482,30 +494,114 @@
   // By release: each release lists its stories under activity and step.
   function toMarkdown(map) {
     const out = [`# ${mdText(map.name || "Story map")}`, ""];
+    out.push(backboneLine(map), "");
+    out.push(...releaseSections(map, "##", (names) => `> Missing from this release: ${names}.`));
+    return out.join("\n").replace(/\n+$/, "\n");
+  }
+
+  function backboneLine(map) {
     const backbone = map.activities.map((act, a) => `${mdText(activityLabel(map, a))} (${act.steps.map((s, i) => mdText(stepLabel(map, a, i))).join(", ") || "no steps"})`);
-    out.push(`**Backbone:** ${backbone.join(" → ") || "none yet"}`, "");
+    return `**Backbone:** ${backbone.join(" → ") || "none yet"}`;
+  }
+
+  // The release sections of the Markdown: a heading per release (top), one
+  // a level down per activity, and the first release's holes as `missing`
+  // words.
+  function releaseSections(map, top, missing) {
+    const out = [];
     const stories = realStories(map);
     const holes = skeletonHoles(map);
     const groups = map.releases.concat({ id: UNPLANNED });
     for (const r of groups) {
       const mine = stories.filter((x) => x.story.release === r.id);
       if (r.id === UNPLANNED && !mine.length) continue;
-      out.push(`## ${mdText(releaseLabel(map, r.id))} (${count(mine.length, "story")})`, "");
+      out.push(`${top} ${mdText(releaseLabel(map, r.id))} (${count(mine.length, "story")})`, "");
       if (!mine.length) out.push("No stories yet.", "");
       map.activities.forEach((act, a) => {
         const inAct = mine.filter((x) => x.a === a);
         if (!inAct.length) return;
-        out.push(`### ${mdText(activityLabel(map, a))}`, "");
+        out.push(`${top}# ${mdText(activityLabel(map, a))}`, "");
         act.steps.forEach((step, s) => {
           for (const x of inAct.filter((y) => y.s === s)) out.push(`- **${mdText(stepLabel(map, a, s))}:** ${mdText(x.story.text)}`);
         });
         out.push("");
       });
       if (r === map.releases[0] && holes.length) {
-        out.push(`> Missing from this release: ${holes.map((a) => mdText(activityLabel(map, a))).join(", ")}.`, "");
+        out.push(missing(holes.map((a) => mdText(activityLabel(map, a))).join(", ")), "");
       }
     }
-    return out.join("\n").replace(/\n+$/, "\n");
+    return out;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Projects: the line on My workspace, the things a comment can be about,
+  // and the map's part of the project pack.
+
+  // Counts in plain words, at most 60 characters: "12 stories, 4
+  // activities, 3 releases".
+  function summary(map) {
+    const m = normalize(map);
+    const n = realStories(m).length;
+    if (isBlankWork(m) || (!n && !m.activities.length)) return "Empty map";
+    const acts = plural(m.activities.length, "activity", "activities");
+    if (!n) return `No stories yet, ${acts}`;
+    return `${count(n, "story")}, ${acts}, ${plural(m.releases.length, "release", "releases")}`;
+  }
+
+  // What a comment can be about: each activity, then its steps, each with
+  // its stories. { id, label, target }: target is the id src/app.js gives
+  // the item's field. Ids come from the names, not places, so a comment
+  // stays with its story when the story moves; a renamed item loses its
+  // comments' "Go to". Unnamed activities and steps go by their place, and
+  // stories with no text are left out.
+  function commentItems(map) {
+    const m = normalize(map);
+    const out = [];
+    const seen = new Map();
+    const unique = (id) => {
+      const n = (seen.get(id) || 0) + 1;
+      seen.set(id, n);
+      return n === 1 ? id : `${id}#${n}`;
+    };
+    m.activities.forEach((act, a) => {
+      const actKey = idText(act.name) || `#${a + 1}`;
+      const actName = activityLabel(m, a);
+      out.push({ id: unique(`activity:${actKey}`), label: `Activity: ${actName}`, target: `act-${a}` });
+      act.steps.forEach((step, s) => {
+        out.push({ id: unique(`step:${actKey}/${idText(step.name) || `#${s + 1}`}`), label: `Step: ${stepLabel(m, a, s)} (${actName})`, target: `step-${a}-${s}` });
+        step.stories.forEach((story, i) => {
+          if (story.text) out.push({ id: unique(`story:${idText(story.text)}`), label: `Story: ${story.text}`, target: `story-${a}-${s}-${i}` });
+        });
+      });
+    });
+    return out;
+  }
+
+  // Something written on the map: its name, an activity or step name, or
+  // a story. A template's empty activities aren't anything to pack yet.
+  function hasContent(m) {
+    return Boolean(m.name) || realStories(m).length > 0 || m.activities.some((a) => a.name || a.steps.some((st) => st.name));
+  }
+
+  function idText(v) {
+    return text(v, 120).toLowerCase();
+  }
+
+  // The map's part of the project pack, from what's saved (untrusted):
+  // { title, markdown }, or null when nothing is written on it or it can't
+  // be read. Headings
+  // start at ### because the pack gives each tool its own heading. Never
+  // throws.
+  function pack(saved) {
+    try {
+      const map = fromStored(saved);
+      if (!map || !hasContent(map)) return null;
+      const out = [`${mdText(summary(map))}.`, "", backboneLine(map), ""];
+      out.push(...releaseSections(map, "###", (names) => `**Missing from this release:** ${names}.`));
+      return { title: map.name, markdown: out.join("\n").replace(/\n+$/, "\n") };
+    } catch (e) {
+      return null;
+    }
   }
 
   // "Copy formatted": one row per story, in release order (the releases,
@@ -757,9 +853,37 @@
     } catch (e) {
       return null;
     }
+    return fromStored(data);
+  }
+
+  // The saved value once read ({ version, map }), from this browser, a
+  // project file or a share link: the map, or null when it isn't one.
+  // normalize caps every list and every name, so a huge value comes back
+  // at the usual size.
+  function fromStored(data) {
     if (!isObject(data) || data.version !== STORAGE_VERSION || !isObject(data.map)) return null;
     if (!Array.isArray(data.map.activities) || !Array.isArray(data.map.releases)) return null;
     return normalize(data.map);
+  }
+
+  // The work a share link carries (AvinashWorkspace.receiveShare's data):
+  // the map, or null.
+  function readShared(data) {
+    try {
+      return fromStored(data);
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function readRaw(storage) {
+    if (!storage) return null;
+    try {
+      const raw = storage.getItem(STORAGE_KEY);
+      return typeof raw === "string" ? raw : null;
+    } catch (e) {
+      return null;
+    }
   }
 
   function loadWork(storage) {
@@ -822,14 +946,20 @@
   }
 
   // A #sample=<id> link wins over saved work; then saved work; then the
-  // default sample as a worked example.
+  // default sample as a worked example. Saved work that can't be read
+  // (damaged, the wrong shape or from a newer version) opens an empty map,
+  // "damaged", so the page can say so instead of showing an example as if
+  // nothing had been saved. A share link and a hand-off are looked at
+  // before this, in src/app.js.
   function startingPoint(hash, storage, samples, defaultId) {
     const list = Array.isArray(samples) ? samples : [];
     const linked = (String(hash || "").match(/^#sample=([\w-]+)$/) || [])[1];
     const sample = linked && list.find((s) => s.id === linked);
     if (sample) return { from: "link", map: normalize(sample.map), sampleId: sample.id };
+    const raw = readRaw(storage);
     const saved = loadWork(storage);
     if (saved) return { from: isBlankWork(saved) ? "empty" : "saved", map: saved, sampleId: null };
+    if (raw !== null && raw.trim() !== "") return { from: "damaged", map: blankMap(), sampleId: null };
     const example = list.find((s) => s.id === defaultId);
     if (example) return { from: "example", map: normalize(example.map), sampleId: example.id };
     return { from: "empty", map: blankMap(), sampleId: null };
@@ -854,8 +984,12 @@
     return `${n} ${n === 1 ? word : word === "story" ? "stories" : `${word}s`}`;
   }
 
+  function plural(n, one, many) {
+    return `${n} ${n === 1 ? one : many}`;
+  }
+
   return {
-    STORAGE_KEY, BACKUP_KEY, STORAGE_VERSION, MAX_ACTIVITIES, MAX_STEPS, MAX_STORIES, MAX_RELEASES, UNPLANNED, UNPLANNED_NAME,
+    TOOL_ID, STORAGE_KEY, BACKUP_KEY, STORAGE_VERSION, MAX_ACTIVITIES, MAX_STEPS, MAX_STORIES, MAX_RELEASES, UNPLANNED, UNPLANNED_NAME,
     NOT_SORTED, DEFAULT_STEP, BACKLOG_TARGETS, IMPORT_FIELDS,
     blankMap, normalize,
     addActivity, removeActivity, moveActivity, addStep, removeStep, moveStep,
@@ -865,7 +999,8 @@
     releaseSummary, skeletonHoles, check, summaryLine, holeLabel, issueTarget,
     toCSV, toMarkdown, csvCell, toTSV, toHTML, escapeHTML, backlogItems, toBacklogCSV,
     fromRecords, readRows, emptyMap, mergeRows, bringIn, receiveHandoff,
-    openStorage, serializeWork, parseWork, loadWork, saveWork, isBlankWork, backupSavedWork, startingPoint,
+    openStorage, serializeWork, parseWork, fromStored, readShared, loadWork, saveWork, isBlankWork, backupSavedWork, startingPoint,
+    summary, commentItems, pack,
     count,
   };
 });

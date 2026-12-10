@@ -31,9 +31,18 @@ User Story Map is one static web page with no server behind it. Your map stays i
 - Online: https://avinashba.com/apps/story-map/
 - Offline: download the repository (Code, then Download ZIP) and open `apps/story-map/index.html`.
 - The first time you open it, it shows the `online-grocery` sample as a worked example. Press Start over to clear it and make your own.
-- After that, it opens with the map you were working on, saved in this browser under the key `avinashba.story-map.v1`.
+- After that, it opens with the map you were working on, saved in this browser under the key `avinashba.story-map.v1` for the project "My work"; other projects add their id (`avinashba.story-map.v1.p-…`). If the saved map can't be read, the page says so and starts with an empty map.
 - Link straight to a sample with `#sample=<id>`, for example `index.html#sample=customer-returns`. The ids are `online-grocery`, `appointment-booking`, `customer-returns` and `new-hire-onboarding`, defined in [`src/samples.js`](src/samples.js). The Customer returns sample tells the same story as the Customer returns samples in Notes to Stories, Story Checker, Story Splitter and Acceptance Criteria Generator, so a hand-off from one to the next makes sense.
-- A sample is never saved by itself. While one is showing, "Back to my work" in the note above the map brings your saved map back. The first change to a sample makes it your work: your earlier map is copied to `avinashba.story-map.v1.backup` first, and Undo brings it back.
+- A sample is never saved by itself. While one is showing, "Back to my work" in the note above the map brings your saved map back. The first change to a sample makes it your work: your earlier map is copied to the backup key (the map's key plus `.backup`) first, and Undo brings it back.
+
+## Projects, sharing and comments
+
+The bar above the map shows which project you're working in. Your map belongs to that project: switch projects there, or start a new one, and each has its own map. My workspace lists every project and what's in it.
+
+- **Share** puts a copy of your map in a link. The map travels inside the link itself, after the `#`, so it never goes to a server, but anyone you give the link to can see everything in it. Someone who opens it sees a shared copy: it isn't saved until they change it, and they can save it as a new project or put it in place of their own map. Share can also download the whole project as a file.
+- **Comments** can be about the whole map or about one activity, step or story; "Go to" takes you to it. A comment stays with a story when the story moves, and a story whose words change starts fresh. Download the comments to send them back to whoever shared the map with you.
+- **The project pack** on My workspace includes the map: a line with its counts, the backbone, and each release's stories by activity and step, with the first release's holes.
+- Stories sent from Notes to Stories or Story Splitter can carry an ID such as S-1. A story map has no place for IDs, so they're left out; the story's words come in as before.
 
 ## Develop
 
@@ -46,14 +55,15 @@ node scripts/serve.mjs
 
 | File | What it does |
 | --- | --- |
-| `src/storymap.js` | The map model, the moves, the checks, the release summary, the exports, the Backlog CSV, reading and merging rows (the import panel and hand-offs) and saving in this browser. Pure functions with no DOM. |
+| `src/storymap.js` | The map model, the moves, the checks, the release summary, the exports, the Backlog CSV, reading and merging rows (the import panel and hand-offs), saving in this browser, and the project parts: the summary line, the comment items and the project pack. Pure functions with no DOM. |
 | `src/samples.js` | Made-up sample maps and the template |
 | `src/app.js` | The page. It builds everything with DOM methods, never `innerHTML`. |
 | `styles.css` | The page's styles, light theme only, with a print layout |
-| `../shared/import.js`, `../shared/handoff.js`, `../shared/backlog.js` | Shared with the other tools: the import panel, hand-offs between tools and the Backlog CSV. See [`../shared/README.md`](../shared/README.md). |
+| `../shared/workspace.js`, `../shared/import.js`, `../shared/handoff.js`, `../shared/backlog.js` | Shared with the other tools: projects, share links and comments, the import panel, hand-offs between tools and the Backlog CSV. See [`../shared/README.md`](../shared/README.md). |
 | `test/storymap.test.js` | Tests for the model, moves, checks, summary, exports and every sample |
 | `test/import.test.js` | Tests for reading rows (own CSV, Jira and Azure DevOps headers), merging them, the own-CSV round trip, the hand-offs from Notes to Stories and Story Splitter, the Backlog CSV, the template and the Customer returns sample |
 | `test/storage.test.js` | Tests for saving and choosing what the page opens with, including blocked storage |
+| `test/workspace.test.js` | Tests for projects: the storage key in a project, the summary line, comment items, the project pack for every sample and for bad data, share links, and a saved map that can't be read |
 | `scripts/serve.mjs` | A small local server for development, on port 4321 by default. It serves this folder only, so the shared scripts need a server started in `apps/` instead. |
 
 The map's own CSV opens again as the same map. It lists stories, so the map's name, steps with no stories and releases with no stories aren't in it, and releases come back in the order their first story appears.

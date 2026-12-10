@@ -246,10 +246,13 @@ test("a first visit shows the worked example", () => {
   assert.equal(St.startPlan({ hash: "", storage: null, samples: [] }).kind, "empty");
 });
 
-test("bad saved work is removed and the example shows instead", () => {
+// Was "the example shows instead": the workspace spec asks for the empty tool
+// and a note, so the person knows their saved work couldn't be read.
+test("bad saved work is removed, and the tool starts empty with a note instead of the example", () => {
   const s = memoryStorage({ [KEY]: JSON.stringify({ version: 2, rows: [] }) });
-  assert.equal(plan("", s).kind, "example");
+  assert.equal(plan("", s).kind, "unreadable");
   assert.equal(s.data.has(KEY), false);
+  assert.equal(plan("", memoryStorage({ [KEY]: " " })).kind, "example", "blank isn't unreadable work");
 });
 
 test("after Start over, a reload shows the empty page, not the example", () => {
@@ -277,7 +280,7 @@ test("the page has the how-to steps, the note, Start over, and loads the store b
   assert.doesNotMatch(html, />Clear</);
   assert.match(html, /saved only in this browser's own storage/);
   const scripts = [...html.matchAll(/<script src="([^"]+)"><\/script>/g)].map((m) => m[1]);
-  assert.deepEqual(scripts, ["../shared/handoff.js", "src/rules.js", "src/sorter.js", "src/samples.js", "src/store.js", "src/app.js"]);
+  assert.deepEqual(scripts, ["../shared/workspace.js", "../shared/handoff.js", "src/rules.js", "src/sorter.js", "src/samples.js", "src/store.js", "src/app.js"]);
 });
 
 // ---------------------------------------------------------------------------

@@ -9,13 +9,17 @@
  *
  *   KEY, MAX_AGE (milliseconds), TOOL_NAMES
  *   make({ from, to, label, format, text, data }, now?) -> payload
- *     payload: { v: 1, from, to, label, format, text, data, at }
+ *     payload: { v: 1, from, to, label, format, text, data, at, project? }
+ *     project is the sender's project (AvinashWorkspace.project().id) when
+ *     ../shared/workspace.js is on the page, so the receiver opens in the
+ *     same project. accept() leaves it out.
  *   accept(json, toolId, now?) -> payload or null   (pure: wrong tool, too
  *     old, from the future or bad JSON give null)
  *   url(to, from, protocol?) -> the relative address of the receiver
  *   send(payload, win?) -> true when it's on its way, false when storage
  *     is blocked or the receiver isn't a known tool
- *   receive(toolId, win?) -> payload or null
+ *   receive(toolId, win?) -> payload or null (and tells AvinashWorkspace
+ *     where the work came from, when it's on the page)
  *
  * Runs in the browser (window.AvinashHandoff) and in Node (require).
  */
@@ -61,7 +65,7 @@
 
   function make(fields, now) {
     const f = fields || {};
-    return {
+    const p = {
       v: 1,
       from: str(f.from),
       to: str(f.to),
@@ -71,6 +75,16 @@
       data: f.data === undefined ? null : f.data,
       at: typeof now === "number" && isFinite(now) ? now : Date.now(),
     };
+    const ws = workspace();
+    if (ws && typeof ws.project === "function") {
+      try {
+        const id = ws.project().id;
+        if (typeof id === "string" && id) p.project = id;
+      } catch (e) {
+        // Without it the receiver opens in its own project.
+      }
+    }
+    return p;
   }
 
   function accept(json, toolId, now) {
@@ -147,7 +161,22 @@
       // The address keeps #from=…; the payload is gone, so nothing repeats.
     }
     const p = accept(raw, toolId);
-    return p && p.from === from ? p : null;
+    if (!p || p.from !== from) return null;
+    const ws = workspace(w);
+    if (ws && typeof ws.noteArrival === "function") {
+      try {
+        ws.noteArrival(p.from, toolId);
+      } catch (e) {
+        // Only the "Came from" line in the project bar is missed.
+      }
+    }
+    return p;
+  }
+
+  // ../shared/workspace.js, when the page has it.
+  function workspace(win) {
+    const ws = (win && win.AvinashWorkspace) || (typeof globalThis !== "undefined" ? globalThis.AvinashWorkspace : undefined);
+    return ws && typeof ws === "object" ? ws : null;
   }
 
   function str(v) {

@@ -23,7 +23,9 @@
  *                             criterion, and Given/When/Then scenarios as
  *                             their lines with a blank line before each
  *   storyPayload(story, to)   the hand-off for one story card:
- *                             { from, to, label, format: "story", text, data: { title, notes } }
+ *                             { from, to, label, format: "story", text, data: { title, notes, id? } }
+ *                             id is the story's issue key ("S-1", "PROJ-12"), sent
+ *                             only when it has one, and left off the front of the title
  *
  * Runs in the browser (window.StoryChecker) and in Node (require).
  */
@@ -214,18 +216,29 @@
 
   function storyPayload(story, to) {
     const s = story || {};
-    const title = oneLine(s.title || (S.displayTitle ? S.displayTitle(s) : ""));
+    const key = oneLine(s.key);
+    const title = oneLine(S.keyedTitle ? S.keyedTitle(s) : s.title || (S.displayTitle ? S.displayTitle(s) : ""));
     const notes = (s.notes || []).map((n) => oneLine(n.text)).filter(Boolean).join("\n");
+    // The title is sent only when the story has one of its own: a title
+    // made from the goal would only repeat it. The issue key goes on its
+    // own, as data.id, so the other tool can keep it as the story's ID.
+    const data = { title: withoutKey(oneLine(s.title), key), notes };
+    if (key) data.id = key;
     return {
       from: TOOL_ID,
       to,
       label: title || "A user story",
       format: "story",
       text: storyText(s),
-      // The title is sent only when the story has one of its own: a title
-      // made from the goal would only repeat it.
-      data: { title: oneLine(s.title), notes },
+      data,
     };
+  }
+
+  // "RET-12 Start a return" -> "Start a return" when the key is RET-12.
+  function withoutKey(title, key) {
+    if (!key || !title.startsWith(key)) return title;
+    const rest = title.slice(key.length);
+    return /^(?:\s*[:.\-–—]\s*|\s+)/.test(rest) ? rest.replace(/^\s*[:.\-–—]?\s*/, "") : rest ? title : "";
   }
 
   return { IMPORT_FIELDS, cellText, recordToText, importStories, mergeStories, storyText, storyPayload };

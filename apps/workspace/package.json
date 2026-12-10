@@ -1,0 +1,10 @@
+{
+  "name": "workspace",
+  "version": "0.1.0",
+  "description": "My workspace: every project in the free tools in one place, with project files, comments and a printable project pack.",
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "test": "node --test"
+  }
+}

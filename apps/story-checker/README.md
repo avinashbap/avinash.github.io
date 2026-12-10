@@ -14,6 +14,16 @@ Paste one or more user stories, each with its acceptance criteria, and Story Che
 
 Refinement is the session where a team talks through upcoming stories before they start work. The checks are rules, not AI, and they're prompts for that conversation, not a grade.
 
+## Projects, sharing and comments
+
+The project bar at the top of the page comes from [`../shared/workspace.js`](../shared/workspace.js).
+
+- **Projects.** The stories are saved in the project chosen in the bar. My work is where stories saved before projects existed already are. My workspace lists a count such as “4 stories: 1 ready, 2 need work, 1 needs rework”.
+- **Share** puts a copy of your saved stories in a link. Opening the link shows a shared copy, the way a sample is shown: it isn't saved until you change it, and the bar offers to save it as a new project or in place of your stories. A share link comes before a hand-off, a sample link, saved work and the example.
+- **Comments** can be about any story. A story with an issue key (such as `PROJ-12`, or `S-1` from Notes to Stories) is known by its key, so its comments stay with it when stories are added above it; others by their number. Go to takes you to the story's card.
+- **Project pack.** `StoryChecker.pack(saved)` gives the summary, a table of every story's verdict, and the first 50 stories in full with their criteria and findings.
+- **Damaged saved work** opens as an empty page with a message, rather than breaking the page or showing the example.
+
 ## Your data never leaves your computer
 
 Story Checker is one static web page with no server behind it. Your stories are read by JavaScript in your own browser tab.

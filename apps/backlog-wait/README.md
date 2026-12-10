@@ -47,6 +47,14 @@ Its limits, also explained on the page: it works with long-run averages, assumes
 - Link straight to a sample with `#sample=<id>`, for example `index.html#sample=sign-off`. The ids are `sign-off`, `triage`, `access` and `invoices` (supplier invoices waiting for approval, a finance queue counted by the month), defined in [`src/samples.js`](src/samples.js).
 - Link to your own numbers with the keys `q` (waiting), `done` (finished per period), `per` (`week`, `sprint`, `month` or `custom` with `days`), `in` (arriving per period), `more`, `fewer`, `stale` (the what-if levers) and `name`.
 
+## Projects, sharing and comments
+
+- **Projects.** The bar at the top shows which project these numbers belong to. Each project has its own numbers; "My work" is the one you had before projects, saved under the same key, `avinashba.backlog-wait.v1` (another project adds its id: `avinashba.backlog-wait.v1.<project id>`). Switching project saves first, and nothing is lost. [My workspace](../workspace/) lists every project and what's in it, using the queue's name and a summary such as "30 waiting, wait about 3 weeks, growing".
+- **Share** puts a copy of your numbers in a link, the same way Copy link does, plus the queue's name and project. It opens as a shared copy, like an example: it isn't saved until you change it, and the bar offers Save as a new project or Replace. Sharing is off while an example or shared copy is on screen.
+- **Comments** can be about the whole calculation or one of the queue figures: the backlog (items waiting now), the finishes, the arrivals or the forecast. Go to puts the cursor in that field, or moves to the answer for the forecast.
+- **Project pack**: My workspace can put these numbers in one document with the rest of the project: the wait, the sum behind it, the numbers, the trend, the what-if changes and the 12-period table (`BacklogWait.pack` in `src/state.js`, worded with `src/explain.js`).
+- A page opened with a share link shows the shared copy first, then a link with numbers or a sample, then your saved numbers, then the example. Saved numbers that can't be read open a blank form with a note, not the example.
+
 ## Develop
 
 No install needed. Node.js 18 or later runs the tests and a local server:
@@ -62,10 +70,11 @@ The server listens on port 4302 by default; pass another port as an argument.
 | --- | --- |
 | `src/queue.js` | The maths: wait, trend, clearing time, the 12-period projection, what-if levers, and turning days into words |
 | `src/explain.js` | The sentences the page shows, built from the maths, so the wording is tested too |
-| `src/state.js` | Reads and checks what you type, with friendly messages, keeps it in the address and in this browser's storage, and decides what the page opens with |
+| `src/state.js` | Reads and checks what you type, with friendly messages, keeps it in the address and in this browser's storage, decides what the page opens with, and gives My workspace its summary, the figures to comment on and the project pack |
 | `src/samples.js` | Made-up samples |
 | `src/app.js` | The page, including the SVG charts. It builds everything with DOM methods, never `innerHTML`, because the queue name and the address can contain anything. |
-| `test/` | Tests for the maths, the sentences, the form checks and every sample |
+| `../shared/workspace.js` | Projects, share links and comments (shared by the tools; loads first) |
+| `test/` | Tests for the maths, the sentences, the form checks and every sample; `test/workspace.test.js` covers the project's storage key, the summary, the figures for comments, the project pack and damaged saved work |
 
 Contributions are welcome, especially clearer wording, more ways to read the projection, and accessibility fixes.
 

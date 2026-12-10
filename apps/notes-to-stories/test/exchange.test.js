@@ -22,8 +22,9 @@ test("the stories go to Story Checker one per paragraph, with no placeholder for
   const text = N.storiesText(ITEMS);
   const paragraphs = text.split("\n\n");
   assert.equal(paragraphs.length, stories.length);
-  assert.equal(paragraphs[0], "As a customer, I want to start a return within 30 days of delivery, then send the item back, and then get my refund, so that I don't have to call us.");
-  assert.equal(paragraphs[1], "As a customer, I want to pick a reason from a list: wrong size, damaged on arrival, not as described, changed my mind or other.");
+  assert.equal(paragraphs[0], "S-1: As a customer, I want to start a return within 30 days of delivery, then send the item back, and then get my refund, so that I don't have to call us.");
+  assert.equal(paragraphs[1], "S-2: As a customer, I want to pick a reason from a list: wrong size, damaged on arrival, not as described, changed my mind or other.");
+  assert.deepEqual(paragraphs.map((p) => p.split(":")[0]), stories.map((_, i) => `S-${i + 1}`));
   assert.doesNotMatch(text, /\[benefit\]|Decision|Sam|\?/);
 });
 
@@ -64,24 +65,24 @@ test("there's nothing to send without a story, or to an unknown tool", () => {
 
 test("User Story Map gets a row per story, with the I want part as the story and the rest blank", () => {
   const { rows } = Imp.parseTable(N.storyMapCSV(ITEMS));
-  assert.deepEqual(rows[0], ["Activity", "Step", "Story", "Release"]);
+  assert.deepEqual(rows[0], ["ID", "Activity", "Step", "Story", "Release"]);
   assert.equal(rows.length, stories.length + 1);
-  assert.deepEqual(rows[1], ["", "", "Start a return within 30 days of delivery, then send the item back, and then get my refund", ""]);
-  assert.deepEqual(rows[7], ["", "", "Approve refunds over $500", ""]);
+  assert.deepEqual(rows[1], ["S-1", "", "", "Start a return within 30 days of delivery, then send the item back, and then get my refund", ""]);
+  assert.deepEqual(rows[7], ["S-7", "", "", "Approve refunds over $500", ""]);
   // A long goal is cut at a word, so cards stay readable.
-  assert.equal(rows[2][2], "Pick a reason from a list: wrong size, damaged on arrival, not as described, changed my mind or…");
+  assert.equal(rows[2][3], "Pick a reason from a list: wrong size, damaged on arrival, not as described, changed my mind or…");
 });
 
 test("Prioritization gets Item and Notes, with the story sentence as the notes", () => {
   const { rows } = Imp.parseTable(N.prioritizationCSV(ITEMS));
-  assert.deepEqual(rows[0], ["Item", "Notes"]);
+  assert.deepEqual(rows[0], ["ID", "Item", "Notes"]);
   assert.equal(rows.length, stories.length + 1);
-  assert.deepEqual(rows[7], ["Approve refunds over $500", "As a returns desk agent, I want to approve refunds over $500, so that large refunds are checked."]);
+  assert.deepEqual(rows[7], ["S-7", "Approve refunds over $500", "As a returns desk agent, I want to approve refunds over $500, so that large refunds are checked."]);
 });
 
 test("a hand-off CSV guards cells a spreadsheet would run as a formula", () => {
   const items = [Object.assign(N.makeItem("story", "Customers need x", R), { goal: "=SUM(A1)" })];
-  assert.match(N.storyMapCSV(items), /,,'=SUM\(A1\),/);
+  assert.match(N.storyMapCSV(items), /^S-1,,,'=SUM\(A1\),$/m);
 });
 
 // ---------------------------------------------------------------------------

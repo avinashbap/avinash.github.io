@@ -45,7 +45,7 @@ test("TOOL_NAMES matches a folder for each tool in apps/", () => {
   const fs = require("node:fs");
   const path = require("node:path");
   const apps = path.join(__dirname, "..", "..");
-  const folders = fs.readdirSync(apps).filter((d) => d !== "shared" && fs.existsSync(path.join(apps, d, "index.html")));
+  const folders = fs.readdirSync(apps).filter((d) => d !== "shared" && d !== "workspace" && fs.existsSync(path.join(apps, d, "index.html")));
   assert.deepEqual(folders.sort(), Object.keys(H.TOOL_NAMES).sort());
 });
 
@@ -164,4 +164,50 @@ test("receive copes with no payload and blocked storage", () => {
   const broken = fakeWindow("https://avinashba.com/apps/roadmap/#from=prioritization");
   broken.localStorage.getItem = () => { throw new Error("blocked"); };
   assert.equal(H.receive("roadmap", broken), null);
+});
+
+test("make adds the sender's project when the workspace is on the page", () => {
+  globalThis.AvinashWorkspace = { project: () => ({ id: "p-k3j9x2ab", uid: "p-k3j9x2ab", name: "Returns" }) };
+  try {
+    const p = H.make({ from: "notes-to-stories", to: "story-map", text: "x" }, NOW);
+    assert.equal(p.project, "p-k3j9x2ab");
+    assert.equal(H.accept(JSON.stringify(p), "story-map", NOW).project, undefined, "accept leaves it out");
+    globalThis.AvinashWorkspace = { project: () => { throw new Error("broken"); } };
+    assert.equal("project" in H.make({ from: "a", to: "b" }, NOW), false);
+  } finally {
+    delete globalThis.AvinashWorkspace;
+  }
+  assert.equal("project" in H.make({ from: "a", to: "b" }, NOW), false, "no workspace, no project");
+});
+
+test("send stores the project with the payload", () => {
+  const w = fakeWindow("https://avinashba.com/apps/notes-to-stories/");
+  globalThis.AvinashWorkspace = { project: () => ({ id: "default" }) };
+  try {
+    assert.equal(H.send({ from: "notes-to-stories", to: "story-map", text: "x" }, w), true);
+  } finally {
+    delete globalThis.AvinashWorkspace;
+  }
+  assert.equal(JSON.parse(w.store.get(H.KEY)).project, "default");
+});
+
+test("receive tells the workspace where a good payload came from, and only then", () => {
+  const calls = [];
+  const json = JSON.stringify(H.make({ from: "stakeholder-map", to: "raci-chart", format: "lines", text: "Ana" }));
+  const w = fakeWindow("https://avinashba.com/apps/raci-chart/#from=stakeholder-map", json);
+  w.AvinashWorkspace = { noteArrival: (from, to) => calls.push([from, to]) };
+  assert.equal(H.receive("raci-chart", w).text, "Ana");
+  assert.deepEqual(calls, [["stakeholder-map", "raci-chart"]]);
+
+  const wrong = fakeWindow("https://avinashba.com/apps/raci-chart/#from=persona", json);
+  wrong.AvinashWorkspace = w.AvinashWorkspace;
+  assert.equal(H.receive("raci-chart", wrong), null);
+  const old = fakeWindow("https://avinashba.com/apps/raci-chart/#from=a", JSON.stringify(H.make({ from: "a", to: "raci-chart" }, Date.now() - 31 * MIN)));
+  old.AvinashWorkspace = w.AvinashWorkspace;
+  assert.equal(H.receive("raci-chart", old), null);
+  assert.equal(calls.length, 1);
+
+  const broken = fakeWindow("https://avinashba.com/apps/raci-chart/#from=stakeholder-map", json);
+  broken.AvinashWorkspace = { noteArrival: () => { throw new Error("full"); } };
+  assert.equal(H.receive("raci-chart", broken).text, "Ana", "a failing note doesn't stop the hand-off");
 });

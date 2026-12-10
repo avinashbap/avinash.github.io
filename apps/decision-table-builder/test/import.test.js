@@ -94,6 +94,6 @@ test("the page loads the shared import script first and uses its Excel note", ()
   const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
   const app = fs.readFileSync(path.join(__dirname, "..", "src", "app.js"), "utf8");
   const srcs = [...html.matchAll(/<script src="([^"]+)"/g)].map((x) => x[1]);
-  assert.deepEqual(srcs, ["../shared/import.js", "src/table.js", "src/samples.js", "src/storage.js", "src/app.js"]);
+  assert.deepEqual(srcs, ["../shared/workspace.js", "../shared/import.js", "src/table.js", "src/samples.js", "src/storage.js", "src/app.js"]);
   assert.match(app, /Imp\.isExcelFile\(file\.name\)\) return say\(Imp\.EXCEL_MESSAGE, "warn"\)/);
 });

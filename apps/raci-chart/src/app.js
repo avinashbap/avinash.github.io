@@ -18,11 +18,18 @@
  * A template is a starting point, not an example: it loads as the user's
  * own chart, saved at once. Names handed over by another tool, such as
  * Stakeholder Map (../shared/handoff.js), join the saved chart as roles.
+ *
+ * Projects (../shared/workspace.js): the chart is saved under the page's
+ * project, and the project bar above the tool switches projects, shares
+ * the chart as a link and keeps comments on each task and role. A shared
+ * link opens like a sample: shown, not saved, until it's changed.
  */
 (function () {
   "use strict";
 
   const R = window.Raci;
+  const W = window.AvinashWorkspace || null;
+  const TOOL = "raci-chart";
   const $ = (id) => document.getElementById(id);
   const LEVEL = { error: "Problem", warning: "Warning", info: "Note" };
   const DEFAULT_SAMPLE = "feature-release";
@@ -30,9 +37,12 @@
   const NOTE = {
     example: "This is an example, so you can see how it works. Start over to clear it and use your own.",
     saved: "Your work from last time is back. It's saved only in this browser, on this computer.",
+    shared: "This is a shared copy. It isn't saved until you change it.",
+    damaged: "Your saved chart couldn't be read, so this is an empty chart. Anything you add is saved as usual.",
   };
   const ADOPTED = {
     edit: "This example is now your work. Your earlier work is kept: Undo brings it back.",
+    shared: "This shared copy is now your work. Your earlier work is kept: Undo brings it back.",
     replace: "Your earlier work is kept: Undo brings it back.",
   };
   const WORD = { R: "Responsible", A: "Accountable", C: "Consulted", I: "Informed" };
@@ -42,10 +52,11 @@
   let saveTimer = null;
   let statusTimer = null;
   let sampleShowing = false;   // a sample is on screen and hasn't been changed
+  let sampleKind = "example";  // what that sample is: "example" or "shared" (a copy from a share link)
   let adoptedText = "";        // said with the next message, after a sample becomes the user's chart
   let editStart = null;        // the chart when focus entered a name field, for undoing typed edits
   const storage = R.openStorage(window);
-  const undoStack = [];        // { label, json, sample, key }
+  const undoStack = [];        // { label, json, sample, kind, key, saved }
 
   // ---------------------------------------------------------------------------
   // Toolbar
@@ -69,6 +80,7 @@
     if (had) pushUndo(`loading the ${s.label.toLowerCase()} sample`, JSON.stringify(chart), sampleShowing);
     load(s.chart);
     sampleShowing = true;
+    sampleKind = "example";
     history.replaceState(null, "", `#sample=${s.id}`);
     showNote(NOTE.example);
     say(`Loaded the sample “${s.label}”. It's made up.${had ? " Undo brings back what you had." : ""}`);
@@ -122,8 +134,9 @@
     sampleShowing = false;
     dropSampleLink();
     hideNote();
-    say("Back to your work. Undo shows the example again.");
+    say(`Back to your work. Undo shows the ${sampleKind === "shared" ? "shared copy" : "example"} again.`);
     $("name").focus();
+    refreshBar();
   });
 
   $("undo").addEventListener("click", () => {
@@ -139,7 +152,8 @@
       // too, so a template taken out doesn't come back on the next visit.
       if (last.saved !== undefined) restoreSaved(last.saved);
       sampleShowing = true;
-      showNote(NOTE.example);
+      sampleKind = last.kind === "shared" ? "shared" : "example";
+      showNote(NOTE[sampleKind]);
     } else {
       sampleShowing = false;
       hideNote();
@@ -147,6 +161,7 @@
     }
     $("undo").disabled = !undoStack.length;
     say(`Undid ${last.label}.`);
+    refreshBar();
   });
 
   // Typing shouldn't add an undo step per key. The chart as it was when a
@@ -465,9 +480,15 @@
     if (target.field === "role") el = $(`role-${target.role}`);
     else if (target.field === "task") el = $(`task-${target.task}`);
     else el = document.querySelector(`.cell[data-t="${target.task}"][data-r="${target.role}"]`) || $(`task-${target.task}`);
+    spotlight(el, target.field === "role");
+  }
+
+  // Scrolls to a field, flashes its row (or its role's column head) and
+  // focuses it.
+  function spotlight(el, isRole) {
     if (!el) return;
     el.scrollIntoView({ block: "center" });
-    const flash = target.field === "role" ? el.closest("th") : el.closest("tr");
+    const flash = isRole ? el.closest("th") : el.closest("tr");
     if (flash) {
       flash.classList.remove("flash");
       void flash.offsetWidth;
@@ -616,8 +637,9 @@
     editStart = null;
     const earlier = R.backupSavedWork(storage);
     if (!earlier) return;
-    pushUndo(replaced ? "replacing your earlier work" : "making the example your work", JSON.stringify(earlier), false);
-    adoptedText = replaced ? ADOPTED.replace : ADOPTED.edit;
+    const shared = sampleKind === "shared";
+    pushUndo(replaced ? "replacing your earlier work" : `making the ${shared ? "shared copy" : "example"} your work`, JSON.stringify(earlier), false);
+    adoptedText = replaced ? ADOPTED.replace : shared ? ADOPTED.shared : ADOPTED.edit;
     say("");
     // The action's own message, said straight after, keeps the note.
     setTimeout(() => (adoptedText = ""), 0);
@@ -627,7 +649,18 @@
     clearTimeout(saveTimer);
     saveTimer = null;
     if (sampleShowing) return;
-    R.saveWork(storage, chart);
+    if (R.saveWork(storage, chart)) noteSaved();
+  }
+
+  // Tells the project what was saved: the chart's name and a few counts,
+  // for My workspace.
+  function noteSaved() {
+    if (!W || typeof W.saved !== "function") return;
+    try {
+      W.saved(TOOL, { title: chart.name, summary: R.summary(chart) });
+    } catch (e) {
+      // The chart itself is saved; only the note on My workspace is late.
+    }
   }
 
   // Saves a change that's still waiting, and nothing otherwise, so an
@@ -659,7 +692,7 @@
   }
 
   function pushUndo(label, json, sample, key, saved) {
-    undoStack.push({ label, json, sample: Boolean(sample), key: key || null, saved });
+    undoStack.push({ label, json, sample: Boolean(sample), kind: sampleKind, key: key || null, saved });
     if (undoStack.length > 100) undoStack.shift();
     $("undo").disabled = false;
   }
@@ -735,36 +768,92 @@
   }
 
   // ---------------------------------------------------------------------------
+  // The project bar (../shared/workspace.js): comments can be about each
+  // task in use and each role. It works without the bar too.
+
+  let bar = null;
+  if (W && typeof W.register === "function") {
+    try {
+      bar = W.register(TOOL, {
+        items: () => R.commentItems(chart).map(({ id, label }) => ({ id, label })),
+        focusItem(id) {
+          const item = R.commentItems(chart).find((x) => x.id === id);
+          if (item) spotlight($(item.target), item.target.startsWith("role-"));
+        },
+        isSample: () => sampleShowing,
+        flush: flushSave,
+      });
+    } catch (e) {
+      bar = null;
+    }
+  }
+
+  // The bar looks again after clicks and edits; this is for changes made
+  // without one, such as at start-up.
+  function refreshBar() {
+    if (bar && typeof bar.refresh === "function") bar.refresh();
+  }
+
+  // ---------------------------------------------------------------------------
   // Start. The note starts visible in the page; hide it first, then show it
   // again when there's something to say. Nothing is painted in between.
   // A sample, linked or shown on a first visit, isn't saved until changed.
   //
-  // Names handed over by another tool (#from=<tool>) are looked at first.
-  // They join the saved chart as roles, or, with no saved chart, become the
-  // roles of a new one.
+  // In order: a share link (#share=), shown like a sample; names handed
+  // over by another tool (#from=<tool>), which join the saved chart as
+  // roles, or, with no saved chart, become the roles of a new one; a sample
+  // link (#sample=); the saved chart; the example.
   hideNote();
-  const incoming = window.AvinashHandoff ? window.AvinashHandoff.receive("raci-chart") : null;
-  const savedBefore = savedWork();
-  const received = incoming ? R.receiveHandoff(incoming, savedBefore) : null;
-  if (received && received.added.length) {
-    load(received.chart);
-    sampleShowing = false;
-    pushUndo(`bringing in the roles from ${toolName(incoming.from)}`, JSON.stringify(savedBefore || R.blankChart()), false);
-    saveNow();
-    const parts = [`Brought in ${count(received.added.length, "role")} from ${toolName(incoming.from)}: ${R.joinList(received.added)}. Undo takes them out again.`];
-    if (received.already.length) parts.push(`${R.joinList(received.already)} ${received.already.length === 1 ? "was" : "were"} already on the chart.`);
-    if (received.full) parts.push(`${count(received.full, "name")} didn't fit: a chart holds up to ${R.MAX_ROLES} roles.`);
-    say(parts.join(" "), "ok");
-    const first = document.querySelector(".cell");
-    if (first) first.scrollIntoView({ block: "nearest" });
-  } else {
-    const start = R.startingPoint(location.hash, storage, R.SAMPLES, DEFAULT_SAMPLE);
-    load(start.chart);
-    sampleShowing = start.from === "link" || start.from === "example";
-    if (sampleShowing) showNote(NOTE.example);
-    else if (start.from === "saved") showNote(NOTE.saved);
-    if (received) say(`Everyone from ${toolName(incoming.from)} is already a role on your chart: ${R.joinList(received.already)}.`, "ok");
-    else if (incoming) say(`Nothing came in from ${toolName(incoming.from)}: there were no names to add.`, "warn");
+  start().then(refreshBar, refreshBar);
+
+  async function start() {
+    if (W && typeof W.hasShare === "function" && W.hasShare()) {
+      let shared = null;
+      try {
+        shared = await W.receiveShare(TOOL);
+      } catch (e) {
+        shared = null;
+      }
+      const sharedChart = shared ? R.readShared(shared.data) : null;
+      if (sharedChart) return openShared(sharedChart);
+      if (shared) say("The shared link doesn't hold a RACI chart this page can open, so your own work is shown instead.", "warn");
+    }
+    const incoming = window.AvinashHandoff ? window.AvinashHandoff.receive("raci-chart") : null;
+    // Read before anything else looks at the saved chart, so a damaged one
+    // is noticed (reading it takes it out of storage).
+    const begin = R.startingPoint(location.hash, storage, R.SAMPLES, DEFAULT_SAMPLE);
+    const savedBefore = begin.from === "saved" ? begin.chart : null;
+    const received = incoming ? R.receiveHandoff(incoming, savedBefore) : null;
+    if (received && received.added.length) {
+      load(received.chart);
+      sampleShowing = false;
+      pushUndo(`bringing in the roles from ${toolName(incoming.from)}`, JSON.stringify(savedBefore || R.blankChart()), false);
+      saveNow();
+      const parts = [`Brought in ${count(received.added.length, "role")} from ${toolName(incoming.from)}: ${R.joinList(received.added)}. Undo takes them out again.`];
+      if (received.already.length) parts.push(`${R.joinList(received.already)} ${received.already.length === 1 ? "was" : "were"} already on the chart.`);
+      if (received.full) parts.push(`${count(received.full, "name")} didn't fit: a chart holds up to ${R.MAX_ROLES} roles.`);
+      say(parts.join(" "), "ok");
+      const first = document.querySelector(".cell");
+      if (first) first.scrollIntoView({ block: "nearest" });
+    } else {
+      load(begin.chart);
+      sampleShowing = begin.from === "link" || begin.from === "example";
+      sampleKind = "example";
+      if (sampleShowing) showNote(NOTE.example);
+      else if (begin.from === "saved") showNote(NOTE.saved);
+      else if (begin.from === "damaged") showNote(NOTE.damaged);
+      if (received) say(`Everyone from ${toolName(incoming.from)} is already a role on your chart: ${R.joinList(received.already)}.`, "ok");
+      else if (incoming) say(`Nothing came in from ${toolName(incoming.from)}: there were no names to add.`, "warn");
+    }
+  }
+
+  // A chart from a share link: shown like a sample, not saved until it's
+  // changed. The bar offers to save it as a new project or in this one.
+  function openShared(next) {
+    load(next);
+    sampleShowing = true;
+    sampleKind = "shared";
+    showNote(NOTE.shared);
   }
 
   function toolName(id) {

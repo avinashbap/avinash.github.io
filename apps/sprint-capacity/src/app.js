@@ -24,8 +24,13 @@
   const SAVE_DELAY = 400;
   const NOTE = {
     example: "This is an example, so you can see how it works. Start over to clear it and use your own.",
+    shared: "This is a shared copy. It isn't saved until you change it.",
     saved: "Your work from last time is back. It's saved only in this browser, on this computer.",
+    damaged: "Your saved plan couldn't be read, so the page starts with an empty one.",
   };
+  // Projects, share links and comments (../shared/workspace.js). The page
+  // works without it.
+  const W = window.AvinashWorkspace || null;
   const ADOPT = "This example is now your work. Your earlier work is kept: Undo brings it back.";
 
   // The plan as typed. Numbers are kept as typed (strings) so a half-typed
@@ -33,9 +38,10 @@
   let plan = C.blankPlan();
   let saveTimer = null;
   let statusTimer = null;
-  let showingSample = false;   // an untouched sample is on screen; it isn't saved until it's changed
+  let showingSample = false;   // an untouched sample or shared copy is on screen; it isn't saved until it's changed
+  let sampleNote = NOTE.example; // what the note says about it
   let holdStatus = false;      // keeps the "This example is now your work" message for the rest of this event
-  const undoStack = [];        // { label, json, sample }
+  const undoStack = [];        // { label, json, sample, note }
   const storage = C.openStorage(window);
 
   // ---------------------------------------------------------------------------
@@ -55,7 +61,7 @@
     load(s.plan);
     showingSample = true;
     history.replaceState(null, "", `#sample=${s.id}`);
-    showSampleNote();
+    showSampleNote(NOTE.example);
     say(`Loaded the sample “${s.label}”. It's made up.${had ? " Undo brings back what you had." : ""}`);
   });
 
@@ -83,6 +89,7 @@
     load(saved);
     history.replaceState(null, "", location.pathname + location.search);
     hideNote();
+    refreshBar();
     say("Back to your work.");
     $("name").focus();
   });
@@ -97,8 +104,9 @@
       clearTimeout(saveTimer);
       saveTimer = null;
       showingSample = true;
-      showSampleNote();
+      showSampleNote(last.note);
     } else changed();
+    refreshBar();
     say(`Undid ${last.label}.`);
   });
 
@@ -512,7 +520,7 @@
   }
 
   function pushUndo(label, json, sample) {
-    undoStack.push({ label, json, sample: Boolean(sample) });
+    undoStack.push({ label, json, sample: Boolean(sample), note: sampleNote });
     if (undoStack.length > 100) undoStack.shift();
     $("undo").disabled = false;
   }
@@ -526,7 +534,7 @@
   function saveNow() {
     clearTimeout(saveTimer);
     saveTimer = null;
-    C.saveWork(storage, plan);
+    if (C.saveWork(storage, plan) && W) W.saved(C.TOOL_ID, C.workInfo(plan));
   }
 
   function flushSave() {
@@ -535,16 +543,31 @@
 
   window.addEventListener("pagehide", flushSave);
 
+  // A share link pasted into this tab (only the part after # changes, so the
+  // page doesn't reload by itself) opens the way it would in a new tab.
+  window.addEventListener("hashchange", () => {
+    if (!W || !W.hasShare()) return;
+    flushSave();
+    location.reload();
+  });
+
+  // The project bar looks again after clicks and edits; this is for changes
+  // made from code, such as a sample or shared copy going away.
+  function refreshBar() {
+    if (wsBar) wsBar.refresh();
+  }
+
   function showNote(text) {
     $("state-note-text").textContent = text;
     $("state-note-back").hidden = true;
     $("state-note").hidden = false;
   }
 
-  // The example note, with "Back to my work" when there's saved work to go
-  // back to.
-  function showSampleNote() {
-    showNote(NOTE.example);
+  // The example (or shared copy) note, with "Back to my work" when there's
+  // saved work to go back to.
+  function showSampleNote(text) {
+    sampleNote = text || NOTE.example;
+    showNote(sampleNote);
     const saved = C.loadWork(storage);
     $("state-note-back").hidden = !(saved && !C.isBlankWork(saved));
   }
@@ -589,24 +612,66 @@
   // Another tool may have sent stories here (#from=<tool>). They're added to
   // the saved plan's planned stories, or start a new plan when nothing is
   // saved, with an Undo step that takes them out again.
+  //
+  // The order: a share link (#share=), then a hand-off (#from=), then a
+  // sample link (#sample=), then saved work, then the example.
   hideNote();
-  const incoming = window.AvinashHandoff ? window.AvinashHandoff.receive(C.TOOL_ID) : null;
-  const start = C.startingPoint(location.hash, storage, C.SAMPLES, DEFAULT_SAMPLE);
-  const got = incoming ? C.fromHandoff(start.from === "saved" ? start.plan : null, incoming) : null;
-  if (got && got.added) {
-    const before = start.from === "saved" ? start.plan : C.blankPlan();
-    pushUndo(`bringing in the stories from ${toolName(incoming.from)}`, JSON.stringify(before), false);
-    load(got.plan);
-    saveNow();
-    const notes = C.importNotes(got);
-    say(`Brought in ${storyCount(got.added)} from ${toolName(incoming.from)}.${notes.length ? ` ${notes.join(" ")}` : ""} Undo takes them out again.`, "ok");
-  } else {
-    load(start.plan);
-    if (start.from === "example" || start.from === "link") {
-      showingSample = true;
-      showSampleNote();
-    } else if (start.from === "saved") showNote(NOTE.saved);
-    if (incoming) say(`Nothing came in from ${toolName(incoming.from)}: it sent no stories this plan can use.`, "warn");
+  const wsBar = W ? W.register(C.TOOL_ID, {
+    items: () => C.commentItems(plan).map(({ id, label }) => ({ id, label })),
+    focusItem(id) {
+      const it = C.commentItems(plan).find((x) => x.id === id);
+      const el = it && $(it.field);
+      if (!el) return;
+      el.scrollIntoView({ block: "center" });
+      el.focus({ preventScroll: true });
+    },
+    isSample: () => showingSample,
+    flush: flushSave,
+  }) : null;
+  if (W && W.hasShare()) openSharedLink();
+  else begin();
+
+  // A shared copy shows like a sample: it isn't saved until it's changed.
+  async function openSharedLink() {
+    let shared = null;
+    try {
+      shared = await W.receiveShare(C.TOOL_ID);
+    } catch (e) {
+      shared = null;
+    }
+    const got = shared ? C.workFrom(shared.data) : null;
+    if (!got) {
+      begin();
+      if (shared) say("That link doesn't hold a sprint plan this tool can read, so your own work is showing.", "warn");
+      return;
+    }
+    load(got);
+    showingSample = true;
+    showSampleNote(NOTE.shared);
+    refreshBar();
+  }
+
+  function begin() {
+    const incoming = window.AvinashHandoff ? window.AvinashHandoff.receive(C.TOOL_ID) : null;
+    const start = C.startingPoint(location.hash, storage, C.SAMPLES, DEFAULT_SAMPLE);
+    const got = incoming ? C.fromHandoff(start.from === "saved" ? start.plan : null, incoming) : null;
+    if (got && got.added) {
+      const before = start.from === "saved" ? start.plan : C.blankPlan();
+      pushUndo(`bringing in the stories from ${toolName(incoming.from)}`, JSON.stringify(before), false);
+      load(got.plan);
+      saveNow();
+      const notes = C.importNotes(got);
+      say(`Brought in ${storyCount(got.added)} from ${toolName(incoming.from)}.${notes.length ? ` ${notes.join(" ")}` : ""} Undo takes them out again.`, "ok");
+    } else {
+      load(start.plan);
+      if (start.from === "example" || start.from === "link") {
+        showingSample = true;
+        showSampleNote(NOTE.example);
+      } else if (start.from === "saved") showNote(NOTE.saved);
+      else if (start.from === "damaged") showNote(NOTE.damaged);
+      if (incoming) say(`Nothing came in from ${toolName(incoming.from)}: it sent no stories this plan can use.`, "warn");
+    }
+    refreshBar();
   }
 
   function toolName(id) {

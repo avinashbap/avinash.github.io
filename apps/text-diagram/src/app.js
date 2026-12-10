@@ -3,11 +3,17 @@
  * samples, share links, saved work and downloads. All output is built with
  * DOM methods and textContent, never innerHTML, because the diagram text is
  * untrusted: it may have come from someone else's link.
+ *
+ * The project bar (../shared/workspace.js) does the sharing and comments:
+ * this page tells it when the work is saved, what can be commented on, and
+ * whether an example or a shared copy is on screen.
  */
 (function () {
   "use strict";
 
   const T = window.TextDiagram;
+  const W = window.AvinashWorkspace || null;
+  const TOOL = "text-diagram";
   const $ = (id) => document.getElementById(id);
   const input = $("source");
   const status = $("status");
@@ -21,7 +27,9 @@
   const NOTES = {
     example: "This is an example, so you can see how it works. Start over to clear it and use your own.",
     link: "This diagram came from a link. It isn't saved in this browser until you change it.",
+    shared: "This is a shared copy. It isn't saved until you change it.",
     restored: "Your work from last time is back. It's saved only in this browser, on this computer.",
+    unreadable: "The diagram saved in this browser couldn't be read, so the tool starts empty. Type a diagram, or pick a sample to see how it works.",
   };
   const COPIED_FOR = 2000; // how long a copy button says "Copied"
   const MESSAGE_FOR = 8000; // how long an action's message stays in the status line
@@ -44,9 +52,13 @@
   // what has been typed since.
   let lastHash = "";
   // What the box shows when it isn't the person's own saved work yet: an
-  // example ("example") or a diagram from a link ("link"). Nothing is saved
-  // until the first change, which makes it their work.
+  // example ("example"), a diagram from an older link ("link") or a shared
+  // copy from the project bar's Share ("shared"). Nothing is saved until the
+  // first change, which makes it their work.
   let showing = null;
+  // The project bar, or null when storage is blocked or the shared script
+  // isn't there. The tool works the same either way.
+  let bar = null;
   // Undo steps for changes made with buttons: { label, text, showing, done }.
   // Typing has the browser's own undo (Ctrl+Z) inside the box.
   const undoStack = [];
@@ -106,15 +118,6 @@
     copyText(input.value, e.currentTarget, "Copied the diagram text.");
   });
 
-  $("copy-link").addEventListener("click", async (e) => {
-    const button = e.currentTarget;
-    if (!input.value.trim()) return tell("Type a diagram first, then copy a link to it.", "warn");
-    lastHash = await T.encodeShare(input.value);
-    history.replaceState(null, "", `#${lastHash}`);
-    const long = location.href.length > 8000 ? " It is very long, and some apps cut long links short." : "";
-    copyText(location.href, button, `Link copied. The diagram text is inside the link, so anyone you send it to can open it, and it is never uploaded.${long}`);
-  });
-
   // The direction lives in the text, so it travels with copies and links.
   // The menu rewrites the "direction" line, adding one if needed.
   direction.addEventListener("change", () => {
@@ -145,7 +148,12 @@
     button.addEventListener("click", () => copyText($(button.dataset.copy).textContent, button, "Copied the example."));
   }
 
+  // A link pasted into this tab's address bar changes only the part after
+  // the #, so the page doesn't reload: open it here.
   window.addEventListener("hashchange", () => {
+    // A #share= link pasted into this tab: the project bar reloads the page,
+    // and start() opens it.
+    if (T.hasShareLink(location.hash)) return;
     const hash = location.hash.slice(1);
     if (hash !== lastHash && /^(sample|t|z)=/.test(hash)) loadFromAddress();
   });
@@ -192,13 +200,15 @@
     const earlier = T.backupWork(storage);
     if (earlier === null) return;
     pushUndo("your change", earlier, null, "Your earlier work is back.");
-    tell(`${kind === "link" ? "This shared diagram" : "This example"} is now your work. Your earlier work is kept: Undo brings it back.`, "ok");
+    tell(`${kind === "example" ? "This example" : "This shared diagram"} is now your work. Your earlier work is kept: Undo brings it back.`, "ok");
   }
 
+  // Every save also updates the project's note on this tool: the diagram's
+  // title and a short count, shown on My workspace.
   function saveNow() {
     clearTimeout(saveTimer);
     saveTimer = null;
-    T.writeWork(storage, input.value);
+    if (T.writeWork(storage, input.value) && W) W.saved(TOOL, T.describeWork(input.value));
   }
 
   function flushSave() {
@@ -230,7 +240,7 @@
     history.replaceState(null, "", location.pathname + location.search);
     update();
     hideNote();
-    T.writeWork(storage, "");
+    if (T.writeWork(storage, "") && W) W.saved(TOOL, T.describeWork(""));
     input.focus();
     if (had) tell("Started over with an empty box. Undo brings back what you had.", "ok");
   }
@@ -283,7 +293,7 @@
     update();
     hideNote();
     input.focus();
-    tell(`Your work is back.${had ? ` Undo shows the ${kind === "link" ? "shared diagram" : "example"} again.` : ""}`, "ok");
+    tell(`Your work is back.${had ? ` Undo shows the ${kind === "example" ? "example" : "shared diagram"} again.` : ""}`, "ok");
   }
 
   // Keeps what's in the box as an Undo step, unless the box is empty.
@@ -366,44 +376,18 @@
     const tree = T.render(layout, { title: parsed.title });
     good = { diagram: parsed, layout, tree };
     const svg = T.toDom(tree, document);
-    svg.setAttribute("aria-label", describe(parsed));
+    svg.setAttribute("aria-label", T.describeDiagram(parsed));
     // Fit the width of the box, but don't shrink below 60% of full size,
     // where labels get hard to read; scroll inside the box instead.
     svg.style.minWidth = `${Math.min(layout.width, Math.max(280, Math.round(layout.width * 0.6)))}px`;
     view.replaceChildren(svg);
     view.classList.remove("diagram--stale");
     setDownloads(true);
-    say(describe(parsed), "ok");
+    say(T.describeDiagram(parsed), "ok");
   }
 
   function isEmpty(d) {
     return d.type === "state" ? !d.states.length && !d.transitions.length : !d.participants.length;
-  }
-
-  // A sentence about the diagram, for the status line and screen readers.
-  function describe(d) {
-    const title = d.title ? `${d.title}. ` : "";
-    if (d.type === "state") {
-      return `${title}State diagram with ${count(d.states.length, "state")} and ${count(d.transitions.length, "transition")}.`;
-    }
-    let messages = 0;
-    let notes = 0;
-    let blocks = 0;
-    const walk = (items) => {
-      for (const it of items) {
-        if (it.kind === "message") messages++;
-        else if (it.kind === "note") notes++;
-        else {
-          blocks++;
-          it.sections.forEach((s) => walk(s.items));
-        }
-      }
-    };
-    walk(d.items);
-    const parts = [count(d.participants.length, "participant"), count(messages, "message")];
-    if (notes) parts.push(count(notes, "note"));
-    if (blocks) parts.push(count(blocks, "block"));
-    return `${title}Sequence diagram with ${list(parts)}.`;
   }
 
   function placeholder(message) {
@@ -591,10 +575,6 @@
     return `${n.toLocaleString()} ${word}${n === 1 ? "" : "s"}`;
   }
 
-  function list(parts) {
-    return parts.length < 2 ? parts.join("") : `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
-  }
-
   // Builds an element. Children may be strings (added as text) or nodes.
   function h(tag, attrs, ...children) {
     const el = document.createElement(tag);
@@ -607,23 +587,48 @@
   }
 
   // ---------------------------------------------------------------------------
+  // The project bar
+
+  // The things a comment can be about, from the text on screen now.
+  function items() {
+    return parsed ? T.diagramItems(parsed) : [];
+  }
+
+  // "Go to" in a comment puts the cursor on the item's line.
+  function focusItem(id) {
+    const it = items().find((x) => x.id === id);
+    if (it) goToLine(it.line);
+  }
+
+  function refreshBar() {
+    if (bar) bar.refresh();
+  }
+
+  // ---------------------------------------------------------------------------
   // Start. This runs last, so everything above is defined first.
-  // The address can hold a sample (#sample=online-order) or a shared
-  // diagram (#t=... or #z=..., made by Copy link), and that always wins.
-  // Otherwise the work saved last time comes back, and on a first visit an
-  // example shows, so there is something to see straight away. Nothing is
-  // saved until the text is edited.
-  function start() {
+  // A shared copy from the project bar's Share (#share=...) wins, then a
+  // sample (#sample=online-order) or an older share link (#t=... or #z=...,
+  // made by the Copy link button this page used to have). Otherwise the work
+  // saved last time comes back, and on a first visit an example shows, so
+  // there is something to see straight away. Nothing is saved until the text
+  // is edited.
+  async function start() {
     // The note starts visible in the page, so showing it doesn't push the tool
     // down after the first paint. Hide it first; the lines below show it again
     // when there is something to say. Nothing is painted in between.
     hideNote();
-    const plan = T.startPlan(location.hash, storage, sampleIds);
+    bar = W ? W.register(TOOL, { items, focusItem, isSample: () => showing !== null, flush: flushSave }) : null;
+    let plan = T.startPlan(location.hash, storage, sampleIds);
+    if (plan.from === "share") {
+      if (await openShareLink()) return;
+      // The link couldn't be opened (the bar says why) and is out of the
+      // address now: carry on as if there had been none.
+      plan = T.startPlan("", storage, sampleIds);
+    }
     if (plan.from === "address") {
       // The link wins, and the saved work stays saved: Back to my work, or
       // Undo, brings it back.
-      const work = T.readWork(storage);
-      if (work && work.text.trim()) pushUndo("opening the link", work.text, null, "Your work is back.");
+      keepSavedForUndo();
       return loadFromAddress();
     }
     const example = T.SAMPLES.find((s) => s.id === plan.sample);
@@ -631,6 +636,35 @@
     showing = plan.from === "example" && example ? "example" : null;
     update();
     showNote(plan.note);
+    refreshBar();
+  }
+
+  // The saved diagram as an Undo step, before a link is shown over it.
+  function keepSavedForUndo() {
+    const work = T.readWork(storage);
+    if (work && work.text.trim() && work.text !== input.value) pushUndo("opening the link", work.text, null, "Your work is back.");
+  }
+
+  // A #share= link: the project bar reads it and takes it out of the
+  // address. Its diagram shows like an example, unsaved, with the note; the
+  // bar offers to save it as a new project. Resolves true when it showed.
+  async function openShareLink() {
+    if (!W) {
+      history.replaceState(null, "", location.pathname + location.search);
+      tell("This link can't be opened here. Open it on avinashba.com, or ask for the diagram text.", "warn");
+      return false;
+    }
+    const shared = await W.receiveShare(TOOL);
+    const text = shared ? T.workFrom(shared.data) : null;
+    if (text === null) {
+      if (shared) tell("This link doesn't hold a diagram this tool can open. Ask for the link again.", "warn");
+      refreshBar();
+      return false;
+    }
+    keepSavedForUndo();
+    showExample(text, "the shared diagram", "", "shared");
+    refreshBar();
+    return true;
   }
 
   async function loadFromAddress() {
@@ -640,6 +674,7 @@
     const found = sample && T.SAMPLES.find((x) => x.id === sample);
     if (found) {
       showExample(found.text, `the sample “${found.label}”`, hash, "example");
+      refreshBar();
       return;
     }
     try {
@@ -650,6 +685,7 @@
       update();
       tell(e.message, "warn");
     }
+    refreshBar();
   }
 
   start();

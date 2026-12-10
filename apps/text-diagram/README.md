@@ -24,7 +24,7 @@ You don't have to take that on trust:
 - The page sets a [Content Security Policy](https://developer.mozilla.org/en-US/docs/Web/HTTP/CSP) with `connect-src 'none'` and `form-action 'none'`. Your browser blocks every network request the page might try to make, so even a bug couldn't send your text anywhere. The policy is at the top of [`index.html`](index.html).
 - There are no dependencies, no analytics, no fonts or scripts from other sites, and no build step. The parser, the layout and the SVG drawing are all in `src/`, and what you read there is exactly what runs.
 - It works offline. Download this repository, open `apps/text-diagram/index.html` in a browser, and switch off your Wi-Fi.
-- Share links keep the diagram text inside the link, after the `#`. Browsers never send that part to a server. Your text goes into the address only when you press Copy link. If you then change the text, the link comes out of the address, so a refresh shows your latest version.
+- Share links keep a copy of the diagram inside the link, after the `#`. Browsers never send that part to a server. Anyone with the link can see everything in it.
 - Your work is saved only in this browser's own storage, so a refresh doesn't lose it. It never leaves your computer. On a shared computer, press Start over when you're done.
 
 ## What it understands
@@ -63,7 +63,17 @@ State diagrams are laid out in layers, by each state's longest distance from the
 - Undo takes back Start over, loading a sample or an example, starting from a template, and Back to my work. Inside the text box, Ctrl+Z is the browser's own undo, as usual.
 - Link straight to a sample with `#sample=<id>`, for example `index.html#sample=online-order`. The ids are in [`src/samples.js`](src/samples.js). The samples are an online order, a leave request, an expense claim approval and a library loan.
 - **Start from a template**, at the bottom of Try a sample, has a sequence diagram skeleton and a state diagram skeleton. Unlike a sample, a template is your own work straight away: it's saved, the example note goes, and Undo brings back what you had.
-- Copy link makes a link with the diagram text inside it: `#t=` followed by the text in base64url, or `#z=` for longer text, compressed with the browser's built-in `CompressionStream`. Browsers without it make uncompressed links.
+- Links made by the Copy link button this page used to have still open: `#t=` followed by the text in base64url, or `#z=` for longer text, compressed with the browser's built-in `CompressionStream` ([`src/share.js`](src/share.js)). They show like a sample, unsaved, until you change the diagram. Share in the project bar makes the links now.
+
+## Projects, sharing and comments
+
+The bar at the top of the page (from [`../shared/workspace.js`](../shared/README.md)) groups your work into projects and adds sharing and comments. The page only tells it a few things:
+
+- **Projects.** The diagram is saved under the key for the project chosen in the bar: `avinashba.text-diagram.v1` for "My work", the key every earlier version used, so nothing moves, and `avinashba.text-diagram.v1.<project id>` for the others. A new project starts with the example. After each save the bar notes the diagram's title and a count such as "Sequence diagram: 4 participants, 9 messages" for My workspace.
+- **Share** puts a copy of the saved diagram in a link (`#share=…`). Opening it shows the diagram like a sample, with "This is a shared copy. It isn't saved until you change it."; the bar offers Save as a new project or Replace. A share link wins over a sample link, which wins over saved work, which wins over the first-visit example. Sharing is off while a sample or a shared copy is on screen.
+- **Comments** can be about the whole diagram or about one participant, actor or state, or one message or transition. Go to puts the cursor on its line.
+- **The project pack** on My workspace calls `TextDiagram.pack(saved)` (in [`src/storage.js`](src/storage.js)): a sentence about the diagram, its participants or states, the diagram text, and the picture as a standalone SVG.
+- Saved data that can't be read (not JSON, another version, or text over 200,000 characters) is removed, and the tool starts empty with a note saying so instead of showing the example.
 
 ## Develop
 
@@ -81,11 +91,11 @@ The server listens on port 4307; pass another port as an argument if you need to
 | `src/parse.js` | Reads the text into a sequence diagram or a state diagram, with clear errors and line numbers |
 | `src/layout.js` | Works out every position, size and path. It is pure (no DOM), so the tests can check that nothing overlaps. |
 | `src/render.js` | Turns a layout into SVG: as a file, with all text escaped, or as elements on the page |
-| `src/share.js` | Packs the text into a share link and unpacks it again |
+| `src/share.js` | Packs the text into an older-style share link and unpacks it again, so those links keep opening |
 | `src/samples.js` | Made-up samples, and the two templates |
-| `src/storage.js` | Saves your work in this browser, reads it back, and decides what the page shows when it opens |
+| `src/storage.js` | Saves your work in this browser, reads it back, and decides what the page shows when it opens. Also what the project bar and the project pack need: the summary, the items to comment on, and `pack()` |
 | `src/app.js` | The page. It builds everything with DOM methods, never `innerHTML`, because the diagram text may come from someone else's link. |
-| `test/*.test.js` | Tests for the parser, layout, SVG, share links, saved work, and the expense claim sample and templates (`templates.test.js`) |
+| `test/*.test.js` | Tests for the parser, layout, SVG, share links, saved work, the expense claim sample and templates (`templates.test.js`), and the project bar's side: the key, the note after a save, items, share links and the project pack (`workspace.test.js`) |
 
 Contributions are welcome, especially ideas for keeping the text format small and forgiving, and layouts that look wrong. Please include the diagram text that shows the problem.
 

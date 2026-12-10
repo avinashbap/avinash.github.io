@@ -25,8 +25,13 @@
   const SAVE_DELAY = 400;
   const NOTE = {
     example: "This is an example, so you can see how it works. Start over to clear it and use your own.",
+    shared: "This is a shared copy. It isn't saved until you change it.",
     saved: "Your work from last time is back. It's saved only in this browser, on this computer.",
+    damaged: "Your saved roadmap couldn't be read, so the page starts with an empty one.",
   };
+  // Projects, share links and comments (../shared/workspace.js). The page
+  // works without it.
+  const W = window.AvinashWorkspace || null;
   const LETTERS = "ABCDEFGH";
   const ADOPT = "This example is now your work. Your earlier work is kept: Undo brings it back.";
   const FIELD_NAME = { outcome: "outcome", theme: "theme", confidence: "confidence" };
@@ -35,9 +40,10 @@
   let result = R.check(map);
   let saveTimer = null;
   let statusTimer = null;
-  let showingSample = false;   // an untouched sample is on screen; it isn't saved until it's changed
+  let showingSample = false;   // an untouched sample or shared copy is on screen; it isn't saved until it's changed
+  let sampleNote = NOTE.example; // what the note says about it
   let holdStatus = false;      // keeps the "This example is now your work" message for the rest of this event
-  const undoStack = [];        // { label, json, sample }
+  const undoStack = [];        // { label, json, sample, note }
   const storage = R.openStorage(window);
 
   // ---------------------------------------------------------------------------
@@ -57,7 +63,7 @@
     load(s.roadmap);
     showingSample = true;
     history.replaceState(null, "", `#sample=${s.id}`);
-    showSampleNote();
+    showSampleNote(NOTE.example);
     say(`Loaded the sample “${s.label}”. It's made up.${had ? " Undo brings back what you had." : ""}`);
   });
 
@@ -88,6 +94,7 @@
     load(saved);
     history.replaceState(null, "", location.pathname + location.search);
     hideNote();
+    refreshBar();
     say("Back to your work.");
     $("name").focus();
   });
@@ -102,8 +109,9 @@
       clearTimeout(saveTimer);
       saveTimer = null;
       showingSample = true;
-      showSampleNote();
+      showSampleNote(last.note);
     } else changed();
+    refreshBar();
     say(`Undid ${last.label}.`);
   });
 
@@ -568,7 +576,7 @@
   function saveNow() {
     clearTimeout(saveTimer);
     saveTimer = null;
-    R.saveWork(storage, map);
+    if (R.saveWork(storage, map) && W) W.saved(R.TOOL_ID, R.workInfo(map));
   }
 
   function flushSave() {
@@ -576,6 +584,14 @@
   }
 
   window.addEventListener("pagehide", flushSave);
+
+  // A share link pasted into this tab (only the part after # changes, so the
+  // page doesn't reload by itself) opens the way it would in a new tab.
+  window.addEventListener("hashchange", () => {
+    if (!W || !W.hasShare()) return;
+    flushSave();
+    location.reload();
+  });
 
   // The first change to a sample makes it the person's work: the work saved
   // before goes to the backup key and on top of the undo stack. quiet leaves
@@ -595,7 +611,7 @@
   }
 
   function pushUndo(label, json, sample) {
-    undoStack.push({ label, json, sample: Boolean(sample) });
+    undoStack.push({ label, json, sample: Boolean(sample), note: sampleNote });
     if (undoStack.length > 100) undoStack.shift();
     $("undo").disabled = false;
   }
@@ -604,6 +620,12 @@
   // the roadmap as it is now.
   function record(label) {
     pushUndo(label, JSON.stringify(map), showingSample);
+  }
+
+  // The project bar looks again after clicks and edits; this is for changes
+  // made from code, such as a sample or shared copy going away.
+  function refreshBar() {
+    if (bar) bar.refresh();
   }
 
   // Something on screen that Undo should be able to bring back.
@@ -617,10 +639,11 @@
     $("state-note").hidden = false;
   }
 
-  // The example note, with "Back to my work" when there's saved work to go
-  // back to.
-  function showSampleNote() {
-    showNote(NOTE.example);
+  // The example (or shared copy) note, with "Back to my work" when there's
+  // saved work to go back to.
+  function showSampleNote(text) {
+    sampleNote = text || NOTE.example;
+    showNote(sampleNote);
     const saved = R.loadWork(storage);
     $("state-note-back").hidden = !(saved && !R.isBlankWork(saved));
   }
@@ -672,24 +695,66 @@
   // Another tool may have sent items here (#from=<tool>). They're added to
   // the saved roadmap, or become the roadmap when nothing is saved, with an
   // Undo step that takes them out again.
+  //
+  // The order: a share link (#share=), then a hand-off (#from=), then a
+  // sample link (#sample=), then saved work, then the example.
   hideNote();
-  const incoming = window.AvinashHandoff ? window.AvinashHandoff.receive(R.TOOL_ID) : null;
-  const start = R.startingPoint(location.hash, storage, R.SAMPLES, DEFAULT_SAMPLE);
-  const got = incoming ? R.fromHandoff(start.from === "saved" ? start.roadmap : null, incoming) : null;
-  if (got && got.added) {
-    const before = start.from === "saved" ? start.roadmap : R.blankRoadmap();
-    pushUndo(`bringing in the items from ${toolName(incoming.from)}`, JSON.stringify(before), false);
-    load(got.roadmap);
-    saveNow();
-    const notes = R.importNotes(got);
-    say(`Brought in ${count(got.added, "item")} from ${toolName(incoming.from)}.${notes.length ? ` ${notes.join(" ")}` : ""} Undo takes them out again.`, "ok");
-  } else {
-    load(start.roadmap);
-    if (start.from === "example" || start.from === "link") {
-      showingSample = true;
-      showSampleNote();
-    } else if (start.from === "saved") showNote(NOTE.saved);
-    if (incoming) say(`Nothing came in from ${toolName(incoming.from)}: it sent no items this roadmap can use.`, "warn");
+  const bar = W ? W.register(R.TOOL_ID, {
+    items: () => R.commentItems(map).map(({ id, label }) => ({ id, label })),
+    focusItem(id) {
+      const it = R.commentItems(map).find((x) => x.id === id);
+      const el = it && $(`${it.kind}-${it.index}`);
+      if (!el) return;
+      el.scrollIntoView({ block: "center" });
+      el.focus();
+    },
+    isSample: () => showingSample,
+    flush: flushSave,
+  }) : null;
+  if (W && W.hasShare()) openSharedLink();
+  else begin();
+
+  // A shared copy shows like a sample: it isn't saved until it's changed.
+  async function openSharedLink() {
+    let shared = null;
+    try {
+      shared = await W.receiveShare(R.TOOL_ID);
+    } catch (e) {
+      shared = null;
+    }
+    const got = shared ? R.workFrom(shared.data) : null;
+    if (!got) {
+      begin();
+      if (shared) say("That link doesn't hold a roadmap this tool can read, so your own work is showing.", "warn");
+      return;
+    }
+    load(got);
+    showingSample = true;
+    showSampleNote(NOTE.shared);
+    refreshBar();
+  }
+
+  function begin() {
+    const incoming = window.AvinashHandoff ? window.AvinashHandoff.receive(R.TOOL_ID) : null;
+    const start = R.startingPoint(location.hash, storage, R.SAMPLES, DEFAULT_SAMPLE);
+    const got = incoming ? R.fromHandoff(start.from === "saved" ? start.roadmap : null, incoming) : null;
+    if (got && got.added) {
+      const before = start.from === "saved" ? start.roadmap : R.blankRoadmap();
+      pushUndo(`bringing in the items from ${toolName(incoming.from)}`, JSON.stringify(before), false);
+      load(got.roadmap);
+      saveNow();
+      const notes = R.importNotes(got);
+      say(`Brought in ${count(got.added, "item")} from ${toolName(incoming.from)}.${notes.length ? ` ${notes.join(" ")}` : ""} Undo takes them out again.`, "ok");
+    } else {
+      load(start.roadmap);
+      if (start.from === "example" || start.from === "link") {
+        showingSample = true;
+        showSampleNote(NOTE.example);
+      } else if (start.from === "saved") showNote(NOTE.saved);
+      else if (start.from === "damaged") showNote(NOTE.damaged);
+      if (incoming) say(`Nothing came in from ${toolName(incoming.from)}: it sent no items this roadmap can use.`, "warn");
+    }
+    refreshBar();
   }
 
   function toolName(id) {

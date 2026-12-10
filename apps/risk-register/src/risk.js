@@ -10,6 +10,11 @@
  *
  * It also reads rows brought in through the import panel
  * (../shared/import.js): IMPORT_FIELDS, importRisks and mergeImport.
+ *
+ * Projects (see ../shared/workspace.js): the register is saved under the
+ * page's project, workInfo(reg) is its title and summary for My workspace,
+ * commentItems(reg) the risks a comment can be about, and pack(saved) the
+ * register for the project pack.
  */
 (function (root, factory) {
   const api = factory();
@@ -18,7 +23,11 @@
 })(typeof self !== "undefined" ? self : this, function () {
   "use strict";
 
-  const STORAGE_KEY = "avinashba.risk-register.v1";
+  const TOOL_ID = "risk-register";
+  // On a tool page the key belongs to the page's project (../shared/workspace.js
+  // loads first); "My work" and Node use the key the tool has always used.
+  const STORAGE_KEY = typeof AvinashWorkspace !== "undefined" && AvinashWorkspace && typeof AvinashWorkspace.key === "function"
+    ? AvinashWorkspace.key(TOOL_ID) : "avinashba.risk-register.v1";
   const BACKUP_KEY = `${STORAGE_KEY}.backup`;
   const STORAGE_VERSION = 1;
   const MAX_RISKS = 200;
@@ -333,10 +342,14 @@
     return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   }
 
-  function toMarkdown(reg, status, today) {
+  // level is the heading level of the register's name (1 by default); the
+  // checks are one level below it. The project pack passes 3 and leaves the
+  // name out (noTitle), because the pack shows it above the table.
+  function toMarkdown(reg, status, today, level, noTitle) {
     const r = normalize(reg);
     const list = filterRisks(r.risks, status);
-    const out = [`# ${mdText(r.name) || "Risk register"}`, ""];
+    const top = "#".repeat(level >= 1 && level <= 5 ? Math.round(level) : 1);
+    const out = noTitle ? [] : [`${top} ${mdText(r.name) || "Risk register"}`, ""];
     out.push(`${plural(list.length, "risk")}${status === "open" || status === "closed" ? ` (${status} only)` : ""}: ${bandSummary(list)}.`, "");
     out.push("| " + COLUMNS.map(mdCell).join(" | ") + " |");
     out.push("|" + COLUMNS.map((c) => (["Rank", "Likelihood", "Impact", "Score"].includes(c) ? " ---: " : " --- ")).join("|") + "|");
@@ -344,7 +357,7 @@
     const res = check(r, today);
     const shown = res.issues.filter((x) => x.level !== "info" && list.includes(r.risks[x.index]));
     if (shown.length) {
-      out.push("", "## Checks", "");
+      out.push("", `${noTitle ? top : `${top}#`} Checks`, "");
       for (const x of shown) out.push(`- ${x.level === "error" ? "Problem" : "Warning"}: ${mdText(x.title)}`);
     }
     return out.join("\n") + "\n";
@@ -540,9 +553,31 @@
     } catch (e) {
       return null;
     }
-    if (!isObject(data) || data.version !== STORAGE_VERSION || !isObject(data.register)) return null;
-    if (!Array.isArray(data.register.risks)) return null;
-    return normalize(data.register);
+    return workFrom(data);
+  }
+
+  // The register in a value as it's stored ({ version, register }), already
+  // parsed: from storage, a project file or a share link, so untrusted.
+  // Returns the register, or null when it isn't one this version can read.
+  function workFrom(data) {
+    try {
+      if (!isObject(data) || data.version !== STORAGE_VERSION || !isObject(data.register)) return null;
+      if (!Array.isArray(data.register.risks)) return null;
+      return normalize(data.register);
+    } catch (e) {
+      return null;
+    }
+  }
+
+  // What's saved under the key, as text, or null when nothing is.
+  function rawWork(storage) {
+    if (!storage) return null;
+    try {
+      const raw = storage.getItem(STORAGE_KEY);
+      return typeof raw === "string" ? raw : null;
+    } catch (e) {
+      return null;
+    }
   }
 
   function loadWork(storage) {
@@ -612,18 +647,75 @@
     return normalize({ ...reg, risks });
   }
 
-  // A #sample=<id> link wins over saved work; then saved work; then the
-  // default sample as a worked example. Nothing is saved here.
-  function startingPoint(hash, storage, samples, defaultId, today) {
+  // A register from a #share= link (the value it carries, as stored) wins;
+  // then a #sample=<id> link; then saved work; then the default sample as a
+  // worked example. A saved register that can't be read opens as an empty
+  // one ("damaged"), so the page can say so, not as the example. Nothing is
+  // saved here.
+  function startingPoint(hash, storage, samples, defaultId, today, shared) {
+    const fromLink = shared === undefined || shared === null ? null : workFrom(shared);
+    if (fromLink) return { from: "shared", register: fromLink, sampleId: null };
     const list = Array.isArray(samples) ? samples : [];
     const linked = (String(hash || "").match(/^#sample=([\w-]+)$/) || [])[1];
     const sample = linked && list.find((s) => s.id === linked);
     if (sample) return { from: "link", register: sampleRegister(sample, today), sampleId: sample.id };
+    const raw = rawWork(storage);
     const saved = loadWork(storage);
     if (saved) return { from: isBlankWork(saved) ? "empty" : "saved", register: saved, sampleId: null };
+    if (raw !== null && raw.trim() !== "") return { from: "damaged", register: blankRegister(), sampleId: null };
     const example = list.find((s) => s.id === defaultId);
     if (example) return { from: "example", register: sampleRegister(example, today), sampleId: example.id };
     return { from: "empty", register: blankRegister(), sampleId: null };
+  }
+
+  // ---------------------------------------------------------------------------
+  // Projects, sharing and comments (see ../shared/workspace.js)
+
+  // The register's name and a short count for My workspace:
+  // "6 risks, 1 critical, 2 high, 1 closed". Critical, high and not rated
+  // count open risks only; risks with nothing filled in aren't counted.
+  function workInfo(reg) {
+    const r = normalize(reg);
+    const risks = r.risks.filter((x) => !isBlankRisk(x));
+    if (!risks.length) return { title: r.name, summary: "No risks yet" };
+    const open = risks.filter((x) => x.status === "open");
+    const bc = bandCounts(open);
+    const unrated = unratedCount(open);
+    const closed = risks.length - open.length;
+    const parts = [plural(risks.length, "risk"), bc.critical && `${bc.critical} critical`, bc.high && `${bc.high} high`,
+      unrated && `${unrated} not rated`, closed && `${closed} closed`];
+    const summary = parts.filter(Boolean).join(", ");
+    return { title: r.name, summary: summary.length > 60 ? `${summary.slice(0, 59)}…` : summary };
+  }
+
+  // What a comment can be about: each risk, in register order. A risk's id
+  // comes from its title (its number while it has none), so a comment stays
+  // with its risk when risks are moved. index is where the risk is now.
+  function commentItems(reg) {
+    const r = normalize(reg);
+    const seen = new Map();
+    return r.risks.map((risk, i) => {
+      let id = (risk.title ? `risk:${risk.title.toLowerCase()}` : `risk-no:${i + 1}`).slice(0, 190);
+      const n = (seen.get(id) || 0) + 1;
+      seen.set(id, n);
+      if (n > 1) id = `${id}~${n}`;
+      return { id, label: label(risk, i), index: i };
+    });
+  }
+
+  // The register for the project pack: every risk, ranked, as a table, with
+  // the checks (overdue actions are worked out from today). saved is the
+  // value stored for this tool (untrusted). Returns { title, markdown }, or
+  // null when there are no risks. Never throws.
+  function pack(saved, today) {
+    try {
+      const r = workFrom(saved);
+      if (!r || r.risks.every(isBlankRisk)) return null;
+      const day = today instanceof Date ? todayString(today) : validDate(today) ? today : todayString();
+      return { title: r.name, markdown: toMarkdown(r, "all", day, 3, true) };
+    } catch (e) {
+      return null;
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -674,12 +766,13 @@
   }
 
   return {
-    STORAGE_KEY, BACKUP_KEY, FIELD_NAME, MAX_RISKS, RESPONSES, RESPONSE_LABEL, STATUSES, STATUS_LABEL, BANDS, UNRATED, LIKELIHOOD_WORDS, IMPACT_WORDS, COLUMNS, CSV_COLUMNS,
+    TOOL_ID, STORAGE_KEY, BACKUP_KEY, FIELD_NAME, MAX_RISKS, RESPONSES, RESPONSE_LABEL, STATUSES, STATUS_LABEL, BANDS, UNRATED, LIKELIHOOD_WORDS, IMPACT_WORDS, COLUMNS, CSV_COLUMNS,
     blankRisk, blankRegister, normalize, normalizeRisk, addRisk, removeRisk, moveRisk, updateRisk,
     score, band, riskBand, isRated, isSerious, filterRisks, heatCounts, bandCounts, unratedCount, bandSummary, ranked,
     check, fixField, summaryLine, toCSV, toMarkdown, csvCell, includeNote, toHTMLTable, toTSV, exportFile,
     IMPORT_FIELDS, readResponse, readStatus, readDate, readRating, importRisks, mergeImport, importMessage, isBlankRisk, templateRegister,
-    openStorage, serializeWork, parseWork, loadWork, saveWork, isBlankWork, savedWork, backupWork, sampleRegister, startingPoint,
+    openStorage, serializeWork, parseWork, workFrom, rawWork, loadWork, saveWork, isBlankWork, savedWork, backupWork, sampleRegister, startingPoint,
+    workInfo, commentItems, pack,
     label, validDate, addDays, todayString, formatDate, plural,
   };
 });

@@ -9,6 +9,9 @@
  *   number     1, 2, 3 … in the order they were pasted
  *   line       the line the story starts on, counting from 1
  *   title      the line before "As a …", or "" when there isn't one
+ *   key        the issue key the story starts with, such as "PROJ-12" or
+ *              "S-1" (Notes to Stories numbers its stories that way), on its
+ *              title line or its "As a …" line; "" when there isn't one
  *   narrative  { text, role, goal, benefit }
  *              text is the story sentence on one line. role ("As a …"),
  *              goal ("I want …") and benefit ("so that …") are
@@ -89,6 +92,7 @@
   const PREFIXED_ROLE = /^(.{1,80}?)\s*[:\-–—]\s+(as\s+(?:an?|the)\s+\S.*)$/i;
   const LABEL = /^(?:(?:user\s+)?story|narrative|description)\s*#?\d*\s*[:.\-–—]\s*/i;
   const ID_LABEL = /^[A-Z][A-Z0-9]*-\d+\s*[:.\-–—]?\s+/;
+  const ISSUE_KEY = /^([A-Z][A-Z0-9]*-\d+)(?=\s*[:.\-–—]?\s+\S)/;
   // "Story:", "User story 4:" or "Title:" at the start of a paragraph.
   const STORY_LABEL = /^(?:(?:user\s+)?story\s*#?\d*|title)\s*:\s*\S/i;
   // Prefixes of labels that number rules, criteria, steps or notes inside a
@@ -269,7 +273,19 @@
       criteria: criteriaAt,
       notes: notesAt,
     };
-    return { line: lines[0].n, title: cleanTitle(titleLines.join(" ")), narrative, criteria, notes, headings, at };
+    return { line: lines[0].n, title: cleanTitle(titleLines.join(" ")), key: storyKey(lines, start), narrative, criteria, notes, headings, at };
+  }
+
+  // The issue key at the start of the story: on its first line, or on the
+  // story sentence's line when a title sits above it ("S-1: As a …").
+  function storyKey(lines, start) {
+    for (const i of [0, start]) {
+      const l = lines[i];
+      if (!l || !l.text.trim() || isMarker(l.text)) continue;
+      const m = ISSUE_KEY.exec(stripMarkup(l.text));
+      if (m) return m[1];
+    }
+    return "";
   }
 
   // Finds the role, goal and benefit in the story sentence, with offsets.

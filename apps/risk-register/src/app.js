@@ -14,11 +14,16 @@
  * A template and imported rows are the user's own work from the start, so
  * they're saved at once. Anything that throws risks away can be undone
  * with the Undo button.
+ *
+ * The register belongs to the project chosen in the project bar
+ * (../shared/workspace.js). A copy opened from a share link is shown the
+ * way a sample is: on screen, not saved until it's changed.
  */
 (function () {
   "use strict";
 
   const R = window.Risk;
+  const W = window.AvinashWorkspace || null;
   const $ = (id) => document.getElementById(id);
   const SVG = "http://www.w3.org/2000/svg";
   const LEVEL = { error: "Problem", warning: "Warning", info: "Note" };
@@ -27,7 +32,9 @@
   const NOTE = {
     example: "This is an example, so you can see how it works. Start over to clear it and use your own.",
     exampleSaved: "This is an example, so you can see how it works. Your own register is still saved in this browser.",
+    shared: "This is a shared copy. It isn't saved until you change it.",
     saved: "Your work from last time is back. It's saved only in this browser, on this computer.",
+    damaged: "The risk register saved in this project couldn't be read, so this starts with an empty register.",
   };
 
   let reg = R.blankRegister();
@@ -35,7 +42,9 @@
   let saveTimer = null;
   let statusTimer = null;
   let sampleShowing = false;   // a sample is on screen and hasn't been changed
+  let sharedCopy = false;      // that sample is a copy opened from a share link
   let keptNote = false;        // the next message should say the earlier register was kept
+  let bar = null;              // the project bar, when this browser lets the page save
   const storage = R.openStorage(window);
   const undoStack = [];
 
@@ -61,6 +70,7 @@
     showSample(s);
     history.replaceState(null, "", `#sample=${s.id}`);
     say(`Loaded the sample “${s.label}”. It's made up.${R.savedWork(storage) ? " Your own register is still saved: Back to my work brings it back." : had ? " Undo brings back what you had." : ""}`);
+    syncBar();
   });
 
   $("start-over").addEventListener("click", startOver);
@@ -104,6 +114,7 @@
     pushUndo(label, sampleShowing && !mine, mine ? JSON.stringify(mine) : undefined);
     if (sampleShowing && !mine) undoStack[undoStack.length - 1].clearSaved = true;
     sampleShowing = false;
+    sharedCopy = false;
     load(next);
     hideNote();
     if (/^#sample=/.test(location.hash)) history.replaceState(null, "", location.pathname + location.search);
@@ -145,10 +156,12 @@
     const saved = R.savedWork(storage);
     if (!saved) return hideNote();
     sampleShowing = false;
+    sharedCopy = false;
     load(saved);
     history.replaceState(null, "", location.pathname + location.search);
     hideNote();
     say("Your own register is back.", "ok");
+    syncBar();
     $("risks-title").focus();
   }
 
@@ -162,6 +175,7 @@
       saveTimer = null;
       load(JSON.parse(last.json));
       sampleShowing = true;
+      sharedCopy = Boolean(last.shared);
       // Nothing was saved before the import or template: forget its save too.
       if (last.clearSaved) forgetSaved();
       history.replaceState(null, "", location.pathname + location.search);
@@ -172,6 +186,7 @@
       changed();
     }
     say(last.done || `Undid ${last.label}.`);
+    syncBar();
   });
 
   // ---------------------------------------------------------------------------
@@ -507,12 +522,22 @@
   function showSample(s) {
     load(R.sampleRegister(s, today()));
     sampleShowing = true;
+    sharedCopy = false;
+    showSampleNote();
+  }
+
+  // Shows a register from a share link the way a sample is shown: not
+  // saved until it's changed. The project bar offers to save it.
+  function showShared(next) {
+    load(next);
+    sampleShowing = true;
+    sharedCopy = true;
     showSampleNote();
   }
 
   function showSampleNote() {
     const mine = Boolean(R.savedWork(storage));
-    showNote(mine ? NOTE.exampleSaved : NOTE.example);
+    showNote(sharedCopy ? NOTE.shared : mine ? NOTE.exampleSaved : NOTE.example);
     $("state-note-back").hidden = !mine;
   }
 
@@ -526,6 +551,7 @@
   // sample) and save shortly. A changed sample becomes the user's register;
   // the one saved before is kept as a backup and on the Undo list.
   function changed() {
+    const wasShared = sampleShowing && sharedCopy;
     const kept = adopt();
     hideNote();
     if (/^#sample=/.test(location.hash)) history.replaceState(null, "", location.pathname + location.search);
@@ -533,13 +559,15 @@
     saveTimer = setTimeout(saveNow, SAVE_DELAY);
     if (kept) {
       keptNote = false;
-      say("This example is now your work. Your earlier work is kept: Undo brings it back.");
+      say(`${wasShared ? "This shared copy" : "This example"} is now your work. Your earlier work is kept: Undo brings it back.`);
     }
   }
 
   function adopt() {
     if (!sampleShowing) return false;
     sampleShowing = false;
+    sharedCopy = false;
+    syncBar();
     const earlier = R.backupWork(storage);
     if (!earlier) return false;
     pushUndo("turning the example into your work", false, JSON.stringify(earlier), "Your earlier register is back.");
@@ -557,17 +585,20 @@
   function pushUndo(label, sample, json, done) {
     const snap = json || JSON.stringify(reg);
     const top = undoStack[undoStack.length - 1];
+    // A sample step remembers whether it was a shared copy, so Undo says so.
+    const shared = Boolean(sample) && sharedCopy;
     // The same register twice in a row is one step, with the newer wording.
-    if (top && top.json === snap) return Object.assign(top, { label, sample: Boolean(sample), done });
-    undoStack.push({ label, json: snap, sample: Boolean(sample), done });
+    if (top && top.json === snap) return Object.assign(top, { label, sample: Boolean(sample), shared, done });
+    undoStack.push({ label, json: snap, sample: Boolean(sample), shared, done });
     if (undoStack.length > 100) undoStack.shift();
     $("undo").disabled = false;
   }
 
+  // Saves, and tells My workspace the register's name and a short count.
   function saveNow() {
     clearTimeout(saveTimer);
     saveTimer = null;
-    R.saveWork(storage, reg);
+    if (R.saveWork(storage, reg) && W) W.saved(R.TOOL_ID, R.workInfo(reg));
   }
 
   function flushSave() {
@@ -631,12 +662,49 @@
   }
 
   // ---------------------------------------------------------------------------
+  // Project bar (../shared/workspace.js): the project, Share and Comments.
+  // A comment can be about a risk; Go to puts the cursor in its title.
+
+  function focusItem(id) {
+    const it = R.commentItems(reg).find((x) => x.id === id);
+    const el = it && $(`r${it.index}-title`);
+    if (!el) return;
+    el.scrollIntoView({ block: "center" });
+    el.focus();
+  }
+
+  // The bar looks again after clicks and edits; this is for changes made in code.
+  function syncBar() {
+    if (bar) bar.refresh();
+  }
+
+  if (W) {
+    bar = W.register(R.TOOL_ID, {
+      items: () => R.commentItems(reg),
+      focusItem,
+      isSample: () => sampleShowing,
+      flush: flushSave,
+    });
+  }
+
+  // ---------------------------------------------------------------------------
   // Start. The note starts visible in the page; hide it first, then show it
   // again when there's something to say. Nothing is painted in between.
+  // A share link (#share=) comes first, then a sample link, saved work and
+  // the example.
+  function begin(link) {
+    const start = R.startingPoint(location.hash, storage, R.SAMPLES, DEFAULT_SAMPLE, today(), link ? link.data : null);
+    const sample = start.sampleId && R.SAMPLES.find((x) => x.id === start.sampleId);
+    if (start.from === "shared") showShared(start.register);
+    else if (sample) showSample(sample);
+    else load(start.register);
+    if (start.from === "saved") showNote(NOTE.saved);
+    if (start.from === "damaged") showNote(NOTE.damaged);
+    if (link && start.from !== "shared") say("That share link doesn't hold a risk register this page can read, so it wasn't opened.", "warn");
+    syncBar();
+  }
+
   hideNote();
-  const start = R.startingPoint(location.hash, storage, R.SAMPLES, DEFAULT_SAMPLE, today());
-  const sample = start.sampleId && R.SAMPLES.find((x) => x.id === start.sampleId);
-  if (sample) showSample(sample);
-  else load(start.register);
-  if (start.from === "saved") showNote(NOTE.saved);
+  if (W && W.hasShare()) W.receiveShare(R.TOOL_ID).then(begin, () => begin(null));
+  else begin(null);
 })();

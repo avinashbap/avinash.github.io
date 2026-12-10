@@ -50,6 +50,9 @@
   </div>
 </nav>
 <!-- site-bar:end -->
+<!-- workspace-bar:start -->
+<div class="ws-bar" id="ws-bar" hidden></div>
+<!-- workspace-bar:end -->
 
 <header class="site-header">
   <div class="wrap">
@@ -59,7 +62,7 @@
     <ol class="how-to" aria-label="How to use it">
       <li><strong>Type your diagram.</strong> Write one line per arrow in the Diagram text box, or pick a sample or a template from Try a sample.</li>
       <li><strong>Check the picture.</strong> It redraws as you type, and lists any mistakes by line.</li>
-      <li><strong>Download or share it.</strong> Press Download SVG or Download PNG, or Copy link to send the text.</li>
+      <li><strong>Download or share it.</strong> Press Download SVG or Download PNG, or Share at the top of the page to send a link.</li>
     </ol>
     <p class="privacy" id="privacy">
       <strong>Your data stays on your computer.</strong>
@@ -90,7 +93,6 @@
         placeholder="Type a diagram here, for example:&#10;&#10;Customer -> Shop: Place order&#10;Shop --> Customer: Order confirmed&#10;&#10;Or pick a sample above. The syntax is explained below."></textarea>
       <div class="toolbar toolbar--below" role="toolbar" aria-label="Text tools">
         <button type="button" id="copy-text">Copy text</button>
-        <button type="button" id="copy-link">Copy link</button>
         <button type="button" id="start-over">Start over</button>
         <button type="button" id="undo" disabled>Undo</button>
       </div>
@@ -265,15 +267,16 @@ Waiting -> [*]</code></pre>
       browser's developer tools, or download the code and open it with your Wi-Fi switched off.
     </p>
     <p>
-      <strong>Share links</strong> carry the diagram text inside the link itself, after the <code>#</code>.
-      Browsers never send that part to a server. Anyone you give the link to can read the text, and your
-      browser history keeps the link like any other, so only share what you would paste in a message.
-      Your text goes into the address only when you press Copy link. If you then change the text, the link
-      comes out of the address, so a refresh shows your latest version.
+      <strong>Share links</strong> carry a copy of your diagram inside the link itself, after the <code>#</code>.
+      Browsers never send that part to a server. Anyone you give the link to can see everything in it, and
+      your browser history keeps the link like any other, so only share what you would paste in a message.
+      Press Share in the project bar at the top of the page to make one. Links made with this page's older
+      Copy link button still open.
     </p>
     <p>
       <strong>Saved in this browser.</strong> Your diagram is saved only in this browser's own storage, so a
-      refresh doesn't lose it. It never leaves your computer. On a shared computer, press Start over when
+      refresh doesn't lose it. It never leaves your computer. The project bar at the top keeps separate work
+      in separate projects, and My workspace shows them all. On a shared computer, press Start over when
       you're done.
     </p>
     <h2>What it draws</h2>
@@ -403,6 +406,9 @@ Waiting -> [*]</code></pre>
   </div>
 </footer>
 
+<!-- workspace-script:start -->
+<script src="../shared/workspace.js"></script>
+<!-- workspace-script:end -->
 <script src="src/parse.js"></script>
 <script src="src/layout.js"></script>
 <script src="src/render.js"></script>

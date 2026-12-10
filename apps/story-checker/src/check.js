@@ -29,6 +29,13 @@
  * summary is { stories, ready, work, rework, problems, looks }.
  * summaryLine(summary) turns it into a sentence for the page.
  * displayTitle(story) is the title to show, made from the goal if there's none.
+ * keyedTitle(story) is that title with the story's issue key in front
+ * ("S-1 Start a return"), unless the title already starts with it.
+ * summaryText(summary) is a short count for the list of projects:
+ * "4 stories: 1 ready, 2 need work, 1 needs rework" (at most 60 characters).
+ * commentItems(stories) lists what a comment can be about, one per story:
+ * [{ id, label }], with the issue key as the id when the story has one.
+ * storyForItem(stories, id) is the story a comment id points at, or null.
  * pieces(text, marks) splits text into [{ text, mark }] for highlighting.
  * placeLines(story, place) gives the lines a finding's place ("the story",
  * "criterion 2", "the criteria" or "the notes") covers in the pasted text,
@@ -410,6 +417,47 @@
     return capitalize(short);
   }
 
+  function keyedTitle(story) {
+    const title = displayTitle(story);
+    const key = story.key || "";
+    if (!key || title === key || title.startsWith(`${key} `) || title.startsWith(`${key}:`)) return title;
+    return `${key} ${title}`;
+  }
+
+  function summaryText(sum) {
+    if (!sum || !sum.stories) return "";
+    const parts = [];
+    if (sum.ready) parts.push(`${sum.ready} ready`);
+    if (sum.work) parts.push(`${sum.work} ${sum.work === 1 ? "needs" : "need"} work`);
+    if (sum.rework) parts.push(`${sum.rework} ${sum.rework === 1 ? "needs" : "need"} rework`);
+    const head = `${sum.stories} ${sum.stories === 1 ? "story" : "stories"}`;
+    let text = `${head}: ${parts.join(", ")}`;
+    while (text.length > 60 && parts.length > 1) {
+      parts.pop();
+      text = `${head}: ${parts.join(", ")}`;
+    }
+    return text;
+  }
+
+  // A story's id for comments: its issue key, so a comment stays with it
+  // when stories are added above it; "story-<n>" when it has none, or when
+  // another story above has the same key.
+  function commentItems(stories) {
+    const seen = new Set();
+    return (stories || []).map((s) => {
+      const key = s.key || "";
+      const id = key && !seen.has(key) ? key : `story-${s.number}`;
+      if (key) seen.add(key);
+      return { id, label: keyedTitle(s) };
+    });
+  }
+
+  function storyForItem(stories, id) {
+    const list = commentItems(stories);
+    const at = list.findIndex((it) => it.id === id);
+    return at < 0 ? null : stories[at];
+  }
+
   function pieces(text, marks) {
     const out = [];
     let at = 0;
@@ -523,5 +571,5 @@
     return text ? text[0].toUpperCase() + text.slice(1) : text;
   }
 
-  return { checkText, checkStory, summaryLine, displayTitle, pieces, placeLines, textRange };
+  return { checkText, checkStory, summaryLine, summaryText, displayTitle, keyedTitle, commentItems, storyForItem, pieces, placeLines, textRange };
 });

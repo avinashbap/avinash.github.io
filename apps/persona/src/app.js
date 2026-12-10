@@ -12,20 +12,30 @@
  * until it's changed. Opening a sample never overwrites saved work: the
  * first change to a sample keeps the earlier work in a backup and on the
  * Undo list. Undo brings back anything a button threw away.
+ *
+ * The personas are saved in the project this page is on
+ * (../shared/workspace.js, which also draws the project bar). A share link
+ * (#share=) opens as a shared copy, which behaves like a sample: shown, not
+ * saved until it's changed.
  */
 (function () {
   "use strict";
 
   const P = window.Persona;
+  const W = window.AvinashWorkspace || null;
+  const TOOL = "persona";
   const $ = (id) => document.getElementById(id);
   const LEVEL = { error: "Problem", warning: "Warning", info: "Note" };
   const DEFAULT_SAMPLE = "shopper-and-manager";
   const SAVE_DELAY = 400;
   const NOTE = {
     example: "This is an example, so you can see how it works. Start over to clear it and use your own.",
+    shared: "This is a shared copy. It isn't saved until you change it.",
     saved: "Your work from last time is back. It's saved only in this browser, on this computer.",
+    damaged: "Your saved personas couldn't be read, so the page starts with one empty persona. Anything you add is saved as usual.",
+    badLink: "That link doesn't hold personas this page can open, so it shows your own work instead.",
   };
-  const ADOPTED = "This example is now your work. Your earlier work is kept: Undo brings it back.";
+  const adoptedMessage = () => `This ${copyKind === "shared" ? "shared copy" : "example"} is now your work. Your earlier work is kept: Undo brings it back.`;
   const FIELDS = Array.from(document.querySelectorAll("#editor [data-key]"));
 
   let set = P.blankSet();
@@ -34,6 +44,7 @@
   let saveTimer = null;
   let statusTimer = null;
   let sampleOnScreen = false;  // an unchanged sample is showing, not the user's work
+  let copyKind = "example";    // what that sample is: "example" or "shared" (from a share link)
   let editStart = null;        // the personas when focus entered a field, for undoing typed edits
   const undoStack = [];
   const storage = P.openStorage(window);
@@ -54,6 +65,7 @@
     if (had) pushUndo(`loading the sample “${s.label}”`);
     load(s.set);
     sampleOnScreen = true;
+    copyKind = "example";
     history.replaceState(null, "", `#sample=${s.id}`);
     showNote(NOTE.example);
     say(`Loaded the sample “${s.label}”. It's made up.${had ? " Undo brings back your work." : ""}`);
@@ -88,6 +100,7 @@
     load(saved);
     history.replaceState(null, "", location.pathname + location.search);
     hideNote();
+    refreshBar();
     say("Back to your work.");
     $("f-label").focus();
   });
@@ -195,7 +208,7 @@
     structural();
     $("f-label").focus();
     $("f-label").select();
-    say(adopted ? ADOPTED : `Added ${P.personaName(set.personas[current], current)}.`);
+    say(adopted ? adoptedMessage() : `Added ${P.personaName(set.personas[current], current)}.`);
   });
 
   $("dup-persona").addEventListener("click", () => {
@@ -203,7 +216,7 @@
     set = P.duplicatePersona(set, current);
     current += 1;
     structural();
-    say(adopted ? ADOPTED : `Made a copy: ${P.personaName(set.personas[current], current)}.`);
+    say(adopted ? adoptedMessage() : `Made a copy: ${P.personaName(set.personas[current], current)}.`);
   });
 
   $("up-persona").addEventListener("click", () => move(-1));
@@ -216,7 +229,7 @@
     structural();
     const btn = by < 0 ? $("up-persona") : $("down-persona");
     if (btn.disabled) $(by < 0 ? "down-persona" : "up-persona").focus();
-    say(adopted ? ADOPTED : `Moved ${P.personaName(set.personas[current], current)} to place ${current + 1}.`);
+    say(adopted ? adoptedMessage() : `Moved ${P.personaName(set.personas[current], current)} to place ${current + 1}.`);
   }
 
   $("del-persona").addEventListener("click", () => {
@@ -226,7 +239,7 @@
     if (!set.personas.length) set = P.addPersona(set);
     current = Math.min(current, set.personas.length - 1);
     structural();
-    say(adopted ? ADOPTED : `Removed ${name}. Undo brings it back.`);
+    say(adopted ? adoptedMessage() : `Removed ${name}. Undo brings it back.`);
   });
 
   function structural() {
@@ -546,7 +559,7 @@
   function changed() {
     if (sampleOnScreen && adoptSample()) {
       editStart = null;
-      say(ADOPTED);
+      say(adoptedMessage());
     }
     sampleOnScreen = false;
     hideNote();
@@ -558,7 +571,7 @@
   function saveNow() {
     clearTimeout(saveTimer);
     saveTimer = null;
-    P.saveWork(storage, set);
+    if (P.saveWork(storage, set) && W) W.saved(TOOL, { title: set.name, summary: P.workSummary(set) });
   }
 
   function flushSave() {
@@ -604,12 +617,42 @@
   }
 
   // ---------------------------------------------------------------------------
-  // Start. The note starts visible in the page; hide it first, then show it
-  // again when there's something to say. Nothing is painted in between.
+  // The project bar (../shared/workspace.js): comments can be about a persona
+  // or one of its sections, and Go to opens that persona at that field. It
+  // works the same without the bar.
+
+  const bar = W ? W.register(TOOL, {
+    items: () => P.commentItems(set).map(({ id, label }) => ({ id, label })),
+    focusItem(id) {
+      const item = P.commentItems(set).find((x) => x.id === id);
+      if (item) goTo(item.persona, item.field, -1);
+    },
+    isSample: () => sampleOnScreen,
+    flush: flushSave,
+  }) : null;
+
+  function refreshBar() {
+    if (bar) bar.refresh();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Start: a share link, then a sample link, then the saved work, then the
+  // example. The note starts visible in the page; hide it first, then show
+  // it again when there's something to say. Nothing is painted in between.
   hideNote();
-  const start = P.startingPoint(location.hash, storage, P.SAMPLES, DEFAULT_SAMPLE);
-  load(start.set);
-  sampleOnScreen = start.from === "example" || start.from === "link";
-  if (sampleOnScreen) showNote(NOTE.example);
-  else if (start.from === "saved") showNote(NOTE.saved);
+  if (W && W.hasShare()) W.receiveShare(TOOL).then(begin, () => begin(null));
+  else begin(null);
+
+  function begin(shared) {
+    const start = P.startingPoint(location.hash, storage, P.SAMPLES, DEFAULT_SAMPLE, shared ? shared.data : null);
+    load(start.set);
+    sampleOnScreen = start.from === "example" || start.from === "link" || start.from === "shared";
+    copyKind = start.from === "shared" ? "shared" : "example";
+    if (start.from === "shared") showNote(NOTE.shared);
+    else if (sampleOnScreen) showNote(NOTE.example);
+    else if (start.from === "saved") showNote(NOTE.saved);
+    else if (start.from === "damaged") showNote(NOTE.damaged);
+    if (shared && start.from !== "shared") say(NOTE.badLink, "warn");
+    refreshBar();
+  }
 })();

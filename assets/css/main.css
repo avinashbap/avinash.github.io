@@ -1337,6 +1337,55 @@ a:hover {
   }
 }
 
+/* Tools page: the line about My workspace, the index by stage, and a
+   heading with its hint above each stage's cards. */
+.prose .tools-workspace {
+  padding: 0.75rem 1rem;
+  border-left: 4px solid var(--link);
+  border-radius: 0 6px 6px 0;
+  background: var(--tag);
+  font-family: var(--sans);
+  font-size: 1rem;
+}
+
+.prose .tool-stages__label {
+  margin: 1.75rem 0 0.35rem;
+  font-family: var(--mono);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.prose .tool-stages__label a {
+  color: #B23A30;
+  text-decoration: none;
+}
+
+.prose .tool-stages__label a:hover {
+  text-decoration: underline;
+}
+
+.prose .tool-stages .tool-index {
+  margin-top: 0;
+}
+
+.prose .tool-stage__title {
+  margin: 3.5rem 0 0.25rem;
+  font-size: 2rem;
+  letter-spacing: -0.015em;
+}
+
+.prose .tool-stage__hint {
+  margin: 0;
+  font-family: var(--sans);
+  color: var(--muted);
+}
+
+.tool-stage .tool-cards {
+  margin-top: 1.25rem;
+}
+
 .glossary {
   max-width: var(--measure);
   margin: 2rem 0 0;

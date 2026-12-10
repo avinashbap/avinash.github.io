@@ -16,8 +16,12 @@
  *
  * Hand-offs (see ../shared/handoff.js):
  *   handoffTo(board, "roadmap" | "sprint-capacity") builds what's sent on.
- *   mergeHandoff(saved, payload) adds an "Item,Notes" CSV that another tool
- *   sent here.
+ *   mergeHandoff(saved, payload) adds an "Item,Notes" (or "ID,Item,Notes")
+ *   CSV that another tool sent here; an ID column is kept as each item's Ref.
+ *
+ * Projects (see ../shared/workspace.js): workInfo(board) is the title and
+ * summary for My workspace, commentItems(board) the items a comment can be
+ * about, and pack(saved) the backlog for the project pack.
  *
  * Runs in the browser (window.Prio) and in Node (require).
  */
@@ -107,7 +111,9 @@
 
   const TOOL_ID = "prioritization";
 
-  const STORAGE_KEY = "avinashba.prioritization.v1";
+  // On a tool page the key belongs to the page's project (../shared/workspace.js
+  // loads first); "My work" and Node use the key the tool has always used.
+  const STORAGE_KEY = typeof AvinashWorkspace !== "undefined" ? AvinashWorkspace.key(TOOL_ID) : "avinashba.prioritization.v1";
   const BACKUP_KEY = STORAGE_KEY + ".backup";
   const STORAGE_VERSION = 1;
 
@@ -823,9 +829,26 @@
     } catch (e) {
       return null;
     }
+    return workFrom(data);
+  }
+
+  // The backlog in a saved value that's already been read: what's stored,
+  // or what a share link or project file carries. null when it isn't one.
+  function workFrom(data) {
     if (!isObject(data) || data.version !== STORAGE_VERSION || !isObject(data.board)) return null;
     if (!Array.isArray(data.board.items)) return null;
     return normalize(data.board);
+  }
+
+  // What's saved under the key, as text, or null when nothing is.
+  function rawWork(storage) {
+    if (!storage) return null;
+    try {
+      const raw = storage.getItem(STORAGE_KEY);
+      return typeof raw === "string" ? raw : null;
+    } catch (e) {
+      return null;
+    }
   }
 
   function loadWork(storage) {
@@ -878,17 +901,71 @@
   }
 
   // A #sample=<id> link wins over saved work; then saved work; then the
-  // default sample as a worked example.
+  // default sample as a worked example. Saved work that can't be read opens
+  // as an empty backlog ("damaged"), so the page can say so, not as the
+  // example.
   function startingPoint(hash, storage, samples, defaultId) {
     const list = Array.isArray(samples) ? samples : [];
     const linked = (String(hash || "").match(/^#sample=([\w-]+)$/) || [])[1];
     const sample = linked && list.find((s) => s.id === linked);
     if (sample) return { from: "link", board: normalize(sample.board), sampleId: sample.id };
+    const raw = rawWork(storage);
     const saved = loadWork(storage);
     if (saved) return { from: isBlankWork(saved) ? "empty" : "saved", board: saved, sampleId: null };
+    if (raw !== null && raw.trim() !== "") return { from: "damaged", board: blankBoard(), sampleId: null };
     const example = list.find((s) => s.id === defaultId);
     if (example) return { from: "example", board: normalize(example.board), sampleId: example.id };
     return { from: "empty", board: blankBoard(), sampleId: null };
+  }
+
+  // ---------------------------------------------------------------------------
+  // Projects, sharing and comments (see ../shared/workspace.js)
+
+  // The backlog's name and a short count for My workspace:
+  // "8 items ranked with RICE", "5 items, 3 ranked with WSJF".
+  function workInfo(board) {
+    const b = normalize(board);
+    const r = rank(b);
+    const n = r.rows.length;
+    const how = `ranked with ${METHODS[b.method].label}`;
+    let summary = "No items yet";
+    if (n && r.scored === n) summary = `${count(n, "item")} ${how}`;
+    else if (n && r.scored) summary = `${count(n, "item")}, ${r.scored} ${how}`;
+    else if (n) summary = `${count(n, "item")}, none ranked yet`;
+    return { title: b.name, summary };
+  }
+
+  // The items a comment can be about, in list order. The id comes from the
+  // item's Ref, or its name, so a comment stays with its item when the list
+  // is reordered; index is where the item is now.
+  function commentItems(board) {
+    const b = normalize(board);
+    const seen = new Map();
+    const out = [];
+    b.items.forEach((item, i) => {
+      if (!isUsed(item)) return;
+      let id = (item.ref ? `ref:${item.ref}` : item.name ? `item:${item.name.toLowerCase()}` : `row:${i + 1}`).slice(0, 190);
+      const n = (seen.get(id) || 0) + 1;
+      seen.set(id, n);
+      if (n > 1) id = `${id}~${n}`;
+      out.push({ id, label: item.ref && item.name ? `${item.ref}: ${item.name}` : itemLabel(item, i), index: i });
+    });
+    return out;
+  }
+
+  // The backlog for the project pack: the ranking as a Markdown table under
+  // the method, with the checks. saved is the value stored for this tool
+  // (untrusted). Returns { title, markdown }, or null when there's nothing
+  // to show. Never throws.
+  function pack(saved) {
+    try {
+      const b = workFrom(saved);
+      if (!b || isBlankWork(b)) return null;
+      if (!b.items.some(isUsed)) return { title: b.name, markdown: "No items yet.\n" };
+      return { title: b.name, markdown: toMarkdown({ ...b, name: "" }) };
+    } catch (e) {
+      return null;
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -941,7 +1018,8 @@
     scoreItem, rank, moscowCheck, quadrants, quadrantFor, chartLayout, summaryLine,
     exportRows, toCSV, toTSV, toHTML, esc, toMarkdown, parseDelimited, headerKey, headerField, unguard, importItems,
     plainCSV, roadmapColumns, sprintPoints, handoffTo, mergeHandoff,
-    openStorage, serializeWork, parseWork, loadWork, saveWork, isBlankWork, backupWork, startingPoint,
+    openStorage, serializeWork, parseWork, workFrom, rawWork, loadWork, saveWork, isBlankWork, backupWork, startingPoint,
+    workInfo, commentItems, pack,
     median, fmt, pct, joinList,
   };
 });

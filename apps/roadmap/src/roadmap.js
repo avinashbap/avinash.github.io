@@ -21,6 +21,10 @@
  *   fromHandoff(saved, payload)   an "Item,Column,Theme,Outcome" CSV sent
  *                                 by another tool, such as Prioritization
  *
+ * Projects (see ../shared/workspace.js): workInfo(map) is the title and
+ * summary for My workspace, commentItems(map) the themes and items a comment
+ * can be about, and pack(saved) the roadmap for the project pack.
+ *
  * Runs in the browser (window.Roadmap) and in Node (require).
  */
 (function (root, factory) {
@@ -44,7 +48,9 @@
   const MAX_ITEMS = 200;
   const PALETTE_SIZE = 8;
 
-  const STORAGE_KEY = "avinashba.roadmap.v1";
+  // On a tool page the key belongs to the page's project (../shared/workspace.js
+  // loads first); "My work" and Node use the key the tool has always used.
+  const STORAGE_KEY = typeof AvinashWorkspace !== "undefined" ? AvinashWorkspace.key("roadmap") : "avinashba.roadmap.v1";
   const BACKUP_KEY = STORAGE_KEY + ".backup";
   const STORAGE_VERSION = 1;
 
@@ -433,11 +439,17 @@
     return out.join("\n") + "\n";
   }
 
+  // options: grouped (default: the roadmap's own choice), level (the name's
+  // heading level, default 1; columns and themes go one and two below it)
+  // and title (false leaves the name out, for the project pack).
   function toMarkdown(map, options) {
     const m = normalize(map);
-    const grouped = options && typeof options.grouped === "boolean" ? options.grouped : m.grouped;
+    const o = isObject(options) ? options : {};
+    const grouped = typeof o.grouped === "boolean" ? o.grouped : m.grouped;
+    const level = Number.isInteger(o.level) && o.level >= 1 && o.level <= 4 ? o.level : 1;
+    const hashes = (n) => "#".repeat(Math.min(6, n));
     const md = (s) => String(s).replace(/([\\`*_[\]|<>#])/g, "\\$1").replace(/\r?\n/g, " ");
-    const lines = [`# ${md(m.name || "Roadmap")}`, ""];
+    const lines = o.title === false ? [] : [`${hashes(level)} ${md(m.name || "Roadmap")}`, ""];
     const named = m.themes.filter((t) => t.name);
     if (named.length) {
       lines.push("**Themes:** " + m.themes.map((t, i) => md(t.name || `Theme ${i + 1}`)).join(", "), "");
@@ -451,14 +463,14 @@
       return `- **${md(it.title || itemLabel(m, it.index))}**${so}. _${md(bits.join(", "))}_`;
     };
     for (const c of COLUMNS) {
-      lines.push(`## ${COLUMN_LABEL[c]}`, "");
+      lines.push(`${hashes(level + 1)} ${COLUMN_LABEL[c]}`, "");
       if (!b[c].length) {
         lines.push("_Nothing here yet._", "");
         continue;
       }
       if (grouped) {
         for (const g of groupByTheme(m, b[c])) {
-          lines.push(`### ${md(g.label)}`, "");
+          lines.push(`${hashes(level + 2)} ${md(g.label)}`, "");
           for (const it of g.cards) lines.push(line(it, false));
           lines.push("");
         }
@@ -656,9 +668,26 @@
     } catch (e) {
       return null;
     }
+    return workFrom(data);
+  }
+
+  // The roadmap in a saved value that's already been read: what's stored,
+  // or what a share link or project file carries. null when it isn't one.
+  function workFrom(data) {
     if (!isObject(data) || data.version !== STORAGE_VERSION || !isObject(data.roadmap)) return null;
     if (!Array.isArray(data.roadmap.themes) || !Array.isArray(data.roadmap.items)) return null;
     return normalize(data.roadmap);
+  }
+
+  // What's saved under the key, as text, or null when nothing is.
+  function rawWork(storage) {
+    if (!storage) return null;
+    try {
+      const raw = storage.getItem(STORAGE_KEY);
+      return typeof raw === "string" ? raw : null;
+    } catch (e) {
+      return null;
+    }
   }
 
   function loadWork(storage) {
@@ -712,17 +741,73 @@
   }
 
   // A #sample=<id> link wins over saved work; then saved work; then the
-  // default sample as a worked example.
+  // default sample as a worked example. Saved work that can't be read opens
+  // as an empty roadmap ("damaged"), so the page can say so, not as the
+  // example.
   function startingPoint(hash, storage, samples, defaultId) {
     const list = Array.isArray(samples) ? samples : [];
     const linked = (String(hash || "").match(/^#sample=([\w-]+)$/) || [])[1];
     const sample = linked && list.find((s) => s.id === linked);
     if (sample) return { from: "link", roadmap: normalize(sample.roadmap), sampleId: sample.id };
+    const raw = rawWork(storage);
     const saved = loadWork(storage);
     if (saved) return { from: isBlankWork(saved) ? "empty" : "saved", roadmap: saved, sampleId: null };
+    if (raw !== null && raw.trim() !== "") return { from: "damaged", roadmap: blankRoadmap(), sampleId: null };
     const example = list.find((s) => s.id === defaultId);
     if (example) return { from: "example", roadmap: normalize(example.roadmap), sampleId: example.id };
     return { from: "empty", roadmap: blankRoadmap(), sampleId: null };
+  }
+
+  // ---------------------------------------------------------------------------
+  // Projects, sharing and comments (see ../shared/workspace.js)
+
+  // The roadmap's name and a short count for My workspace:
+  // "9 items in 3 themes, 3 in Now".
+  function workInfo(map) {
+    const m = normalize(map);
+    const n = m.items.filter(isUsed).length;
+    const themes = m.themes.filter((t) => t.name || m.items.some((it) => isUsed(it) && it.theme === t.id)).length;
+    let summary = "No items yet";
+    if (n) {
+      summary = count(n, "item");
+      if (themes) summary += ` in ${count(themes, "theme")}`;
+      summary += `, ${columnCounts(m).now} in Now`;
+    }
+    return { title: m.name, summary };
+  }
+
+  // The themes and items a comment can be about. A theme's id is its own
+  // ("theme:t1"); an item's comes from its name, so a comment stays with it
+  // when the list is reordered. index is where it is now.
+  function commentItems(map) {
+    const m = normalize(map);
+    const out = m.themes.map((t, i) => ({ id: `theme:${t.id}`, label: `Theme: ${t.name || `Theme ${i + 1}`}`, kind: "theme", index: i }));
+    const seen = new Map();
+    m.items.forEach((it, i) => {
+      if (!isUsed(it)) return;
+      let id = (it.title ? `item:${it.title.toLowerCase()}` : `row:${i + 1}`).slice(0, 190);
+      const n = (seen.get(id) || 0) + 1;
+      seen.set(id, n);
+      if (n > 1) id = `${id}~${n}`;
+      out.push({ id, label: `${itemLabel(m, i)} (${COLUMN_LABEL[it.column]})`, kind: "item", index: i });
+    });
+    return out;
+  }
+
+  // The roadmap for the project pack: the themes, then Now, Next and Later
+  // (### headings, themes as #### when grouped), then what the checks found.
+  // saved is the value stored for this tool (untrusted). Returns { title,
+  // markdown }, or null when there's nothing to show. Never throws.
+  function pack(saved) {
+    try {
+      const m = workFrom(saved);
+      if (!m || isBlankWork(m)) return null;
+      const result = check(m);
+      const checks = result.counted ? `Checks: ${summaryLine(result)}.\n` : "";
+      return { title: m.name, markdown: `${toMarkdown(m, { level: 2, title: false })}\n${checks}`.replace(/\n{3,}/g, "\n\n") };
+    } catch (e) {
+      return null;
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -753,6 +838,7 @@
     board, groupByTheme, looksLikeFeatureList, describesOutput, check, issueTarget, summaryLine, columnCounts,
     exportRows, toCSV, toTSV, toHTML, esc, toMarkdown,
     TOOL_ID, IMPORT_FIELDS, STATUS_WORDS, columnFromStatus, readConfidence, unguard, importRecords, importNotes, readRows, fromHandoff,
-    openStorage, serializeWork, parseWork, loadWork, saveWork, isBlankWork, backupWork, startingPoint,
+    openStorage, serializeWork, parseWork, workFrom, rawWork, loadWork, saveWork, isBlankWork, backupWork, startingPoint,
+    workInfo, commentItems, pack,
   };
 });

@@ -25,8 +25,13 @@
   const SAVE_DELAY = 400;
   const NOTE = {
     example: "This is an example, so you can see how it works. Start over to clear it and use your own.",
+    shared: "This is a shared copy. It isn't saved until you change it.",
     saved: "Your work from last time is back. It's saved only in this browser, on this computer.",
+    damaged: "Your saved backlog couldn't be read, so the page starts with an empty one.",
   };
+  // Projects, share links and comments (../shared/workspace.js). The page
+  // works without it.
+  const W = window.AvinashWorkspace || null;
   const HINTS = {
     rice: "Reach: how many people or orders it affects in a set period, such as a quarter. Impact: 3 massive, 2 high, 1 medium, 0.5 low, 0.25 minimal. Confidence: how sure you are, as a percentage. Effort: person-weeks or any unit, the same for every item.",
     wsjf: "Score business value, time criticality and risk reduction or opportunity against each other, and job size for how big the work is. Use 1, 2, 3, 5, 8, 13 or 20: give the smallest item 1 in each column and size the rest against it.",
@@ -41,10 +46,11 @@
   let result = P.rank(board);
   let saveTimer = null;
   let statusTimer = null;
-  let showingSample = false;   // an untouched sample is on screen; it isn't saved until it's changed
+  let showingSample = false;   // an untouched sample or shared copy is on screen; it isn't saved until it's changed
+  let sampleNote = NOTE.example; // what the note says about it
   let holdStatus = false;      // keeps the "now your work" message for the rest of this event
   const storage = P.openStorage(window);
-  const undoStack = [];        // { label, json, sample }: what Undo brings back
+  const undoStack = [];        // { label, json, sample, note }: what Undo brings back
 
   // ---------------------------------------------------------------------------
   // Toolbar
@@ -63,7 +69,7 @@
     load(s.board);
     showingSample = true;
     history.replaceState(null, "", `#sample=${s.id}`);
-    showSampleNote();
+    showSampleNote(NOTE.example);
     say(`Loaded the sample “${s.label}”. It's made up.${had ? " Undo brings back what you had." : ""}`);
   });
 
@@ -95,6 +101,7 @@
     load(saved);
     history.replaceState(null, "", location.pathname + location.search);
     hideNote();
+    refreshBar();
     say("Back to your work.");
     focusFirstItem();
   });
@@ -110,8 +117,9 @@
       clearTimeout(saveTimer);
       saveTimer = null;
       showingSample = true;
-      showSampleNote();
+      showSampleNote(last.note);
     } else changed();
+    refreshBar();
     say(`Undid ${last.label}.`);
   });
 
@@ -596,7 +604,7 @@
   function saveNow() {
     clearTimeout(saveTimer);
     saveTimer = null;
-    P.saveWork(storage, board);
+    if (P.saveWork(storage, board) && W) W.saved(P.TOOL_ID, P.workInfo(board));
   }
 
   function flushSave() {
@@ -604,6 +612,14 @@
   }
 
   window.addEventListener("pagehide", flushSave);
+
+  // A share link pasted into this tab (only the part after # changes, so the
+  // page doesn't reload by itself) opens the way it would in a new tab.
+  window.addEventListener("hashchange", () => {
+    if (!W || !W.hasShare()) return;
+    flushSave();
+    location.reload();
+  });
 
   // The first change to a sample makes it the person's work. The backlog
   // saved before it is copied to the backup key and put on top of the Undo
@@ -623,7 +639,7 @@
   }
 
   function pushUndo(label, json, sample) {
-    undoStack.push({ label, json, sample: Boolean(sample) });
+    undoStack.push({ label, json, sample: Boolean(sample), note: sampleNote });
     if (undoStack.length > 100) undoStack.shift();
     $("undo").disabled = false;
   }
@@ -632,6 +648,12 @@
   // the backlog as it is now.
   function record(label) {
     pushUndo(label, JSON.stringify(board), showingSample);
+  }
+
+  // The project bar looks again after clicks and edits; this is for changes
+  // made from code, such as a sample or shared copy going away.
+  function refreshBar() {
+    if (bar) bar.refresh();
   }
 
   function hasWork() {
@@ -649,9 +671,11 @@
     $("state-note").hidden = false;
   }
 
-  // The example note, with Back to my work when there's a saved backlog.
-  function showSampleNote() {
-    showNote(NOTE.example);
+  // The example (or shared copy) note, with Back to my work when there's a
+  // saved backlog.
+  function showSampleNote(text) {
+    sampleNote = text || NOTE.example;
+    showNote(sampleNote);
     const saved = P.loadWork(storage);
     $("state-note-back").hidden = !(saved && !P.isBlankWork(saved));
   }
@@ -707,24 +731,63 @@
   // Another tool may have sent items here (#from=<tool>). They're added to
   // the saved backlog, or become the backlog when nothing is saved, with an
   // Undo step that takes them out again.
+  //
+  // The order: a share link (#share=), then a hand-off (#from=), then a
+  // sample link (#sample=), then saved work, then the example.
   hideNote();
-  const incoming = window.AvinashHandoff ? window.AvinashHandoff.receive(P.TOOL_ID) : null;
-  const start = P.startingPoint(location.hash, storage, P.SAMPLES, DEFAULT_SAMPLE);
-  const got = incoming ? P.mergeHandoff(start.from === "saved" ? start.board : null, incoming) : null;
-  if (got && got.added) {
-    const before = start.from === "saved" ? start.board : P.blankBoard();
-    pushUndo(`bringing in the items from ${toolName(incoming.from)}`, JSON.stringify(before), false);
-    load(got.board);
-    saveNow();
-    const extra = got.dropped ? ` ${count(got.dropped, "item")} didn't fit: a backlog can have up to ${P.MAX_ITEMS} items.` : "";
-    say(`Brought in ${count(got.added, "item")} from ${toolName(incoming.from)}.${extra} Undo takes them out again.`, "ok");
-  } else {
-    load(start.board);
-    if (start.from === "example" || start.from === "link") {
-      showingSample = true;
-      showSampleNote();
-    } else if (start.from === "saved") showNote(NOTE.saved);
-    if (incoming) say(`Nothing came in from ${toolName(incoming.from)}: it sent no items this tool can read.`, "warn");
+  const bar = W ? W.register(P.TOOL_ID, {
+    items: () => P.commentItems(board).map(({ id, label }) => ({ id, label })),
+    focusItem(id) {
+      const it = P.commentItems(board).find((x) => x.id === id);
+      if (it) goTo(`item-${it.index}`);
+    },
+    isSample: () => showingSample,
+    flush: flushSave,
+  }) : null;
+  if (W && W.hasShare()) openSharedLink();
+  else begin();
+
+  // A shared copy shows like a sample: it isn't saved until it's changed.
+  async function openSharedLink() {
+    let shared = null;
+    try {
+      shared = await W.receiveShare(P.TOOL_ID);
+    } catch (e) {
+      shared = null;
+    }
+    const got = shared ? P.workFrom(shared.data) : null;
+    if (!got) {
+      begin();
+      if (shared) say("That link doesn't hold a backlog this tool can read, so your own work is showing.", "warn");
+      return;
+    }
+    load(got);
+    showingSample = true;
+    showSampleNote(NOTE.shared);
+    refreshBar();
+  }
+
+  function begin() {
+    const incoming = window.AvinashHandoff ? window.AvinashHandoff.receive(P.TOOL_ID) : null;
+    const start = P.startingPoint(location.hash, storage, P.SAMPLES, DEFAULT_SAMPLE);
+    const got = incoming ? P.mergeHandoff(start.from === "saved" ? start.board : null, incoming) : null;
+    if (got && got.added) {
+      const before = start.from === "saved" ? start.board : P.blankBoard();
+      pushUndo(`bringing in the items from ${toolName(incoming.from)}`, JSON.stringify(before), false);
+      load(got.board);
+      saveNow();
+      const extra = got.dropped ? ` ${count(got.dropped, "item")} didn't fit: a backlog can have up to ${P.MAX_ITEMS} items.` : "";
+      say(`Brought in ${count(got.added, "item")} from ${toolName(incoming.from)}.${extra} Undo takes them out again.`, "ok");
+    } else {
+      load(start.board);
+      if (start.from === "example" || start.from === "link") {
+        showingSample = true;
+        showSampleNote(NOTE.example);
+      } else if (start.from === "saved") showNote(NOTE.saved);
+      else if (start.from === "damaged") showNote(NOTE.damaged);
+      if (incoming) say(`Nothing came in from ${toolName(incoming.from)}: it sent no items this tool can read.`, "warn");
+    }
+    refreshBar();
   }
 
   function toolName(id) {

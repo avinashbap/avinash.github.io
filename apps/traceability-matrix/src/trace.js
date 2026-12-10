@@ -16,6 +16,11 @@
  * The import reads the column names Jira and Azure DevOps use, with
  * ../shared/import.js (loaded first in the page, required in Node).
  *
+ * For the project bar and My workspace (../shared/workspace.js): summary(m)
+ * is a few words on the matrix, commentItems(m) the requirements and items
+ * a comment can be about, and packMarkdown(m) the matrix for the project
+ * pack (src/storage.js has pack(), which reads the saved value first).
+ *
  * Runs in the browser (window.Trace) and in Node (require).
  */
 (function (root, factory) {
@@ -43,6 +48,11 @@
   const REQ_PREFIX = "REQ";
   const MAX_ID = 40;
   const MAX_TEXT = 500;
+  // The most a matrix holds: entries in each list, and links. Far more
+  // than a grid can show; saved work or a link with more is refused
+  // (src/storage.js), so adding and pasting stop here too.
+  const MAX_ENTRIES = 2000;
+  const MAX_LINKS = 50000;
   const FILTERS = ["all", "gaps", "no-story", "no-test", "covered"];
 
   function blankMatrix() {
@@ -68,7 +78,9 @@
   }
 
   // Makes any input a valid matrix: drops blank or repeated ids, and links
-  // that name something that isn't there.
+  // that name something that isn't there. Ids are looked up in maps, so a
+  // very long list (from a damaged save or a link) takes no longer than a
+  // walk through it.
   function normalize(input) {
     const m = blankMatrix();
     const src = input && typeof input === "object" ? input : {};
@@ -78,11 +90,14 @@
     m.requirements = cleanList(src.requirements);
     const items = src.items && typeof src.items === "object" ? src.items : {};
     for (const k of KINDS) m.items[k] = cleanList(items[k]);
+    const reqs = byId(m.requirements);
+    const found = {};
+    for (const k of KINDS) found[k] = byId(m.items[k]);
     const seen = new Set();
     for (const l of Array.isArray(src.links) ? src.links : []) {
       if (!l || !KINDS.includes(l.kind)) continue;
-      const req = m.requirements.find((r) => sameId(r.id, l.req));
-      const item = m.items[l.kind].find((i) => sameId(i.id, l.item));
+      const req = reqs.get(cleanId(l.req).toLowerCase());
+      const item = found[l.kind].get(cleanId(l.item).toLowerCase());
       if (!req || !item) continue;
       const key = linkKey(req.id, l.kind, item.id);
       if (seen.has(key)) continue;
@@ -94,13 +109,29 @@
 
   function cleanList(list) {
     const out = [];
+    const seen = new Set();
     for (const x of Array.isArray(list) ? list : []) {
       if (!x || typeof x !== "object") continue;
       const id = cleanId(x.id);
-      if (!id || out.some((o) => sameId(o.id, id))) continue;
+      const key = id.toLowerCase();
+      if (!id || seen.has(key)) continue;
+      seen.add(key);
       out.push({ id, text: cleanText(x.text) });
     }
     return out;
+  }
+
+  // Entries by their id in lower case (ids are unique ignoring case).
+  function byId(list) {
+    return new Map(list.map((x) => [x.id.toLowerCase(), x]));
+  }
+
+  // True when a matrix, as stored or sent, has more than a matrix holds.
+  function tooBig(input) {
+    const src = input && typeof input === "object" ? input : {};
+    const long = (list, max) => Array.isArray(list) && list.length > max;
+    const items = src.items && typeof src.items === "object" ? src.items : {};
+    return long(src.requirements, MAX_ENTRIES) || KINDS.some((k) => long(items[k], MAX_ENTRIES)) || long(src.links, MAX_LINKS);
   }
 
   function linkKey(req, kind, item) {
@@ -125,7 +156,8 @@
     const i = (out.items[kind] || []).find((x) => sameId(x.id, item));
     if (!r || !i) return out;
     out.links = out.links.filter((l) => !(l.kind === kind && sameId(l.req, req) && sameId(l.item, item)));
-    if (on) out.links.push({ req: r.id, kind, item: i.id });
+    // A full matrix takes no new link (MAX_LINKS).
+    if (on && out.links.length < MAX_LINKS) out.links.push({ req: r.id, kind, item: i.id });
     return out;
   }
 
@@ -165,10 +197,11 @@
     return kind === "requirement" ? REQ_PREFIX : KIND_INFO[kind].prefix;
   }
 
+  // A full list (MAX_ENTRIES) is left as it is.
   function addEntry(m, kind, text) {
     const out = clone(m);
     const list = listOf(out, kind);
-    if (!list) return out;
+    if (!list || list.length >= MAX_ENTRIES) return out;
     list.push({ id: nextId(list, prefixOf(kind)), text: cleanText(text) });
     return out;
   }
@@ -223,18 +256,45 @@
   // ---------------------------------------------------------------------------
   // Coverage
 
+  // The links are indexed first, so a large matrix is quick to work out:
+  // the same answers as linkedItems and linkedRequirements, in list order.
   function analyze(m) {
     const kinds = activeKinds(m);
+    const low = (id) => cleanId(id).toLowerCase();
+    const at = {};
+    for (const k of KINDS) {
+      at[k] = new Map();
+      m.items[k].forEach((it, i) => {
+        const key = low(it.id);
+        if (!at[k].has(key)) at[k].set(key, []);
+        at[k].get(key).push(i);
+      });
+    }
+    const reqIds = new Set(m.requirements.map((r) => low(r.id)));
+    const byReq = new Map();   // requirement id -> kind -> Set of item positions
+    const traced = new Set();  // kind + item id, for items linked to a requirement that's there
+    for (const l of m.links) {
+      if (!l || !at[l.kind]) continue;
+      const places = at[l.kind].get(low(l.item));
+      if (!places) continue;
+      const req = low(l.req);
+      if (!byReq.has(req)) byReq.set(req, {});
+      const got = byReq.get(req);
+      if (!got[l.kind]) got[l.kind] = new Set();
+      for (const i of places) got[l.kind].add(i);
+      if (reqIds.has(req)) traced.add(`${l.kind}\u0000${low(l.item)}`);
+    }
     const rows = m.requirements.map((r) => {
       const linked = {};
-      for (const k of KINDS) linked[k] = kinds.includes(k) ? linkedItems(m, r.id, k) : [];
+      const got = byReq.get(low(r.id)) || {};
+      for (const k of KINDS) linked[k] = kinds.includes(k) && got[k] ? [...got[k]].sort((x, y) => x - y).map((i) => m.items[k][i].id) : [];
       const hasStory = linked.story.length > 0;
       const hasTest = linked.test.length > 0;
       return { id: r.id, text: r.text, linked, hasStory, hasTest, status: statusOf(hasStory, hasTest) };
     });
     const orphans = {};
     for (const k of KINDS) {
-      orphans[k] = kinds.includes(k) ? m.items[k].filter((i) => linkedRequirements(m, k, i.id).length === 0).map((i) => i.id) : [];
+      orphans[k] = kinds.includes(k) ? m.items[k].filter((i) => !traced.has(`${k}\u0000${low(i.id)}`)).map((i) => i.id) : [];
     }
     const total = rows.length;
     const noStory = rows.filter((r) => !r.hasStory).map((r) => r.id);
@@ -293,6 +353,43 @@
     return `${n} ${word}${n === 1 ? "" : "s"}`;
   }
 
+  // A few words for the project bar and My workspace, such as
+  // "5 requirements, 2 not covered". Never more than 60 characters.
+  function summary(input) {
+    const m = normalize(input);
+    const a = analyze(m);
+    const items = a.kinds.reduce((n, k) => n + m.items[k].length, 0);
+    if (!a.total) return items ? `No requirements yet, ${plural(items, "item")}` : "No requirements yet";
+    const gaps = a.total - a.covered.length;
+    return `${plural(a.total, "requirement")}, ${gaps ? `${gaps} not covered` : "all covered"}`.slice(0, 60);
+  }
+
+  // The things a comment can be about: each requirement, then each user
+  // story, test, design and release that's switched on. The id names the
+  // kind and the entry's own id, so a comment stays with its entry when the
+  // list is reordered. target is the id of the entry's text field in the
+  // page (src/app.js gives the fields these ids).
+  function commentItems(input) {
+    const m = normalize(input);
+    const out = [];
+    const label = (word, e) => shorten(e.text ? `${word} ${e.id}: ${e.text}` : `${word} ${e.id}`, 160);
+    m.requirements.forEach((r, i) => out.push({ id: `req:${r.id}`, label: label("Requirement", r), target: entryFieldId("requirement", i) }));
+    for (const k of activeKinds(m)) {
+      const word = KIND_INFO[k].one[0].toUpperCase() + KIND_INFO[k].one.slice(1);
+      m.items[k].forEach((it, i) => out.push({ id: `${k}:${it.id}`, label: label(word, it), target: entryFieldId(k, i) }));
+    }
+    return out;
+  }
+
+  // The id of the text field of entry i in a list ("requirement" or a kind).
+  function entryFieldId(kind, i) {
+    return `entry-${kind}-${i}`;
+  }
+
+  function shorten(s, max) {
+    return s.length > max ? `${s.slice(0, max - 1).trimEnd()}…` : s;
+  }
+
   // ---------------------------------------------------------------------------
   // Export
 
@@ -341,10 +438,56 @@
     const lines = [];
     if (m.name) lines.push(`## ${mdCell(m.name)}`, "");
     lines.push(summaryLine(analysis), "");
-    lines.push(`| ${header.map(mdCell).join(" | ")} |`);
-    lines.push(`| ${header.map(() => "---").join(" | ")} |`);
-    for (const row of body) lines.push(`| ${row.map(mdCell).join(" | ")} |`);
+    lines.push(...tableLines(header, body, mdCell));
     return lines.join("\n") + "\n";
+  }
+
+  function tableLines(header, body, esc) {
+    return [
+      `| ${header.map(esc).join(" | ")} |`,
+      `| ${header.map(() => "---").join(" | ")} |`,
+      ...body.map((row) => `| ${row.map(esc).join(" | ")} |`),
+    ];
+  }
+
+  // Text in the project pack: the table's escapes, plus the characters that
+  // would start bold, italic or code, so text shows as typed.
+  function mdText(v) {
+    return mdCell(v).replace(/([*_`])/g, "\\$1");
+  }
+
+  // The matrix for the project pack on My workspace: the coverage line,
+  // the table, the gaps, then each list with its text. Only ### headings,
+  // lists, tables and bold; the name is the pack's own heading, so it isn't
+  // repeated here. Returns "" for a matrix with nothing in it.
+  function packMarkdown(input) {
+    const m = normalize(input);
+    const { header, body, analysis: a } = exportRows(m);
+    const kinds = a.kinds;
+    if (!m.requirements.length && !kinds.some((k) => m.items[k].length)) return "";
+    const lines = [summaryLine(a), ""];
+    if (body.length) lines.push(...tableLines(header, body, mdText), "");
+    if (a.total) {
+      const gaps = [];
+      const ids = (list) => list.map(mdText).join(", ");
+      if (a.noStory.length) gaps.push(`- **No user story (${a.noStory.length}):** ${ids(a.noStory)}`);
+      if (a.noTest.length) gaps.push(`- **No test (${a.noTest.length}):** ${ids(a.noTest)}`);
+      for (const k of OPTIONAL_KINDS) if (a.missing[k].length) gaps.push(`- **No ${KIND_INFO[k].one} (${a.missing[k].length}):** ${ids(a.missing[k])}`);
+      for (const k of kinds) {
+        if (a.orphans[k].length) gaps.push(`- **${KIND_INFO[k].title} that trace to no requirement (${a.orphans[k].length}):** ${ids(a.orphans[k])}`);
+      }
+      lines.push("### Gaps", "");
+      if (gaps.length) lines.push(...gaps, "");
+      else lines.push("None: every requirement has a user story and a test, and everything traces to a requirement.", "");
+    }
+    const lists = [["Requirements", m.requirements], ...kinds.map((k) => [KIND_INFO[k].title, m.items[k]])];
+    for (const [title, list] of lists) {
+      if (!list.length) continue;
+      lines.push(`### ${title}`, "");
+      for (const e of list) lines.push(e.text ? `- **${mdText(e.id)}:** ${mdText(e.text)}` : `- **${mdText(e.id)}**`);
+      lines.push("");
+    }
+    return lines.join("\n").replace(/\n+$/, "\n");
   }
 
   // Tab-separated rows, the plain text that goes with Copy formatted, so a
@@ -400,11 +543,7 @@
   // semicolons, whichever the first line has more of. Quotes work as in CSV.
   function parseDelimited(text) {
     const src = String(text == null ? "" : text).replace(/^\uFEFF/, "");
-    const first = src.split(/\r?\n/).find((l) => l.trim()) || "";
-    const outside = first.replace(/"[^"]*"/g, "");
-    const commas = (outside.match(/,/g) || []).length;
-    const semis = (outside.match(/;/g) || []).length;
-    const delim = outside.includes("\t") ? "\t" : semis > commas ? ";" : commas ? "," : semis ? ";" : null;
+    const delim = delimiterOf(src);
     const rows = [];
     let row = [];
     let cell = "";
@@ -434,10 +573,24 @@
     return rows.map((r) => r.map((x) => x.trim())).filter((r) => r.some((x) => x !== ""));
   }
 
+  // The delimiter parseDelimited splits on: a tab, or the comma or
+  // semicolon the first line has more of, or null for one column.
+  function delimiterOf(text) {
+    const src = String(text == null ? "" : text).replace(/^﻿/, "");
+    const first = src.split(/\r?\n/).find((l) => l.trim()) || "";
+    const outside = first.replace(/"[^"]*"/g, "");
+    const commas = (outside.match(/,/g) || []).length;
+    const semis = (outside.match(/;/g) || []).length;
+    return outside.includes("\t") ? "\t" : semis > commas ? ";" : commas ? "," : semis ? ";" : null;
+  }
+
   // The first cell of a header row, including the column names Jira and
   // Azure DevOps use in their exports.
   const HEADER_WORDS = /^(#|no\.?|key|id|ref|reference|issue key|work item id|title|summary|(requirement|req|story|user story|test|test case|design|release)s?( id| key| no\.?)?)$/i;
   const INLINE_ID = /^([A-Za-z][\w.]*[-_.]?\d+[\w.]*)\s*[:\-–]\s*(.+)$/;
+  // The same with a colon only, so an id such as REQ-1-A in a column of
+  // its own isn't read as "REQ-1" and the text "A".
+  const COLON_ID = /^([A-Za-z][\w.]*[-_.]?\d+[\w.]*)\s*:\s*(.+)$/;
 
   // A cell that starts with = + - or @ gets an apostrophe in the CSV, so a
   // spreadsheet doesn't run it as a formula. It comes off again here.
@@ -474,6 +627,7 @@
   // added as a new entry instead of replacing the text of one already there.
   function parseEntries(text, kind, existing) {
     const rows = parseDelimited(text).map((r) => r.map(unguard));
+    const delim = delimiterOf(text);
     const notes = [];
     const fields = listFields(kind);
     const guess = Imp && rows.length ? Imp.guessColumns(rows[0], fields) : null;
@@ -491,7 +645,13 @@
       let id = "";
       let body = "";
       let traces = [];
-      if (cells.length >= 2) {
+      // "S-1: As a customer, I want …" is one story with its id, not
+      // columns: the comma (or semicolon) is part of the sentence.
+      const inline = delim !== "\t" && cells.length >= 2 ? cells[0].match(COLON_ID) : null;
+      if (inline) {
+        id = cleanId(inline[1]);
+        body = cleanText([inline[2], ...cells.slice(1)].join(`${delim} `));
+      } else if (cells.length >= 2) {
         id = cleanId(cells[0]);
         body = cleanText(cells[1]);
         if (cells.length >= 3 && kind !== "requirement") traces = splitIds(cells.slice(2).join(";"));
@@ -536,19 +696,26 @@
     const notes = parsed.notes.slice();
     let added = 0;
     let updated = 0;
+    let full = 0;
     const list = listOf(out, kind);
     if (!list) return { matrix: out, added, updated, notes };
+    const kept = [];
     for (const e of parsed.rows) {
       const existing = list.find((x) => sameId(x.id, e.id));
       if (existing) {
         if (e.text) existing.text = e.text;
         updated++;
+      } else if (list.length >= MAX_ENTRIES) {
+        full++;
+        continue;
       } else {
         list.push({ id: e.id, text: e.text });
         added++;
       }
+      kept.push(e);
     }
-    for (const e of parsed.rows) {
+    if (full) notes.push(`${plural(full, "row")} didn't fit: a list holds up to ${MAX_ENTRIES.toLocaleString("en-US")} entries.`);
+    for (const e of kept) {
       for (const req of e.traces) {
         if (out.requirements.some((r) => sameId(r.id, req))) out = setLink(out, req, kind, e.id, true);
         else notes.push(`${e.id} traces to ${req}, which isn't a requirement here, so that link was skipped.`);
@@ -612,8 +779,9 @@
   // and take the new text when the table has one; nothing is removed. A
   // row with no requirement id gets the next free one, unless it's an
   // orphan row, which only lists items. Columns for designs or releases
-  // switch those on. Returns { matrix, added, updated, links } or null when
-  // the text isn't a matrix; added and updated count per kind.
+  // switch those on. Returns { matrix, added, updated, links, full } or
+  // null when the text isn't a matrix; added and updated count per kind,
+  // and full counts entries left out because their list was full.
   function importMatrixTable(m, text, kind) {
     const found = matrixColumns(text, kind || "requirement");
     if (!found) return null;
@@ -623,6 +791,7 @@
     const added = { requirement: 0, story: 0, test: 0, design: 0, release: 0 };
     const updated = { requirement: 0, story: 0, test: 0, design: 0, release: 0 };
     let links = 0;
+    let full = 0;
     for (const k of kinds) if (OPTIONAL_KINDS.includes(k)) out.extras[k] = true;
     const put = (which, list, prefix, id, body) => {
       let entry = list.find((x) => sameId(x.id, id));
@@ -632,6 +801,11 @@
           updated[which]++;
         }
         return entry;
+      }
+      // A full list takes no more: the row's other entries still come in.
+      if (list.length >= MAX_ENTRIES) {
+        full++;
+        return null;
       }
       entry = { id: id || nextId(list, prefix), text: body };
       list.push(entry);
@@ -648,14 +822,14 @@
       for (const k of kinds) {
         for (const it of readLinkCell(cells[map[k]])) {
           const item = put(k, out.items[k], KIND_INFO[k].prefix, it.id, it.text);
-          if (req && !isLinked(out, req.id, k, item.id)) {
+          if (item && req && out.links.length < MAX_LINKS && !isLinked(out, req.id, k, item.id)) {
             out.links.push({ req: req.id, kind: k, item: item.id });
             links++;
           }
         }
       }
     }
-    return { matrix: normalize(out), added, updated, links };
+    return { matrix: normalize(out), added, updated, links, full };
   }
 
   function clone(m) {
@@ -663,13 +837,13 @@
   }
 
   return {
-    KINDS, OPTIONAL_KINDS, KIND_INFO, REQ_PREFIX, FILTERS, STATUS_LABEL, MAX_ID, MAX_TEXT,
-    blankMatrix, normalize, cleanId, cleanText, sameId, activeKinds,
+    KINDS, OPTIONAL_KINDS, KIND_INFO, REQ_PREFIX, FILTERS, STATUS_LABEL, MAX_ID, MAX_TEXT, MAX_ENTRIES, MAX_LINKS,
+    blankMatrix, normalize, tooBig, cleanId, cleanText, sameId, activeKinds,
     isLinked, setLink, toggleLink, linkedItems, linkedRequirements,
     nextId, addEntry, removeEntry, renameEntry, setText, moveEntry,
-    analyze, filterRows, summaryLine, percentOf,
-    exportRows, csvCell, toCSV, toMarkdown, tsvCell, toTSV, escapeHTML, toHTML,
-    parseDelimited, parseEntries, importEntries, splitIds, listFields, unguard,
+    analyze, filterRows, summaryLine, percentOf, summary, commentItems, entryFieldId,
+    exportRows, csvCell, toCSV, toMarkdown, packMarkdown, tsvCell, toTSV, escapeHTML, toHTML,
+    parseDelimited, delimiterOf, parseEntries, importEntries, splitIds, listFields, unguard,
     MATRIX_FIELDS, ORPHAN_TEXT, isMatrixTable, readLinkCell, importMatrixTable,
   };
 });

@@ -15,19 +15,29 @@
  *
  * Undo keeps a list of earlier agendas: one step before each button that
  * changes the agenda, and one for each field you change and leave.
+ *
+ * The agenda is saved in the project this page is on
+ * (../shared/workspace.js, which also draws the project bar). A share link
+ * (#share=) opens as a shared copy, which behaves like a sample: shown, not
+ * saved until it's changed.
  */
 (function () {
   "use strict";
 
   const Q = window.Interview;
+  const W = window.AvinashWorkspace || null;
+  const TOOL = "interview-questions";
   const $ = (id) => document.getElementById(id);
   const DEFAULT_SAMPLE = "returns-workshop";
   const SAVE_DELAY = 400;
   const NOTE = {
     example: "This is an example, so you can see how it works. Start over to clear it and use your own.",
+    shared: "This is a shared copy. It isn't saved until you change it.",
     saved: "Your work from last time is back. It's saved only in this browser, on this computer.",
+    damaged: "Your saved agenda couldn't be read, so the page starts with an empty agenda. Anything you add is saved as usual.",
+    badLink: "That link doesn't hold an agenda this page can open, so it shows your own work instead.",
   };
-  const ADOPTED = "This example is now your work. Your earlier work is kept: Undo brings it back.";
+  const adoptedMessage = () => `This ${copyKind === "shared" ? "shared copy" : "example"} is now your work. Your earlier work is kept: Undo brings it back.`;
   const MEETING_HINT = {
     kickoff: "A kickoff sets the goals, the people involved, the risks and how sign-off will work.",
     walkthrough: "A process walkthrough follows the work step by step, with the people who do it.",
@@ -40,6 +50,7 @@
   let saveTimer = null;
   let statusTimer = null;
   let sampleOnScreen = false;  // an untouched sample is showing, not your work
+  let copyKind = "example";    // what that sample is: "example" or "shared" (from a share link)
   let editStart = null;        // the agenda when focus entered a field, for undoing typed edits
   let holdStatus = false;      // keeps one message on screen for the rest of this turn
   const undoStack = [];
@@ -78,6 +89,7 @@
     if (had) pushUndo(`loading the ${s.label.toLowerCase()} sample`, JSON.stringify(agenda));
     load(s.agenda);
     sampleOnScreen = true;
+    copyKind = "example";
     history.replaceState(null, "", `#sample=${s.id}`);
     showNote(NOTE.example);
     say(`Loaded the sample “${s.label}”. It's made up.${had ? " Undo brings back your work." : ""}`);
@@ -113,6 +125,7 @@
     sampleOnScreen = false;
     history.replaceState(null, "", location.pathname + location.search);
     hideNote();
+    refreshBar();
     say("Back to your work.");
     $("title").focus();
   });
@@ -579,6 +592,7 @@
     saveNow();
     say(`Brought in ${count(n, "person", "people")} from ${from} as the people who will be there. Undo brings back what you had.`, "ok");
     $("attendees").focus();
+    refreshBar();
     return true;
   }
 
@@ -638,7 +652,7 @@
     // The sample as it was isn't worth an Undo step of its own.
     editStart = null;
     if (!quiet) {
-      say(ADOPTED, "ok");
+      say(adoptedMessage(), "ok");
       holdStatus = true;
       setTimeout(() => (holdStatus = false), 0);
     }
@@ -665,7 +679,7 @@
   function saveNow() {
     clearTimeout(saveTimer);
     saveTimer = null;
-    Q.saveWork(storage, agenda);
+    if (Q.saveWork(storage, agenda) && W) W.saved(TOOL, { title: agenda.title, summary: Q.workSummary(agenda) });
   }
 
   function flushSave() {
@@ -720,17 +734,68 @@
   }
 
   // ---------------------------------------------------------------------------
-  // Start. The note starts visible in the page; hide it first, then show it
-  // again when there's something to say. Nothing is painted in between.
+  // The project bar (../shared/workspace.js): comments can be about a question
+  // or a line of its notes, and Go to takes you there. It works the same
+  // without the bar.
+
+  const bar = W ? W.register(TOOL, {
+    items: () => Q.commentItems(agenda).map(({ id, label }) => ({ id, label })),
+    focusItem(id) {
+      const item = Q.commentItems(agenda).find((x) => x.id === id);
+      if (item) goToItem(item.index, item.line);
+    },
+    isSample: () => sampleOnScreen,
+    flush: flushSave,
+  }) : null;
+
+  function refreshBar() {
+    if (bar) bar.refresh();
+  }
+
+  // A question's wording, or one line of its notes, selected.
+  function goToItem(i, lineNo) {
+    if (lineNo < 0) return goTo($(`item-text-${i}`));
+    const box = $(`notes-${i}`);
+    if (!box) return;
+    goTo(box);
+    const lines = box.value.split("\n");
+    if (lineNo >= lines.length) return;
+    const start = lines.slice(0, lineNo).reduce((n, l) => n + l.length + 1, 0);
+    box.setSelectionRange(start, start + lines[lineNo].length);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Start: a share link, then a hand-off from another tool, then a sample
+  // link, then the saved work, then the example. The note starts visible in
+  // the page; hide it first, then show it again when there's something to
+  // say. Nothing is painted in between.
   hideNote();
-  // A hand-off from another tool comes first: it goes into the saved work.
-  const incoming = window.AvinashHandoff ? window.AvinashHandoff.receive("interview-questions") : null;
-  if (!incoming || !bringIn(incoming)) {
-    const start = Q.startingPoint(location.hash, storage, Q.SAMPLES, DEFAULT_SAMPLE);
-    load(start.agenda);
-    sampleOnScreen = start.from === "example" || start.from === "link";
-    if (sampleOnScreen) showNote(NOTE.example);
-    else if (start.from === "saved") showNote(NOTE.saved);
-    if (incoming) say("No names came across, so nothing changed.", "warn");
+  if (W && W.hasShare()) W.receiveShare(TOOL).then(begin, () => begin(null));
+  else begin(null);
+
+  function begin(shared) {
+    const fromLink = shared ? Q.workFrom(shared.data) : null;
+    if (fromLink) {
+      load(fromLink);
+      sampleOnScreen = true;
+      copyKind = "shared";
+      showNote(NOTE.shared);
+      refreshBar();
+      return;
+    }
+    if (shared) say(NOTE.badLink, "warn");
+    // A hand-off from another tool comes next: it goes into the saved work.
+    const incoming = window.AvinashHandoff ? window.AvinashHandoff.receive("interview-questions") : null;
+    if (!incoming || !bringIn(incoming)) {
+      const start = Q.startingPoint(location.hash, storage, Q.SAMPLES, DEFAULT_SAMPLE);
+      load(start.agenda);
+      sampleOnScreen = start.from === "example" || start.from === "link";
+      copyKind = "example";
+      if (sampleOnScreen) showNote(NOTE.example);
+      else if (start.from === "saved") showNote(NOTE.saved);
+      else if (start.from === "damaged") showNote(NOTE.damaged);
+      if (incoming) say("No names came across, so nothing changed.", "warn");
+      refreshBar();
+    }
   }
 })();

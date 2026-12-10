@@ -238,7 +238,7 @@ const app = fs.readFileSync(path.join(__dirname, "..", "src", "app.js"), "utf8")
 
 test("the page loads the shared import and hand-off scripts before its own, and they exist", () => {
   const srcs = [...html.matchAll(/<script src="([^"]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(srcs, ["../shared/import.js", "../shared/handoff.js", "src/persona.js", "src/samples.js", "src/app.js"]);
+  assert.deepEqual(srcs, ["../shared/workspace.js", "../shared/import.js", "../shared/handoff.js", "src/persona.js", "src/samples.js", "src/app.js"]);
   for (const s of srcs) assert.ok(fs.existsSync(path.join(__dirname, "..", s)), s);
 });
 

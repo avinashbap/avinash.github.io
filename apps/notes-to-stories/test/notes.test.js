@@ -233,7 +233,7 @@ const ITEMS = N.parseNotes("- Customers need a receipt so that they can claim co
 test("toMarkdown has a section per type and leaves out notes", () => {
   const md = N.toMarkdown(ITEMS, "Kickoff");
   assert.match(md, /^# Kickoff\n/);
-  assert.match(md, /## User stories\n\nAs a customer, I want a receipt, so that I can claim costs\.\n/);
+  assert.match(md, /## User stories\n\nS-1: As a customer, I want a receipt, so that I can claim costs\.\n/);
   assert.match(md, /## Notes\n\n### Decisions\n\n- Email only/);
   assert.match(md, /- \[ \] \*\*Sam\*\*: test it/);
   assert.match(md, /### Open questions\n\n- Who pays\?/);
@@ -242,34 +242,35 @@ test("toMarkdown has a section per type and leaves out notes", () => {
 test("toMarkdown puts each story in its own paragraph, not a numbered list", () => {
   const items = N.parseNotes("Customers need a receipt\nAdmins want a report\nWe need a label", R);
   const md = N.toMarkdown(items, "Kickoff");
-  assert.match(md, /\n\nAs a customer, I want a receipt, so that \[benefit\]\.\n\nAs an admin, I want a report, so that \[benefit\]\.\n\nAs a \[role\], I want a label, so that \[benefit\]\.\n$/);
+  assert.match(md, /\n\nS-1: As a customer, I want a receipt, so that \[benefit\]\.\n\nS-2: As an admin, I want a report, so that \[benefit\]\.\n\nS-3: As a \[role\], I want a label, so that \[benefit\]\.\n$/);
   assert.doesNotMatch(md, /^\d+\. As/m);
 });
 test("toCSV has the backlog header and one row per story or task, notes left out", () => {
   const rows = N.toCSV(ITEMS).trim().split("\r\n");
-  assert.equal(rows[0], "Work Item Type,Title,Description,Role,Goal,Benefit,Owner,Notes");
+  assert.equal(rows[0], "ID,Work Item Type,Title,Description,Role,Goal,Benefit,Owner,Notes");
   assert.equal(rows.length, 3);
-  assert.match(rows[1], /^User Story,A receipt,"As a customer, I want a receipt, so that I can claim costs\.",customer,a receipt,I can claim costs,,"Decision: Email only\nOpen question: Who pays\?"$/);
-  assert.match(rows[2], /^Task,Test it,test it,,,,Sam,"Decision: Email only\nOpen question: Who pays\?"$/);
+  assert.match(rows[1], /^S-1,User Story,A receipt,"As a customer, I want a receipt, so that I can claim costs\.",customer,a receipt,I can claim costs,,"Decision: Email only\nOpen question: Who pays\?"$/);
+  assert.match(rows[2], /^,Task,Test it,test it,,,,Sam,"Decision: Email only\nOpen question: Who pays\?"$/);
   assert.doesNotMatch(N.toCSV(ITEMS), /Lunch/);
 });
 test("toCSV uses work item types a backlog tool knows", () => {
-  const types = N.csvRows(N.parseNotes("Customers need a receipt\nAgreed: email\nSam to test\nWho pays?\nLunch", R)).slice(1).map((r) => r[0]);
+  const types = N.csvRows(N.parseNotes("Customers need a receipt\nAgreed: email\nSam to test\nWho pays?\nLunch", R)).slice(1).map((r) => r[1]);
   assert.deepEqual(types, ["User Story", "Task"]);
 });
 test("toCSV puts decisions and open questions in the Notes column, not rows of their own", () => {
   const rows = N.csvRows(ITEMS);
-  for (const r of rows.slice(1)) assert.equal(r[7], "Decision: Email only\nOpen question: Who pays?");
-  assert.ok(!rows.some((r) => /Decision|Open question/.test(r[0])));
+  for (const r of rows.slice(1)) assert.equal(r[8], "Decision: Email only\nOpen question: Who pays?");
+  assert.ok(!rows.some((r) => /Decision|Open question/.test(r[1])));
 });
 test("toCSV titles drop a leading 'to'", () => {
   const rows = N.csvRows(N.parseNotes("Customers need to start a return online\nAdmins should approve refunds", R));
-  assert.equal(rows[1][1], "Start a return online");
-  assert.equal(rows[2][1], "Approve refunds");
+  assert.equal(rows[1][2], "Start a return online");
+  assert.equal(rows[2][2], "Approve refunds");
+  assert.deepEqual(rows.slice(1).map((r) => r[0]), ["S-1", "S-2"]);
 });
 test("toCSV leaves out the so that clause when there's no benefit", () => {
   const rows = N.csvRows(N.parseNotes("Customers need to see the refund status", R));
-  assert.equal(rows[1][2], "As a customer, I want to see the refund status.");
+  assert.equal(rows[1][3], "As a customer, I want to see the refund status.");
   assert.doesNotMatch(N.toCSV(N.parseNotes("Customers need to see the refund status", R)), /\[benefit\]|so that/);
 });
 test("toCSV quotes commas, quotes and line breaks", () => {
@@ -344,7 +345,7 @@ test("leftOut counts the decisions and questions the backlog CSV leaves out", ()
 test("toHTML has a heading, a list per section and bold keywords", () => {
   const html = N.toHTML(ITEMS, "Kickoff");
   assert.match(html, /^<h2>Kickoff<\/h2>/);
-  assert.match(html, /<h3>User stories<\/h3>\n<ol><li><b>As<\/b> a customer, <b>I want<\/b> a receipt, <b>so that<\/b> I can claim costs\.<\/li><\/ol>/);
+  assert.match(html, /<h3>User stories<\/h3>\n<ul><li><b>S-1<\/b>: <b>As<\/b> a customer, <b>I want<\/b> a receipt, <b>so that<\/b> I can claim costs\.<\/li><\/ul>/);
   assert.match(html, /<h3>Action items<\/h3>\n<ul><li><b>Sam<\/b>: test it<\/li><\/ul>/);
   assert.match(html, /<h3>Open questions<\/h3>\n<ul><li>Who pays\?<\/li><\/ul>/);
   assert.doesNotMatch(html, /Lunch/);
@@ -357,7 +358,7 @@ test("toHTML escapes pasted text", () => {
 });
 test("toHTMLTable is a bordered table with a header row and escaped cells", () => {
   const html = N.toHTMLTable([Object.assign(N.makeItem("action", "Sam to x", R), { text: "<script>" }), N.makeItem("question", "Who & why?", R)]);
-  assert.match(html, /^<table style="border-collapse:collapse"><thead><tr><th style="border:1px solid #999[^"]*">Work Item Type<\/th>/);
+  assert.match(html, /^<table style="border-collapse:collapse"><thead><tr><th style="border:1px solid #999[^"]*">ID<\/th><th[^>]*>Work Item Type<\/th>/);
   assert.equal((html.match(/<tr>/g) || []).length, 2);
   assert.match(html, /<td[^>]*>&lt;script&gt;<\/td>/);
   assert.match(html, /<td[^>]*>Open question: Who &amp; why\?<\/td>/);
@@ -366,9 +367,9 @@ test("toHTMLTable is a bordered table with a header row and escaped cells", () =
 test("toTSV is tab-separated with no line breaks inside a cell", () => {
   const lines = N.toTSV(ITEMS).trim().split("\n");
   assert.equal(lines.length, 3);
-  assert.equal(lines[0].split("\t").length, 8);
-  assert.equal(lines[0], "Work Item Type\tTitle\tDescription\tRole\tGoal\tBenefit\tOwner\tNotes");
-  assert.match(lines[2], /^Task\tTest it\ttest it\t\t\t\tSam\tDecision: Email only; Open question: Who pays\?$/);
+  assert.equal(lines[0].split("\t").length, 9);
+  assert.equal(lines[0], "ID\tWork Item Type\tTitle\tDescription\tRole\tGoal\tBenefit\tOwner\tNotes");
+  assert.match(lines[2], /^\tTask\tTest it\ttest it\t\t\t\tSam\tDecision: Email only; Open question: Who pays\?$/);
   assert.match(N.toTSV([Object.assign(N.makeItem("action", "Sam to x", R), { text: "=1+1\tx" })]), /\t'=1\+1; x\t/);
 });
 test("formatted gives a table for CSV and headed lists otherwise", () => {
@@ -399,9 +400,9 @@ test("shortTitle caps long titles at 80 characters", () => {
   assert.equal(t.length, 80);
   assert.match(t, /\.\.\.$/);
 });
-test("toPlainText numbers each section", () => {
+test("toPlainText numbers each section, and stories by their ID", () => {
   const txt = N.toPlainText(ITEMS, "Kickoff");
-  assert.match(txt, /^KICKOFF\n\nUSER STORIES\n1\. As a customer/);
+  assert.match(txt, /^KICKOFF\n\nUSER STORIES\nS-1: As a customer/);
   assert.match(txt, /ACTION ITEMS\n1\. Sam: test it/);
   assert.match(txt, /OPEN QUESTIONS\n1\. Who pays\?/);
 });
@@ -432,7 +433,7 @@ test("page has the strict CSP and no inline scripts or styles", () => {
 });
 test("page loads its scripts in order", () => {
   const order = [...html.matchAll(/<script src="([^"]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(order, ["../shared/handoff.js", "../shared/backlog.js", "src/notes.js", "src/samples.js", "src/storage.js", "src/app.js"]);
+  assert.deepEqual(order, ["../shared/workspace.js", "../shared/handoff.js", "../shared/backlog.js", "src/notes.js", "src/samples.js", "src/storage.js", "src/app.js"]);
 });
 test("every id the page script uses exists", () => {
   const app = fs.readFileSync(path.join(__dirname, "..", "src", "app.js"), "utf8");

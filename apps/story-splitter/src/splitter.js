@@ -4,11 +4,14 @@
  * Pure functions with no DOM.
  *
  * The work being edited is:
- *   { input: { title, story, criteria, notes },
+ *   { input: { title, id, story, criteria, notes },
  *     edits: { "<proposal id>": { text?: "...", keep?: false } },
  *     custom: [{ id: "c1", text: "...", keep: true }],
  *     backlog: "jira" | "azure-devops" }
  * backlog is the tool the backlog CSV is for; on its own it isn't work.
+ * id is the original story's ID, such as "S-1" from Notes to Stories or an
+ * issue key from Story Checker; "" when it has none. It names the parent of
+ * the smaller stories in the backlog CSV and in User Story Map.
  *
  * Proposals are worked out again from the input after every change. Each one
  * has a stable id made from its pattern and what it was found from, so the
@@ -25,6 +28,17 @@
  *   storyMapCSV(work), storyMapPayload(work)  the kept stories for User Story Map
  *   backlogItems(work), toBacklogCSV(work, target)  the kept stories as a
  *                                  CSV Jira or Azure DevOps can import
+ *   parentName(work)               the original story as the parent: "S-1 Start a return"
+ *
+ * Projects, sharing and comments (../shared/workspace.js):
+ *   STORAGE_KEY                    this page's project's key when the workspace
+ *                                  is on the page, the original key otherwise
+ *   summary(work)                  { title, summary } for the list of projects
+ *   commentItems(work)             what a comment can be about: the original
+ *                                  story and each smaller story, [{ id, label }]
+ *   sharedWork(data)               the work in a share link, or null
+ *   isUnreadable(storage)          true when something is saved but can't be read
+ *   pack(saved)                    { title, markdown } for a project pack, or null
  *
  * Runs in the browser (window.Splitter) and in Node (require).
  */
@@ -53,7 +67,7 @@
   };
   const ORDER = ["workflow", "rules", "data", "crud", "interface", "simple", "performance", "custom"];
 
-  const STORAGE_KEY = "avinashba.story-splitter.v1";
+  const STORAGE_KEY = typeof AvinashWorkspace !== "undefined" ? AvinashWorkspace.key("story-splitter") : "avinashba.story-splitter.v1";
   // Saved work is copied here before a sample becomes the person's work.
   const BACKUP_KEY = `${STORAGE_KEY}.backup`;
   const STORAGE_VERSION = 1;
@@ -370,7 +384,7 @@
   // Work: input, edits and the person's own stories
 
   function blankInput() {
-    return { title: "", story: "", criteria: "", notes: "" };
+    return { title: "", id: "", story: "", criteria: "", notes: "" };
   }
 
   const TARGETS = ["jira", "azure-devops"];
@@ -383,6 +397,7 @@
     const x = isObject(i) ? i : {};
     return {
       title: line(x.title).slice(0, 120),
+      id: line(x.id).slice(0, 40),
       story: long(x.story),
       criteria: long(x.criteria),
       notes: long(x.notes),
@@ -565,6 +580,7 @@
     const { items } = resolve(w);
     const title = w.input.title || "Story split";
     const out = [`# ${mdText(title)}`, "", "## Original story", ""];
+    if (w.input.id) out.push(`Story ID: ${mdText(w.input.id)}`, "");
     out.push(w.input.story ? `> ${mdText(clean(w.input.story))}` : "_No story yet._");
     const crit = splitLines(w.input.criteria);
     if (crit.length) out.push("", "### Acceptance criteria", "", ...crit.map((c) => `- ${mdText(c)}`));
@@ -618,7 +634,7 @@
     const w = normalize(work);
     const { head, rows } = keptRows(w);
     const out = [`<h2>${htmlEscape(w.input.title || "Story split")}</h2>`];
-    if (clean(w.input.story)) out.push(`<p><strong>Original story:</strong> ${htmlEscape(clean(w.input.story))}</p>`);
+    if (clean(w.input.story)) out.push(`<p><strong>Original story${w.input.id ? ` ${htmlEscape(w.input.id)}` : ""}:</strong> ${htmlEscape(clean(w.input.story))}</p>`);
     if (!rows.length) {
       out.push("<p>No smaller stories kept.</p>");
       return out.join("\n");
@@ -671,6 +687,16 @@
     return want ? clip(want.charAt(0).toUpperCase() + want.slice(1), 60) : "Story split";
   }
 
+  // The original story as the parent of the smaller ones: its ID, then its
+  // name. "S-1 Start a return", or just the name when it has no ID.
+  function parentName(work) {
+    const w = normalize(work);
+    const name = storyName(w);
+    if (!w.input.id) return name;
+    if (!w.input.title && !clean(parseStory(w.input.story).want)) return w.input.id;
+    return name === w.input.id || name.startsWith(`${w.input.id} `) ? name : `${w.input.id} ${name}`;
+  }
+
   function kept(work) {
     return resolve(work).items.filter((x) => x.keep && clean(x.text));
   }
@@ -678,10 +704,15 @@
   // A criterion, a scenario or its heading: where the story sentence ends.
   const CRITERION_START = /^(?:[-*•]\s|\d+[.)]\s|\[[ x]\]|scenario\b|given\b|when\b|then\b|and\b|but\b|#+\s|ac-?\d+\b|acceptance criteria\b)/i;
 
+  // An issue key at the start of a line: "S-1: As a …", "RET-12 Start a return".
+  const LEAD_KEY = /^([A-Z][A-Z0-9]*-\d+)\s*[:.\-–—]?\s+(?=\S)/;
+
   // A story sent by another tool, such as a card in Story Checker: the
   // sentence first, then one line per criterion. A short line above an
   // "As a" sentence is its title. data.title and data.notes fill the title
-  // and notes. Returns null when there's no story in it.
+  // and notes, and data.id the story's ID; without data.id, an issue key at
+  // the start of the title or the sentence is the ID. Returns null when
+  // there's no story in it.
   function workFromStory(text, data, backlog) {
     const d = isObject(data) ? data : {};
     const lines = String(text == null ? "" : text).replace(/\r\n?/g, "\n").split("\n");
@@ -693,15 +724,28 @@
       if (!l || CRITERION_START.test(l)) break;
       head.push(l);
     }
+    let id = line(d.id);
+    // "S-1: As a …": the key is the ID, and not part of the sentence.
+    const lead = head.length ? LEAD_KEY.exec(head[0]) : null;
+    if (lead && /^as\s/i.test(head[0].slice(lead[0].length))) {
+      head[0] = head[0].slice(lead[0].length);
+      if (!id) id = lead[1];
+    }
     let title = "";
     if (head.length > 1 && !/^as\s/i.test(head[0]) && head.slice(1).some((l) => /^as\s/i.test(l))) title = head.shift();
+    // "RET-12 Start a return" above the sentence: the key is the ID.
+    const titleKey = title ? LEAD_KEY.exec(title) : null;
+    if (titleKey && (!id || id === titleKey[1])) {
+      id = titleKey[1];
+      title = title.slice(titleKey[0].length);
+    }
     const story = head.join(" ");
     const criteria = lines.slice(i)
       .map((l) => clean(l.replace(/^\s*(?:[-*•]|\d+[.)])\s+/, "").replace(/\*\*(given|when|then|and|but)\*\*/i, "$1")))
       .filter((l) => l && !/^acceptance criteria:?$/i.test(l));
     if (!story && !criteria.length) return null;
     return normalize({
-      input: { title: line(d.title) || title, story, criteria: criteria.join("\n"), notes: typeof d.notes === "string" ? d.notes : "" },
+      input: { title: line(d.title) || title, id, story, criteria: criteria.join("\n"), notes: typeof d.notes === "string" ? d.notes : "" },
       edits: {},
       custom: [],
       backlog,
@@ -723,11 +767,12 @@
     };
   }
 
-  // User Story Map: the original story is the activity, the pattern that
-  // found each smaller story is the step, and each kept story's "I want"
-  // part is a card. The release is left for the person to choose.
+  // User Story Map: the original story is the activity (with its ID when it
+  // has one: "S-1 Start a return"), the pattern that found each smaller
+  // story is the step, and each kept story's "I want" part is a card. The
+  // release is left for the person to choose.
   function storyMapCSV(work) {
-    const name = storyName(work);
+    const name = parentName(work);
     const rows = [["Activity", "Step", "Story", "Release"], ...kept(work).map((x) => [name, PATTERNS[x.pattern].name, wantTitle(x.text), ""])];
     return rows.map((r) => r.map(csvCell).join(",")).join("\r\n") + "\r\n";
   }
@@ -735,7 +780,7 @@
   function storyMapPayload(work) {
     const n = kept(work).length;
     if (!n) return null;
-    const name = storyName(work);
+    const name = parentName(work);
     return {
       from: TOOL_ID,
       to: "story-map",
@@ -748,10 +793,10 @@
 
   // ---------------------------------------------------------------------------
   // Backlog CSV for Jira or Azure DevOps: a story per kept story, with the
-  // original story as its parent.
+  // original story as its parent, named by its ID when it has one.
 
   function backlogItems(work) {
-    const parent = storyName(work);
+    const parent = parentName(work);
     return kept(work).map((x) => ({
       title: wantTitle(x.text), story: clean(x.text), description: "", criteria: [], type: "story", parent, priority: "", labels: [],
     }));
@@ -780,11 +825,42 @@
   function parseWork(raw) {
     if (!raw) return null;
     try {
-      const data = JSON.parse(raw);
+      return sharedWork(JSON.parse(raw));
+    } catch (e) {
+      return null;
+    }
+  }
+
+  // The saved shape, { version, work }, already read from JSON: what a share
+  // link carries. Returns the work, or null when it isn't that shape.
+  function sharedWork(data) {
+    try {
       if (!isObject(data) || data.version !== STORAGE_VERSION || !isObject(data.work) || !isObject(data.work.input)) return null;
       return normalize(data.work);
     } catch (e) {
       return null;
+    }
+  }
+
+  // Something other than blank text is saved under the key.
+  function hasSaved(storage) {
+    if (!storage) return false;
+    try {
+      const raw = storage.getItem(STORAGE_KEY);
+      return typeof raw === "string" && raw.trim() !== "";
+    } catch (e) {
+      return false;
+    }
+  }
+
+  // Something is saved under the key, but it can't be read. Read before
+  // anything loads the work, since loading removes a value it can't read.
+  function isUnreadable(storage) {
+    if (!hasSaved(storage)) return false;
+    try {
+      return parseWork(storage.getItem(STORAGE_KEY)) === null;
+    } catch (e) {
+      return false;
     }
   }
 
@@ -820,7 +896,7 @@
   function isBlankWork(work) {
     const w = normalize(work);
     const editedText = Object.values(w.edits).some((e) => clean(e.text));
-    return !w.input.title && !w.input.story && !w.input.criteria && !w.input.notes && !w.custom.length && !editedText;
+    return !w.input.title && !w.input.id && !w.input.story && !w.input.criteria && !w.input.notes && !w.custom.length && !editedText;
   }
 
   // The work saved in this browser, when it has anything in it.
@@ -845,17 +921,105 @@
   }
 
   // A #sample=<id> link wins over saved work; then saved work; then the
-  // default sample as a worked example.
+  // default sample as a worked example. Saved work that can't be read gives
+  // an empty story ("unreadable"), not the example, so the page can say so.
   function startingPoint(hash, storage, samples, defaultId) {
     const list = Array.isArray(samples) ? samples : [];
     const linked = (String(hash || "").match(/^#sample=([\w-]+)$/) || [])[1];
     const sample = linked && list.find((s) => s.id === linked);
     if (sample) return { from: "link", work: normalize(sample.work), sampleId: sample.id };
+    const there = hasSaved(storage);
     const saved = loadWork(storage);
     if (saved) return { from: isBlankWork(saved) ? "empty" : "saved", work: saved, sampleId: null };
+    if (there) return { from: "unreadable", work: blankWork(), sampleId: null };
     const example = list.find((s) => s.id === defaultId);
     if (example) return { from: "example", work: normalize(example.work), sampleId: example.id };
     return { from: "empty", work: blankWork(), sampleId: null };
+  }
+
+  // ---------------------------------------------------------------------------
+  // Projects: what the list of projects says, what a comment can be about,
+  // and the project pack.
+
+  // { title, summary }: the title is the story's own name ("S-1 Start a
+  // return"), or "" when it has none; the summary counts the smaller
+  // stories in plain words.
+  function summary(work) {
+    const w = normalize(work);
+    const title = [w.input.id, w.input.title].filter(Boolean).join(" ");
+    return { title, summary: summaryText(w) };
+  }
+
+  function summaryText(work) {
+    const w = normalize(work);
+    const { items } = resolve(w);
+    if (!items.length) return clean(w.input.story) ? "1 story, no splits found yet" : "";
+    const keptCount = items.filter((x) => x.keep).length;
+    return `${count(items.length, "smaller story", "smaller stories")}, ${keptCount} kept`;
+  }
+
+  // The original story ("original") and each smaller story, by its id, so
+  // a comment stays with its story when the list changes around it.
+  function commentItems(work) {
+    const w = normalize(work);
+    const out = [];
+    if (clean(w.input.story) || w.input.title || w.input.id) out.push({ id: "original", label: clip(`Original story: ${parentName(w)}`, 200) });
+    resolve(w).items.forEach((x, i) => {
+      out.push({ id: x.id.slice(0, 200), label: clip(`Story ${i + 1}: ${clean(x.text) || "(empty)"}${x.keep ? "" : " (dropped)"}`, 200) });
+    });
+    return out;
+  }
+
+  // The position (1, 2, …) of the smaller story a comment id points at, 0
+  // for the original story, or -1 when it's gone.
+  function itemPosition(work, id) {
+    if (id === "original") return 0;
+    const at = resolve(work).items.findIndex((x) => x.id === id);
+    return at < 0 ? -1 : at + 1;
+  }
+
+  // The project pack: the saved value (untrusted) as Markdown with ### and
+  // #### headings, paragraphs and lists. Never throws.
+  function pack(saved) {
+    try {
+      const data = typeof saved === "string" ? JSON.parse(saved) : saved;
+      const w = sharedWork(data);
+      if (!w || isBlankWork(w)) return null;
+      return { title: summary(w).title, markdown: packMarkdown(w) };
+    } catch (e) {
+      return null;
+    }
+  }
+
+  // The pack shows the story's ID and name above it (summary().title), so
+  // they aren't repeated here.
+  function packMarkdown(w) {
+    const { items } = resolve(w);
+    const out = ["### Original story", ""];
+    out.push(clean(w.input.story) ? packText(w.input.story) : "_No story yet._", "");
+    const crit = splitLines(w.input.criteria);
+    if (crit.length) out.push("#### Acceptance criteria", "", ...crit.map((c) => `- ${packText(c)}`), "");
+    if (clean(w.input.notes)) out.push("#### Notes", "", packText(w.input.notes), "");
+    const keptItems = items.filter((x) => x.keep);
+    const dropped = items.filter((x) => !x.keep);
+    out.push(`### Smaller stories (${keptItems.length})`, "");
+    if (!keptItems.length) out.push("_None kept._", "");
+    else {
+      keptItems.forEach((x, i) => out.push(`${i + 1}. ${packText(x.text) || "_(empty)_"} _(${PATTERNS[x.pattern].name})_`));
+      out.push("");
+    }
+    if (dropped.length) {
+      out.push(`#### Dropped (${dropped.length})`, "");
+      dropped.forEach((x) => out.push(`- ${packText(x.text) || "_(empty)_"} _(${PATTERNS[x.pattern].name})_`));
+      out.push("");
+    }
+    return out.join("\n").replace(/\n+$/, "\n");
+  }
+
+  // Pasted text on one line, with the characters that would start
+  // formatting escaped, and nothing at its start that reads as a heading or list.
+  function packText(s) {
+    return mdText(clean(s)).replace(/^([#+-]|\d+[.)])/, "\\$1");
   }
 
   // ---------------------------------------------------------------------------
@@ -914,9 +1078,10 @@
     suggest, valueWarning,
     blankWork, normalize, matchEdits, resolve, editText, setKeep, resetEdit, addCustom, removeCustom, summaryLine,
     toMarkdown, toCSV, csvCell, toHTML, toTSV, htmlEscape,
-    wantTitle, storyName, workFromStory, criteriaPayload, storyMapCSV, storyMapPayload, backlogItems, toBacklogCSV,
+    wantTitle, storyName, parentName, workFromStory, criteriaPayload, storyMapCSV, storyMapPayload, backlogItems, toBacklogCSV,
     hasBacklog: Boolean(B),
-    openStorage, serializeWork, parseWork, loadWork, saveWork, isBlankWork, loadOwnWork, backupWork, startingPoint,
+    openStorage, serializeWork, parseWork, sharedWork, isUnreadable, loadWork, saveWork, isBlankWork, loadOwnWork, backupWork, startingPoint,
+    summary, summaryText, commentItems, itemPosition, pack,
     clean, count,
   };
 });

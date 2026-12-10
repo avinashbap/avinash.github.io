@@ -13,25 +13,34 @@
  * never saved by itself: the saved work stays as it was until the sample
  * is changed, and then it's kept as a backup and on the Undo list.
  * Anything that throws lines away can be undone with the Undo button.
+ *
+ * The work belongs to the project chosen in the project bar
+ * (../shared/workspace.js). A copy opened from a share link is shown the
+ * way a sample is: on screen, not saved until it's changed.
  */
 (function () {
   "use strict";
 
   const N = window.Notes;
+  const W = window.AvinashWorkspace || null;
   const $ = (id) => document.getElementById(id);
   const DEFAULT_SAMPLE = "customer-portal-2-4";
   const SAVE_DELAY = 400;
   const NOTE = {
     example: "This is an example, so you can see how it works. Start over to clear it and use your own.",
     exampleSaved: "This is an example, so you can see how it works. Your own notes are still saved in this browser.",
+    shared: "This is a shared copy. It isn't saved until you change it.",
     saved: "Your work from last time is back. It's saved only in this browser, on this computer.",
+    damaged: "The release notes saved in this project couldn't be read, so this starts with an empty list.",
   };
 
   let work = N.blankWork();
   let saveTimer = null;
   let statusTimer = null;
   let sampleShowing = false;   // a sample is on screen and hasn't been changed
+  let sharedCopy = false;      // that sample is a copy opened from a share link
   let keptNote = false;        // the next message should say the earlier work was kept
+  let bar = null;              // the project bar, when this browser lets the page save
   const storage = N.openStorage(window);
   const undoStack = [];
 
@@ -52,6 +61,7 @@
     showSample(s);
     history.replaceState(null, "", `#sample=${s.id}`);
     say(`Loaded the sample “${s.label}”. It's made up.${N.savedWork(storage) ? " Your own notes are still saved: Back to my work brings them back." : had ? " Undo brings back what you had." : ""}`);
+    syncBar();
   });
 
   $("start-over").addEventListener("click", startOver);
@@ -77,11 +87,13 @@
     const saved = N.savedWork(storage);
     if (!saved) return hideNote();
     sampleShowing = false;
+    sharedCopy = false;
     load(saved);
     $("paste").value = "";
     history.replaceState(null, "", location.pathname + location.search);
     hideNote();
     say("Your own notes are back.", "ok");
+    syncBar();
     $("lines-title").focus();
   }
 
@@ -95,6 +107,7 @@
       saveTimer = null;
       load(JSON.parse(last.json));
       sampleShowing = true;
+      sharedCopy = Boolean(last.shared);
       // Nothing was saved before the import or template: forget its save too.
       if (last.clearSaved) forgetSaved();
       history.replaceState(null, "", location.pathname + location.search);
@@ -105,6 +118,7 @@
       changed();
     }
     say(last.done || `Undid ${last.label}.`);
+    syncBar();
   });
 
   $("read").addEventListener("click", () => readItems(false));
@@ -161,6 +175,7 @@
       pushUndo(label, !saved, saved ? JSON.stringify(saved) : undefined);
       if (!saved) undoStack[undoStack.length - 1].clearSaved = true;
       sampleShowing = false;
+      sharedCopy = false;
     } else if (hasWork()) pushUndo(label, false);
     load(next, true);
     changed();
@@ -471,12 +486,23 @@
     load(N.fromSample(s, N.todayString()));
     $("paste").value = s.input;
     sampleShowing = true;
+    sharedCopy = false;
+    showSampleNote();
+  }
+
+  // Shows notes from a share link the way a sample is shown: not saved
+  // until they're changed. The project bar offers to save them.
+  function showShared(next) {
+    load(next);
+    $("paste").value = "";
+    sampleShowing = true;
+    sharedCopy = true;
     showSampleNote();
   }
 
   function showSampleNote() {
     const mine = Boolean(N.savedWork(storage));
-    showNote(mine ? NOTE.exampleSaved : NOTE.example);
+    showNote(sharedCopy ? NOTE.shared : mine ? NOTE.exampleSaved : NOTE.example);
     $("state-note-back").hidden = !mine;
   }
 
@@ -500,6 +526,7 @@
   // and save shortly. A changed sample becomes the user's work; the work
   // saved before is kept as a backup and on the Undo list.
   function changed() {
+    const wasShared = sampleShowing && sharedCopy;
     const kept = adopt();
     hideNote();
     if (/^#sample=/.test(location.hash)) history.replaceState(null, "", location.pathname + location.search);
@@ -507,13 +534,15 @@
     saveTimer = setTimeout(saveNow, SAVE_DELAY);
     if (kept) {
       keptNote = false;
-      say("This example is now your work. Your earlier work is kept: Undo brings it back.");
+      say(`${wasShared ? "This shared copy" : "This example"} is now your work. Your earlier work is kept: Undo brings it back.`);
     }
   }
 
   function adopt() {
     if (!sampleShowing) return false;
     sampleShowing = false;
+    sharedCopy = false;
+    syncBar();
     const earlier = N.backupWork(storage);
     if (!earlier) return false;
     pushUndo("turning the example into your work", false, JSON.stringify(earlier), "Your earlier work is back.");
@@ -537,17 +566,20 @@
   function pushUndo(label, sample, json, done) {
     const snap = json || JSON.stringify(work);
     const top = undoStack[undoStack.length - 1];
+    // A sample step remembers whether it was a shared copy, so Undo says so.
+    const shared = Boolean(sample) && sharedCopy;
     // The same notes twice in a row are one step, with the newer wording.
-    if (top && top.json === snap) return Object.assign(top, { label, sample: Boolean(sample), done });
-    undoStack.push({ label, json: snap, sample: Boolean(sample), done });
+    if (top && top.json === snap) return Object.assign(top, { label, sample: Boolean(sample), shared, done });
+    undoStack.push({ label, json: snap, sample: Boolean(sample), shared, done });
     if (undoStack.length > 100) undoStack.shift();
     $("undo").disabled = false;
   }
 
+  // Saves, and tells My workspace the release's name and a short count.
   function saveNow() {
     clearTimeout(saveTimer);
     saveTimer = null;
-    N.saveWork(storage, work);
+    if (N.saveWork(storage, work) && W) W.saved(N.TOOL_ID, N.workInfo(work));
   }
 
   function flushSave() {
@@ -600,13 +632,56 @@
   }
 
   // ---------------------------------------------------------------------------
+  // Project bar (../shared/workspace.js): the project, Share and Comments.
+  // A comment can be about a group or a line; Go to puts the cursor there.
+
+  function focusItem(id) {
+    const it = N.commentItems(work).find((x) => x.id === id);
+    if (!it) return;
+    let el;
+    if (it.index >= 0) el = $(`line-${it.index}`);
+    else {
+      const i = work.items.findIndex((x) => x.category === it.group);
+      el = i >= 0 ? $(`cat-${i}`) : $("lines-title");
+    }
+    if (!el) return;
+    el.scrollIntoView({ block: "center" });
+    el.focus();
+  }
+
+  // The bar looks again after clicks and edits; this is for changes made in code.
+  function syncBar() {
+    if (bar) bar.refresh();
+  }
+
+  if (W) {
+    bar = W.register(N.TOOL_ID, {
+      items: () => N.commentItems(work),
+      focusItem,
+      isSample: () => sampleShowing,
+      flush: flushSave,
+    });
+  }
+
+  // ---------------------------------------------------------------------------
   // Start. The note starts visible in the page; hide it first, then show it
   // again when there's something to say. Nothing is painted in between.
+  // A share link (#share=) comes first, then a sample link, saved work and
+  // the example.
+  function begin(link) {
+    const start = N.startingPoint(location.hash, storage, N.SAMPLES, DEFAULT_SAMPLE, N.todayString(), link ? link.data : null);
+    const sample = start.sampleId && N.SAMPLES.find((s) => s.id === start.sampleId);
+    if (start.from === "shared") showShared(start.work);
+    else if (sample) showSample(sample);
+    else load(start.work);
+    if (start.from === "saved") showNote(NOTE.saved);
+    if (start.from === "damaged") showNote(NOTE.damaged);
+    if (link && start.from !== "shared") say("That share link doesn't hold release notes this page can read, so it wasn't opened.", "warn");
+    fillDate();
+    syncBar();
+  }
+
   hideNote();
-  const start = N.startingPoint(location.hash, storage, N.SAMPLES, DEFAULT_SAMPLE, N.todayString());
-  const sample = start.sampleId && N.SAMPLES.find((s) => s.id === start.sampleId);
-  if (sample) showSample(sample);
-  else load(start.work);
-  if (start.from === "saved") showNote(NOTE.saved);
-  fillDate();
+  if (W && W.hasShare()) W.receiveShare(N.TOOL_ID).then(begin, () => begin(null));
+  else begin(null);
 })();

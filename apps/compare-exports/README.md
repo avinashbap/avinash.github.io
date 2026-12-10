@@ -41,6 +41,16 @@ You don't have to take that on trust:
 - Link straight to a sample with `#sample=<id>`, for example `index.html#sample=customers`. The ids are in [`src/samples.js`](src/samples.js).
 - The `hr-migration` sample is an HR system migration check: the old system writes month/day/year dates, thousands separators, whole numbers and empty cells, the new one ISO dates, plain amounts and NULL. Each matching rule hides one kind of difference, and three real changes are left with them all on. Its dates are worked out from today, so it never looks old.
 
+## Projects, sharing and comments
+
+The project bar at the top of the page comes from [`../shared/workspace.js`](../shared/workspace.js) (see [`../shared/README.md`](../shared/README.md)). This tool still saves nothing you load, so it takes part only through comments:
+
+- **Comments.** A comment can be about the whole comparison, a kind of difference (changed rows, rows only in Before or After, key problems), a column with changes, a rule, or a row that differs, by its key (200 things at most). Go to sets the filters to show it, or moves to the rule. A comment is saved in this browser, in the project, with the name of what it's about, so a row's key is kept with it. Go to works again when the same files are compared.
+- **Projects.** Switching project reloads the page, so the files you loaded are gone afterwards, as when you close the tab.
+- **Share** has nothing to share, and a shared link opens the tool empty with a message saying so. Send the two files instead.
+- **Project pack.** `pack` in [`src/state.js`](src/state.js) always gives nothing, because a project holds no exports.
+- With the bar, the Start over flag moves from `avinashba.compare-exports.v1` to its own key, `avinashba.compare-exports.v1.cleared`, so the tool's place in "My work" stays empty and nothing that looks like work shows on My workspace.
+
 ## Develop
 
 No install needed. Node.js 18 or later runs the tests and a local server:
@@ -57,8 +67,9 @@ The server listens on http://localhost:4304. Pass another port as an argument if
 | `src/csv.js` | Reads CSV (quotes, line breaks, delimiter detection, row numbers) and writes it, with a guard against spreadsheet formula injection |
 | `src/compare.js` | Pairs columns, suggests a key, normalizes values under the rules, finds the differences and builds the export |
 | `src/samples.js` | Made-up sample files |
-| `src/state.js` | Decides what the page shows when it opens: a linked sample, the example, or the empty tool after Start over. The only thing it stores is a flag that you started over, never your data. |
+| `src/state.js` | Decides what the page shows when it opens: a linked sample, the example, or the empty tool after Start over. The only thing it stores is a flag that you started over, never your data. Also the things a comment can be about, for the project bar. |
 | `src/app.js` | The page. It builds everything with DOM methods, never `innerHTML`, because the files are untrusted text. Big files are processed in slices so the page stays responsive. |
+| `test/workspace.test.js` | The Start over flag's key with the project bar, a shared link, comment items and the project pack |
 
 Contributions are welcome, especially more date and number formats, and real-world CSV quirks that trip the reader up. Please add a test with each change.
 

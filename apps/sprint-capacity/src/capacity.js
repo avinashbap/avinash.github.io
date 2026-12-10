@@ -24,6 +24,11 @@
  *   fromHandoff(saved, payload)   a "Story,Points" CSV sent by another tool,
  *                                 such as Prioritization
  *
+ * Projects (see ../shared/workspace.js): workInfo(plan) is the title and
+ * summary for My workspace, commentItems(plan) the people and planned
+ * stories a comment can be about, and pack(saved) the plan for the project
+ * pack.
+ *
  * Runs in the browser (window.Capacity) and in Node (require).
  */
 (function (root, factory) {
@@ -39,7 +44,9 @@
   const MAX_STORIES = 200;
   const VELOCITY_SPRINTS = 3;
 
-  const STORAGE_KEY = "avinashba.sprint-capacity.v1";
+  // On a tool page the key belongs to the page's project (../shared/workspace.js
+  // loads first); "My work" and Node use the key the tool has always used.
+  const STORAGE_KEY = typeof AvinashWorkspace !== "undefined" ? AvinashWorkspace.key("sprint-capacity") : "avinashba.sprint-capacity.v1";
   const BACKUP_KEY = STORAGE_KEY + ".backup";
   const STORAGE_VERSION = 1;
 
@@ -348,11 +355,15 @@
   }
 
   // The export is read from the plan as typed, so its warnings say when a
-  // blank or odd value was replaced.
-  function toMarkdown(plan) {
+  // blank or odd value was replaced. options: level (the name's heading
+  // level, default 1; Warnings goes one below it) and title (false leaves
+  // the name out, for the project pack).
+  function toMarkdown(plan, options) {
     const r = forecast(plan);
     const p = normalize(plan);
-    const lines = [`# ${mdCell(p.name || "Sprint capacity")}`, ""];
+    const o = isObject(options) ? options : {};
+    const level = Number.isInteger(o.level) && o.level >= 1 && o.level <= 5 ? o.level : 1;
+    const lines = o.title === false ? [] : [`${"#".repeat(level)} ${mdCell(p.name || "Sprint capacity")}`, ""];
     for (const item of summaryItems(p, r)) lines.push(`- ${item}`);
     lines.push("", "| Person | Role | Availability | Days off | Hours per day | Available hours |", "| --- | --- | ---: | ---: | ---: | ---: |");
     p.members.forEach((m, i) => lines.push(`| ${mdCell(memberLabel(m, i))} | ${mdCell(m.role)} | ${fmt(m.availability)}% | ${fmt(m.daysOff)} | ${fmt(m.hoursPerDay)} | ${fmt(r.people[i].available)} |`));
@@ -362,7 +373,7 @@
       p.stories.forEach((s, i) => lines.push(`| ${mdCell(storyLabel(s, i))} | ${s.points === "" ? "" : fmt(s.points)} |`));
     }
     if (r.warnings.length) {
-      lines.push("", "## Warnings", "");
+      lines.push("", `${"#".repeat(level + 1)} Warnings`, "");
       for (const w of r.warnings) lines.push(`- **${mdCell(w.title)}.** ${mdCell(w.text)}`);
     }
     return lines.join("\n") + "\n";
@@ -565,9 +576,26 @@
     } catch (e) {
       return null;
     }
+    return workFrom(data);
+  }
+
+  // The plan in a saved value that's already been read: what's stored, or
+  // what a share link or project file carries. null when it isn't one.
+  function workFrom(data) {
     if (!isObject(data) || data.version !== STORAGE_VERSION || !isObject(data.plan)) return null;
     if (!Array.isArray(data.plan.members)) return null;
     return normalize(data.plan);
+  }
+
+  // What's saved under the key, as text, or null when nothing is.
+  function rawWork(storage) {
+    if (!storage) return null;
+    try {
+      const raw = storage.getItem(STORAGE_KEY);
+      return typeof raw === "string" ? raw : null;
+    } catch (e) {
+      return null;
+    }
   }
 
   function loadWork(storage) {
@@ -619,17 +647,77 @@
   }
 
   // A #sample=<id> link wins over saved work; then saved work; then the
-  // default sample as a worked example.
+  // default sample as a worked example. Saved work that can't be read opens
+  // as an empty plan ("damaged"), so the page can say so, not as the
+  // example.
   function startingPoint(hash, storage, samples, defaultId) {
     const list = Array.isArray(samples) ? samples : [];
     const linked = (String(hash || "").match(/^#sample=([\w-]+)$/) || [])[1];
     const sample = linked && list.find((s) => s.id === linked);
     if (sample) return { from: "link", plan: normalize(sample.plan), sampleId: sample.id };
+    const raw = rawWork(storage);
     const saved = loadWork(storage);
     if (saved) return { from: isBlankWork(saved) ? "empty" : "saved", plan: saved, sampleId: null };
+    if (raw !== null && raw.trim() !== "") return { from: "damaged", plan: blankPlan(), sampleId: null };
     const example = list.find((s) => s.id === defaultId);
     if (example) return { from: "example", plan: normalize(example.plan), sampleId: example.id };
     return { from: "empty", plan: blankPlan(), sampleId: null };
+  }
+
+  // ---------------------------------------------------------------------------
+  // Projects, sharing and comments (see ../shared/workspace.js)
+
+  // The plan's name and a short summary for My workspace:
+  // "5 people, 226.9 hours, forecast 31 points, 6 stories".
+  function workInfo(plan) {
+    const p = normalize(plan);
+    if (isBlankWork(p)) return { title: p.name, summary: "Nothing planned yet" };
+    const r = forecast(p);
+    const n = p.members.length;
+    let summary = `${n} ${n === 1 ? "person" : "people"}, ${fmt(r.total)} hours`;
+    if (r.points) summary += `, forecast ${r.points.expected} points`;
+    if (p.stories.length) summary += `, ${p.stories.length} ${p.stories.length === 1 ? "story" : "stories"}`;
+    return { title: p.name, summary };
+  }
+
+  // The people and the planned stories a comment can be about. Ids come
+  // from names, so a comment stays with its person or story when the rows
+  // are reordered; index is where it is now, and field the input to go to.
+  function commentItems(plan) {
+    const p = normalize(plan);
+    const out = [];
+    const seen = new Map();
+    const unique = (id) => {
+      const base = id.slice(0, 190);
+      const n = (seen.get(base) || 0) + 1;
+      seen.set(base, n);
+      return n > 1 ? `${base}~${n}` : base;
+    };
+    p.members.forEach((m, i) => {
+      if (!m.name && !m.role && p.members.length === 1) return;
+      const id = unique(m.name ? `person:${m.name.toLowerCase()}` : `person-row:${i + 1}`);
+      out.push({ id, label: `${memberLabel(m, i)}${m.role ? ` (${m.role})` : ""}`, kind: "person", index: i, field: `member-${i}-name` });
+    });
+    p.stories.forEach((st, i) => {
+      if (!st.name && st.points === "") return;
+      const id = unique(st.name ? `story:${st.name.toLowerCase()}` : `story-row:${i + 1}`);
+      out.push({ id, label: `Story: ${storyLabel(st, i)}`, kind: "story", index: i, field: `story-${i}-name` });
+    });
+    return out;
+  }
+
+  // The plan for the project pack: the summary, the team, the planned
+  // stories and the warnings (### Warnings). saved is the value stored for
+  // this tool (untrusted). Returns { title, markdown }, or null when there's
+  // nothing to show. Never throws.
+  function pack(saved) {
+    try {
+      const p = workFrom(saved);
+      if (!p || isBlankWork(p)) return null;
+      return { title: p.name, markdown: toMarkdown(p, { level: 2, title: false }) };
+    } catch (e) {
+      return null;
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -654,7 +742,8 @@
     inputNotes, memberHours, velocityStats, plannedPoints, forecast, summaryLine,
     summaryItems, exportRows, toMarkdown, toCSV, toTSV, toHTML, csvCell, tsvCell, mdCell, esc,
     TOOL_ID, STORY_FIELDS, unguard, importStories, importNotes, readRows, fromHandoff,
-    openStorage, serializeWork, parseWork, loadWork, saveWork, isBlankWork, backupWork, startingPoint,
+    openStorage, serializeWork, parseWork, workFrom, rawWork, loadWork, saveWork, isBlankWork, backupWork, startingPoint,
+    workInfo, commentItems, pack,
     round, fmt,
   };
 });

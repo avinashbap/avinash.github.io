@@ -12,11 +12,18 @@
  * The import knows the column names Jira and Azure DevOps use, from
  * ../shared/import.js (loaded first in the page, required in Node).
  *
+ * Projects (../shared/workspace.js, loaded first in the page): the chart is
+ * saved under the page's project, and summary, commentItems, pack and
+ * readShared give My workspace its summary, the comments their items, the
+ * project pack its section and a share link its chart.
+ *
  * Runs in the browser (window.Raci) and in Node (require).
  */
 (function (root, factory) {
   const node = typeof module === "object" && module.exports;
-  const api = factory(node ? need("../../shared/import.js") : root.AvinashImport || null);
+  // The workspace (../shared/workspace.js) says which project this page
+  // saves to. In Node there's none, so the tests use the "My work" key.
+  const api = factory(node ? need("../../shared/import.js") : root.AvinashImport || null, node ? null : root.AvinashWorkspace || null);
   if (node) module.exports = api;
   else root.Raci = Object.assign(root.Raci || {}, api);
 
@@ -27,7 +34,7 @@
       return null;
     }
   }
-})(typeof self !== "undefined" ? self : this, function (Imp) {
+})(typeof self !== "undefined" ? self : this, function (Imp, W) {
   "use strict";
 
   const LETTERS = ["R", "A", "C", "I"];
@@ -43,7 +50,9 @@
   const MAX_ROLES = 30;
   const MAX_TASKS = 300;
 
-  const STORAGE_KEY = "avinashba.raci-chart.v1";
+  // "My work" keeps the key the tool always used; another project adds its
+  // id (avinashba.raci-chart.v1.<id>).
+  const STORAGE_KEY = W && typeof W.key === "function" ? W.key("raci-chart") : "avinashba.raci-chart.v1";
   const STORAGE_VERSION = 1;
   const BACKUP_KEY = `${STORAGE_KEY}.backup`;
 
@@ -329,16 +338,113 @@
     return String(s).replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]);
   }
 
+  const KEY_LINE = "R = Responsible, A = Accountable, C = Consulted, I = Informed";
+
   function toMarkdown(chart) {
     const c = normalize(chart);
     const md = (s) => String(s).replace(/\|/g, "\\|").replace(/\r?\n/g, " ");
     const lines = [];
     if (c.name) lines.push(`## ${md(c.name)}`, "");
-    lines.push(`| Task | ${c.roles.map((_, i) => md(roleLabel(c, i))).join(" | ")} |`);
-    lines.push(`| --- | ${c.roles.map(() => ":-:").join(" | ")} |`);
-    for (const { t, i } of usedTasks(c)) lines.push(`| ${md(taskLabel(c, i))} | ${t.cells.join(" | ")} |`);
-    lines.push("", "R = Responsible, A = Accountable, C = Consulted, I = Informed");
+    lines.push(...chartTable(c, md, ":-:"));
+    lines.push("", KEY_LINE);
     return lines.join("\n") + "\n";
+  }
+
+  // The chart as Markdown table lines: a Task column, then one per role.
+  function chartTable(c, md, rule) {
+    const lines = [`| Task | ${c.roles.map((_, i) => md(roleLabel(c, i))).join(" | ")} |`];
+    lines.push(`| --- | ${c.roles.map(() => rule).join(" | ")} |`);
+    for (const { t, i } of usedTasks(c)) lines.push(`| ${md(taskLabel(c, i))} | ${t.cells.join(" | ")} |`);
+    return lines;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Projects: the summary under the tool's name on My workspace, what a
+  // comment can be about, and the tool's part of the project pack.
+
+  // A few counts in plain words, such as "7 tasks, 5 roles, 3 with problems".
+  function summary(chart) {
+    const c = normalize(chart);
+    const r = check(c);
+    if (!r.counted) return c.roles.length ? `No tasks yet, ${count(c.roles.length, "role")}` : "No tasks yet";
+    const parts = [count(r.counted, "task"), count(c.roles.length, "role")];
+    const bad = r.byTask.filter((list) => list.some((x) => x.level === "error")).length;
+    if (bad) parts.push(`${bad} with ${bad === 1 ? "a problem" : "problems"}`);
+    return parts.join(", ");
+  }
+
+  // Each task in use and each role, as { id, label, target }. The id stays
+  // the same when a task or role moves: it's made from the name (lower
+  // case, spaces tidied), with "#2", "#3" for a repeated name, and from the
+  // place only for a task or role with no name. target is the id of the
+  // field src/app.js draws for it.
+  function commentItems(chart) {
+    const c = normalize(chart);
+    const seen = new Map();
+    const unique = (id) => {
+      const n = (seen.get(id) || 0) + 1;
+      seen.set(id, n);
+      return n === 1 ? id : `${id}#${n}`;
+    };
+    const keyOf = (s) => s.toLowerCase().replace(/\s+/g, " ").trim().slice(0, 120);
+    const out = [];
+    c.tasks.forEach((t, i) => {
+      if (!isUsed(t)) return;
+      out.push({ id: unique(`task:${keyOf(t.name) || `#${i + 1}`}`), label: `Task: ${taskLabel(c, i)}`, target: `task-${i}` });
+    });
+    c.roles.forEach((r, i) => {
+      out.push({ id: unique(`role:${keyOf(r) || `#${i + 1}`}`), label: `Role: ${roleLabel(c, i)}`, target: `role-${i}` });
+    });
+    return out;
+  }
+
+  // Markdown for the project pack: the chart, the checks and the letters
+  // per role. Headings start at ###, there are no links and no HTML, and
+  // every name is escaped.
+  function packMarkdown(c) {
+    const md = (s) => String(s).replace(/\s+/g, " ").replace(/([\\`*_|[\]<>#])/g, "\\$1");
+    const r = check(c);
+    const out = [];
+    out.push(r.counted ? md(summaryLine(r)) : "No tasks yet.", "");
+    if (!r.counted && c.roles.length) out.push(`**Roles:** ${c.roles.map((_, i) => md(roleLabel(c, i))).join(", ")}`, "");
+    if (r.counted) {
+      out.push("### Chart", "", ...chartTable(c, md, "---"), "", KEY_LINE, "");
+      out.push("### Checks", "");
+      if (!r.issues.length) out.push("Every task has one A and at least one R, and no role looks overloaded.", "");
+      else {
+        const LEVEL = { error: "Problem", warning: "Warning", info: "Note" };
+        for (const x of r.issues.slice(0, 50)) out.push(`- **${LEVEL[x.level]}:** ${md(x.title)}. ${md(x.text)}`);
+        if (r.issues.length > 50) out.push(`- And ${r.issues.length - 50} more.`);
+        out.push("");
+      }
+      out.push("### Letters per role", "", "| Role | R | A | C | I | Total |", "| --- | --- | --- | --- | --- | --- |");
+      for (const s of roleSummary(c)) out.push(`| ${md(s.role)} | ${s.R} | ${s.A} | ${s.C} | ${s.I} | ${s.total} |`);
+      out.push("");
+    }
+    return out.join("\n").replace(/\n+$/, "\n");
+  }
+
+  // The project pack: saved is what this tool saved, read back (untrusted).
+  // Returns { title, markdown }, or null when there's nothing to show.
+  // Never throws.
+  function pack(saved) {
+    try {
+      const c = fromStored(saved);
+      if (!c || isBlankWork(c)) return null;
+      return { title: c.name, markdown: packMarkdown(c) };
+    } catch (e) {
+      return null;
+    }
+  }
+
+  // The work in a share link (untrusted): the chart, or null when it isn't
+  // one this tool can open.
+  function readShared(data) {
+    try {
+      return fromStored(data);
+    } catch (e) {
+      return null;
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -532,9 +638,23 @@
     } catch (e) {
       return null;
     }
+    return fromStored(data);
+  }
+
+  // The saved value once read: { version, chart } with roles and tasks
+  // lists. Returns the chart, tidied and capped, or null.
+  function fromStored(data) {
     if (!isObject(data) || data.version !== STORAGE_VERSION || !isObject(data.chart)) return null;
     if (!Array.isArray(data.chart.roles) || !Array.isArray(data.chart.tasks)) return null;
     return normalize(data.chart);
+  }
+
+  function readRaw(storage) {
+    try {
+      return storage ? storage.getItem(STORAGE_KEY) : null;
+    } catch (e) {
+      return null;
+    }
   }
 
   function loadWork(storage) {
@@ -594,14 +714,19 @@
   }
 
   // A #sample=<id> link wins over saved work; then saved work; then the
-  // default sample as a worked example.
+  // default sample as a worked example. Saved work that can't be read
+  // (damaged, the wrong shape, or from a newer version) gives an empty
+  // chart, from "damaged", so the page can say so instead of showing the
+  // example as if nothing had been saved.
   function startingPoint(hash, storage, samples, defaultId) {
     const list = Array.isArray(samples) ? samples : [];
     const linked = (String(hash || "").match(/^#sample=([\w-]+)$/) || [])[1];
     const sample = linked && list.find((s) => s.id === linked);
     if (sample) return { from: "link", chart: normalize(sample.chart), sampleId: sample.id };
+    const raw = readRaw(storage);
     const saved = loadWork(storage);
     if (saved) return { from: isBlankWork(saved) ? "empty" : "saved", chart: saved, sampleId: null };
+    if (typeof raw === "string" && raw.trim()) return { from: "damaged", chart: blankChart(), sampleId: null };
     const example = list.find((s) => s.id === defaultId);
     if (example) return { from: "example", chart: normalize(example.chart), sampleId: example.id };
     return { from: "empty", chart: blankChart(), sampleId: null };
@@ -637,7 +762,8 @@
     isUsed, taskLabel, roleLabel, check, issueTarget, roleSummary, summaryLine,
     toCSV, toTSV, toHTML, escapeHTML, toMarkdown, parseDelimited, importChart, cleanCell,
     namesFromLines, addRoles, receiveHandoff,
-    openStorage, serializeWork, parseWork, loadWork, saveWork, isBlankWork, backupSavedWork, startingPoint,
+    summary, commentItems, pack, readShared,
+    openStorage, serializeWork, parseWork, fromStored, loadWork, saveWork, isBlankWork, backupSavedWork, startingPoint,
     joinList,
   };
 });

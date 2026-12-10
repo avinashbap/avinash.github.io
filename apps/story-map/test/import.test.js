@@ -231,6 +231,48 @@ test("hand-off 7 from Story Splitter keeps the original story as the activity an
   assert.equal(M.allStories(twice.map).length, 6);
 });
 
+// Notes to Stories numbers its stories S-1, S-2 … and Story Splitter names
+// the parent story's ID, in an "ID" column first. A story map has no ID
+// field for stories, so the ID is dropped: never in the story, step or
+// activity.
+test("hand-off 2 with an ID column first reads the same as without it, and drops the IDs", () => {
+  const withId = payload("notes-to-stories", [
+    "ID,Activity,Step,Story,Release",
+    "S-1,,,start a return within 30 days of delivery,",
+    "S-2,,,pick a reason from a list,",
+    "S-3,,,get a prepaid label or a QR code,",
+  ].join("\r\n"));
+  const a = M.receiveHandoff(withId, null);
+  const b = M.receiveHandoff(fromNotes(), null);
+  assert.equal(a.added, 3);
+  assert.deepEqual(a.map, b.map);
+  assert.doesNotMatch(JSON.stringify(a.map), /S-\d/);
+});
+
+test("hand-off 7 with an ID column first reads the same as without it, and drops the IDs", () => {
+  const withId = payload("story-splitter", [
+    "ID,Activity,Step,Story,Release",
+    "S-4,Return an item,Workflow steps,start a return within 30 days of delivery,",
+    "S-4,Return an item,Workflow steps,send the item back with a prepaid label,",
+    "S-4,Return an item,Workflow steps,\"get a refund to the original payment method, within 5 working days\",",
+  ].join("\r\n"));
+  const a = M.receiveHandoff(withId, mine());
+  const b = M.receiveHandoff(fromSplitter(), mine());
+  assert.equal(a.added, 3);
+  assert.deepEqual(a.map, b.map);
+  assert.deepEqual(names(a.map.activities), ["Start a return", "", "Return an item"]);
+  assert.doesNotMatch(JSON.stringify(a.map), /S-\d/);
+});
+
+test("the import panel leaves an ID or Parent ID column unused", () => {
+  for (const header of [["ID", "Activity", "Step", "Story", "Release"], ["Parent ID", "Activity", "Step", "Story", "Release"], ["Story", "ID"]]) {
+    const { map } = Imp.guessColumns(header, M.IMPORT_FIELDS);
+    const idCol = header.findIndex((h) => /id$/i.test(h));
+    assert.ok(!Object.values(map).includes(idCol), `${header.join(",")}: the ID column isn't read`);
+    assert.equal(map.title, header.indexOf("Story"));
+  }
+});
+
 test("a hand-off with no stories, another format or junk brings nothing in", () => {
   assert.equal(M.receiveHandoff(payload("notes-to-stories", "Activity,Step,Story,Release\r\n"), null), null);
   assert.equal(M.receiveHandoff(payload("notes-to-stories", "Pick a reason", "story"), null), null);
@@ -342,7 +384,7 @@ const app = fs.readFileSync(path.join(__dirname, "..", "src", "app.js"), "utf8")
 
 test("the page loads the shared scripts before its own", () => {
   const srcs = [...html.matchAll(/<script src="([^"]+)"/g)].map((x) => x[1]);
-  assert.deepEqual(srcs, ["../shared/import.js", "../shared/handoff.js", "../shared/backlog.js", "src/storymap.js", "src/samples.js", "src/app.js"]);
+  assert.deepEqual(srcs, ["../shared/workspace.js", "../shared/import.js", "../shared/handoff.js", "../shared/backlog.js", "src/storymap.js", "src/samples.js", "src/app.js"]);
 });
 
 test("the page has the import panel, the Backlog CSV choice and every id the app looks up", () => {

@@ -8,6 +8,11 @@
  * the tab is open: Clear, Start over, a sample, or a file that replaces one
  * side can all be undone.
  *
+ * The project bar (../shared/workspace.js) works here too, for comments: a
+ * comment can be about a kind of difference, a column, a rule or a row, and
+ * Go to shows it. The files themselves still aren't saved, so there's
+ * nothing to share and nothing in the project pack.
+ *
  * Big files are read and compared in slices (see run and drive), so the page
  * stays responsive and can show progress. This happens on the page itself
  * rather than in a Web Worker on purpose: browsers refuse to start workers
@@ -18,6 +23,8 @@
   "use strict";
 
   const X = window.CompareExports;
+  const W = window.AvinashWorkspace || null;
+  const TOOL = "compare-exports";
   const $ = (id) => document.getElementById(id);
 
   const PAGE_SIZE = 50;
@@ -75,6 +82,7 @@
   let resets = 0;
 
   const EXAMPLE_NOTE = "This is an example, so you can see how it works. Start over to clear it and use your own.";
+  const SHARED_LINK = "Compare Two Exports doesn't keep the exports you load, so a shared link has nothing in it for this page to show. Ask for the two files instead.";
 
   // ---------------------------------------------------------------------------
   // Setup
@@ -506,7 +514,10 @@
         throw e;
       }
     } finally {
-      if (id === runId) hideProgress();
+      if (id === runId) {
+        hideProgress();
+        refreshBar();
+      }
     }
   }
 
@@ -994,7 +1005,7 @@
       const d = r.diffs[i];
       const rowB = d.before > -1 ? B.rows[d.before] : null;
       const rowA = d.after > -1 ? A.rows[d.after] : null;
-      const tr = h("tr", { class: `row--${d.kind}` },
+      const tr = h("tr", { class: `row--${d.kind}`, "data-diff": String(i) },
         h("td", { class: "kind" }, kindLabel(d)),
         h("td", { class: "num" }, rowB ? String(B.rowNumbers[d.before]) : "–"),
         h("td", { class: "num" }, rowA ? String(A.rowNumbers[d.after]) : "–"));
@@ -1202,15 +1213,69 @@
   }
 
   // ---------------------------------------------------------------------------
+  // The project bar (../shared/workspace.js): comments can be about a kind of
+  // difference, a column, a rule or a row, and Go to shows it. An example on
+  // screen counts as a sample. Nothing is saved, so there's nothing to flush.
+  // The page works the same without the bar.
+
+  function commentItems() {
+    return X.commentItems(state.result, diffKey);
+  }
+
+  function focusItem(id) {
+    const item = commentItems().find((x) => x.id === id);
+    if (!item) return;
+    if (item.type === "rule") {
+      const el = $(item.target);
+      focusInto(el.disabled ? $("opt-numbers") : el);
+      return;
+    }
+    const d = item.type === "row" ? state.result.diffs[item.target] : null;
+    $("filter-kind").value = item.type === "group" ? item.target : d ? d.kind : "";
+    $("filter-column").value = item.type === "column" ? String(item.target) : "";
+    $("filter-key").value = d ? diffKey(d) : "";
+    filtersChanged();
+    if (!d) {
+      focusInto($(item.type === "column" ? "filter-column" : "filter-kind"));
+      return;
+    }
+    const at = state.filtered.indexOf(item.target);
+    if (at < 0) return;
+    state.page = Math.floor(at / PAGE_SIZE);
+    renderTable();
+    const tr = $("diff-body").querySelector(`tr[data-diff="${item.target}"]`);
+    if (!tr) return;
+    tr.tabIndex = -1;
+    focusInto(tr);
+  }
+
+  const bar = W ? W.register(TOOL, {
+    items: () => commentItems().map(({ id, label }) => ({ id, label })),
+    focusItem,
+    isSample: () => Boolean(before.example || after.example),
+    saves: false, // nothing you load is kept, so the bar offers comments only
+  }) : null;
+
+  function refreshBar() {
+    if (bar) bar.refresh();
+  }
+
+  // ---------------------------------------------------------------------------
   // Start. This runs last, so everything above is defined first.
   // A sample can be linked to, for example from a guide: #sample=customers.
   // A first visit shows the example; after Start over the page opens empty.
   // The note starts visible in the page, so showing it doesn't push the tool
   // down after the first paint. Hide it first; the lines below show it again
   // when there is something to say. Nothing is painted in between.
+  // A share link opens the page empty, with a message saying why.
   hideNote();
+  if (W) X.moveOldFlag(storage());
   const start = X.startupChoice(location.hash, storage(), X.SAMPLES);
-  if (start.show === "sample") loadSample(start.sample, "link");
+  if (start.show === "shared") {
+    history.replaceState(null, "", location.pathname + location.search);
+    say(SHARED_LINK, "warn");
+    run();
+  } else if (start.show === "sample") loadSample(start.sample, "link");
   else if (start.show === "example") {
     loadSample(start.sample, "example");
     showNote(EXAMPLE_NOTE);

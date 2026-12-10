@@ -254,7 +254,9 @@ textarea.dragging { border: 2px dashed var(--link); background: #F3F7FC; }
 .hint { margin: 0 0 0.75rem; color: var(--muted); font-size: 0.92rem; max-width: 54rem; }
 
 .field label { display: block; margin-bottom: 0.2rem; font-weight: 600; font-size: 0.9rem; }
-.name-field { max-width: 36rem; margin-bottom: 1rem; }
+.name-row { display: flex; flex-wrap: wrap; gap: 0 1.5rem; }
+.name-field { flex: 1 1 20rem; max-width: 36rem; margin-bottom: 1rem; }
+.id-field { flex: 0 1 16rem; margin-bottom: 1rem; }
 .block-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; margin-bottom: 0.35rem; }
 .block-head h2 { margin: 0; }
 

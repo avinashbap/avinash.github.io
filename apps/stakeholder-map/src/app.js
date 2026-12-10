@@ -6,11 +6,17 @@
  * (from the picker, a #sample= link or a first visit) is never saved by
  * itself: the first change to it makes it the user's work, and their own
  * earlier map goes on the Undo list and into a backup copy first.
+ *
+ * The map is saved in the project this page is on (../shared/workspace.js,
+ * which also draws the project bar). A share link (#share=) opens as a
+ * shared copy, which behaves like a sample: shown, not saved until changed.
  */
 (function () {
   "use strict";
 
   const M = window.StakeholderMap;
+  const W = window.AvinashWorkspace || null;
+  const TOOL = "stakeholder-map";
   const DEFAULT_SAMPLE = "ordering-system";
   const SAVE_DELAY = 400;
   const SIZE = 400;
@@ -18,10 +24,13 @@
   const NOTE = {
     example: "This is an example, so you can see how it works. Start over to clear it and use your own.",
     exampleOverWork: "This is an example, so you can see how it works. Your own map is still saved: Back to my work brings it back.",
+    shared: "This is a shared copy. It isn't saved until you change it.",
     saved: "Your work from last time is back. It's saved only in this browser, on this computer.",
+    damaged: "Your saved map couldn't be read, so the page starts with an empty map. Anything you add is saved as usual.",
+    badLink: "That link doesn't hold a stakeholder map this page can open, so it shows your own work instead.",
   };
   const EARLIER = "your earlier work";
-  const KEPT = "This example is now your work. Your earlier work is kept: Undo brings it back.";
+  const keptMessage = () => `This ${copyKind === "shared" ? "shared copy" : "example"} is now your work. Your earlier work is kept: Undo brings it back.`;
 
   const $ = (id) => document.getElementById(id);
   const storage = M.openStorage(window);
@@ -31,6 +40,7 @@
   let saveTimer = null;
   let statusTimer = null;
   let sampleOnScreen = false; // an unchanged sample is showing, not the user's work
+  let copyKind = "example"; // what that sample is: "example" or "shared" (from a share link)
   let editStart = null; // the map when focus entered a field, for undoing typed edits
 
   // ---------------------------------------------------------------------------
@@ -49,6 +59,7 @@
     if (had) pushUndo(`loading the ${s.label.toLowerCase()} sample`, JSON.stringify(map));
     load(s.map);
     sampleOnScreen = true;
+    copyKind = "example";
     history.replaceState(null, "", `#sample=${s.id}`);
     showSampleNote();
     say(`Loaded the sample “${s.label}”. It's made up.${had ? " Undo brings back your work." : ""}`);
@@ -85,6 +96,7 @@
     sampleOnScreen = false;
     load(saved);
     history.replaceState(null, "", location.pathname + location.search);
+    refreshBar();
     say("Back to your work.");
     $("name").focus();
   });
@@ -113,7 +125,7 @@
     map.people.push(M.blankPerson());
     changed();
     renderAll();
-    if (kept) say(KEPT);
+    if (kept) say(keptMessage());
     $(`p-name-${map.people.length - 1}`).focus();
   });
 
@@ -146,7 +158,7 @@
     map.people.splice(i, 1);
     changed();
     renderAll();
-    say(kept ? KEPT : `Removed ${label}. Undo brings it back.`);
+    say(kept ? keptMessage() : `Removed ${label}. Undo brings it back.`);
     const next = $(`p-remove-${Math.min(i, map.people.length - 1)}`);
     (next || $("add-person")).focus();
   });
@@ -584,7 +596,7 @@
   // user's work; then the note goes, a sample link leaves the address (it
   // would win over the saved map on reload) and the map is saved shortly.
   function changed() {
-    if (sampleOnScreen && adoptSample(true)) say(KEPT);
+    if (sampleOnScreen && adoptSample(true)) say(keptMessage());
     hideNote();
     if (/^#sample=/.test(location.hash)) history.replaceState(null, "", location.pathname + location.search);
     clearTimeout(saveTimer);
@@ -635,7 +647,7 @@
   function saveNow() {
     clearTimeout(saveTimer);
     saveTimer = null;
-    M.saveWork(storage, map);
+    if (M.saveWork(storage, map) && W) W.saved(TOOL, { title: map.name.replace(/\s+/g, " ").trim(), summary: M.workSummary(map) });
   }
 
   // Saves a change that's still waiting, and nothing otherwise, so an
@@ -647,10 +659,10 @@
   window.addEventListener("pagehide", flushSave);
 
   // The example note, with "Back to my work" when the user has a map of
-  // their own saved.
-  function showSampleNote() {
+  // their own saved. A shared copy says so instead.
+  function showSampleNote(shared) {
     const mine = Boolean(M.keepableWork(storage));
-    showNote(mine ? NOTE.exampleOverWork : NOTE.example, mine);
+    showNote(shared ? NOTE.shared : mine ? NOTE.exampleOverWork : NOTE.example, mine);
   }
 
   function showNote(text, back) {
@@ -682,13 +694,41 @@
   }
 
   // ---------------------------------------------------------------------------
-  // Start. The note starts visible in the page; hide it first, then show it
-  // again when there is something to say.
+  // The project bar (../shared/workspace.js): comments can be about a person,
+  // and Go to takes you to their row. It works the same without the bar.
+
+  const bar = W ? W.register(TOOL, {
+    items: () => M.commentItems(map).map(({ id, label }) => ({ id, label })),
+    focusItem(id) {
+      const item = M.commentItems(map).find((x) => x.id === id);
+      if (item) focusField(`p-name-${item.index}`);
+    },
+    isSample: () => sampleOnScreen,
+    flush: flushSave,
+  }) : null;
+
+  function refreshBar() {
+    if (bar) bar.refresh();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Start: a share link, then a sample link, then the saved map, then the
+  // example. The note starts visible in the page; hide it first, then show
+  // it again when there is something to say.
   hideNote();
-  const start = M.startingPoint(location.hash, storage, M.SAMPLES, DEFAULT_SAMPLE);
-  load(start.map);
-  sampleOnScreen = start.from === "link" || start.from === "example";
-  if (sampleOnScreen) showSampleNote();
-  else if (start.from === "saved") showNote(NOTE.saved, false);
-  updateUndo();
+  if (W && W.hasShare()) W.receiveShare(TOOL).then(begin, () => begin(null));
+  else begin(null);
+
+  function begin(shared) {
+    const start = M.startingPoint(location.hash, storage, M.SAMPLES, DEFAULT_SAMPLE, shared ? shared.data : null);
+    load(start.map);
+    sampleOnScreen = start.from === "link" || start.from === "example" || start.from === "shared";
+    copyKind = start.from === "shared" ? "shared" : "example";
+    if (sampleOnScreen) showSampleNote(start.from === "shared");
+    else if (start.from === "saved") showNote(NOTE.saved, false);
+    else if (start.from === "damaged") showNote(NOTE.damaged, false);
+    if (shared && start.from !== "shared") say(NOTE.badLink, "warn");
+    updateUndo();
+    refreshBar();
+  }
 })();

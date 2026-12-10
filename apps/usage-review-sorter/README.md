@@ -73,6 +73,16 @@ Cells that start with `=`, `+`, `-` or `@` get a leading apostrophe in exports, 
 
 Learn more about the method in [Before AI rewrites your legacy app, find out how people actually use it](https://avinashba.com/legacy-modernization-usage-review/) and the glossary entry for [usage review](https://avinashba.com/glossary/usage-review/).
 
+## Projects, sharing and comments
+
+The bar at the top of the page (from [`../shared/workspace.js`](../shared/README.md)) groups your work into projects and adds sharing and comments. The page only tells it a few things:
+
+- **Projects.** Your work is saved under the key for the project chosen in the bar: `avinashba.usage-review-sorter.v1` for "My work", the key every earlier version used, so nothing moves, and `avinashba.usage-review-sorter.v1.<project id>` for the others. A new project starts with the worked example. After each save the bar notes a line such as "15 items: 4 migrate, 3 redesign, 3 automate, 3 retire" for My workspace.
+- **Share** puts a copy of your saved rows, groups and rule changes in a link (`#share=…`). Opening it shows them like a sample, with "This is a shared copy. It isn't saved until you change it."; the bar offers Save as a new project or Replace. A share link wins over a sample link, which wins over saved work, then the worked example. Sharing is off while a sample or a shared copy is on screen.
+- **Comments** can be about the whole review, one group, or one item. Go to opens the Board at the group's column or the item's card.
+- **The project pack** on My workspace calls `UsageReviewSorter.pack(saved)` (in [`src/store.js`](src/store.js)): the meeting summary, as Copy meeting summary gives it, with its headings one level down.
+- Saved data that can't be read (not JSON, another version, or the wrong shape) is removed, and the tool starts empty with a note saying so instead of showing the example.
+
 ## Develop
 
 No install needed. Node.js 18 or later runs the tests and a local server:
@@ -87,10 +97,11 @@ node scripts/serve.mjs
 | `src/rules.js` | The editable part: template columns and lists, points for each signal, phrase lists and thresholds |
 | `src/sorter.js` | Reads rows, normalizes list answers, applies the rules with reasons, and builds the summary and exports |
 | `src/samples.js` | Made-up sample inventories |
-| `src/store.js` | Saves your work in this browser's own storage, checks it on the way back, and decides what the page shows when it opens |
+| `src/store.js` | Saves your work in this browser's own storage, checks it on the way back, and decides what the page shows when it opens. Also what the project bar and the project pack need: the summary, the items to comment on, and `pack()` |
+| `../shared/workspace.js` | Shared with the other tools: projects, the project bar, share links and comments |
 | `src/app.js` | The page. It builds everything with DOM methods, never `innerHTML`, because pasted rows are untrusted text. |
 | `../shared/handoff.js` | Shared with the other tools: hands the items being kept to Prioritization Calculator |
-| `test/` | Tests for the rules, the sorter, every sample, the saved work, reading Jira and Azure DevOps columns, the CSV download reading back as the same rows (`roundtrip.test.js`) and the Next step payload (`handoff.test.js`) |
+| `test/` | Tests for the rules, the sorter, every sample, the saved work, reading Jira and Azure DevOps columns, the CSV download reading back as the same rows (`roundtrip.test.js`), the Next step payload (`handoff.test.js`) and the project bar's side (`workspace.test.js`) |
 | `scripts/serve.mjs` | A small local server on port 4305 |
 
 Contributions are welcome, especially phrases that teams really use for manual work, workarounds and "nobody needs this", in any field.

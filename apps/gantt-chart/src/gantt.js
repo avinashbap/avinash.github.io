@@ -17,6 +17,11 @@
  * Dates are whole days counted from 1970-01-01 (UTC), so time zones and
  * daylight saving never move a task. Saturdays and Sundays are not worked.
  *
+ * Projects (see ../shared/workspace.js): the plan is saved under the page's
+ * project, workInfo(plan) is its title and summary for My workspace,
+ * commentItems(plan) the tasks and milestones a comment can be about, and
+ * pack(saved) the plan for the project pack.
+ *
  * Runs in the browser (window.Gantt) and in Node (require).
  */
 (function (root, factory) {
@@ -28,7 +33,11 @@
 
   const MAX_TASKS = 200;
   const MAX_DAYS = 2000;
-  const STORAGE_KEY = "avinashba.gantt-chart.v1";
+  const TOOL_ID = "gantt-chart";
+  // On a tool page the key belongs to the page's project (../shared/workspace.js
+  // loads first); "My work" and Node use the key the tool has always used.
+  const STORAGE_KEY = typeof AvinashWorkspace !== "undefined" && AvinashWorkspace && typeof AvinashWorkspace.key === "function"
+    ? AvinashWorkspace.key(TOOL_ID) : "avinashba.gantt-chart.v1";
   const BACKUP_KEY = `${STORAGE_KEY}.backup`;
   const STORAGE_VERSION = 1;
   const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -721,18 +730,24 @@
     return { text: `\uFEFF${toCSV(result)}`, type: "text/csv;charset=utf-8", name: `${name}.csv` };
   }
 
-  function toMarkdown(result) {
-    const md = (s) => String(s).replace(/\|/g, "\\|").replace(/\r?\n/g, " ");
+  // forPack: the project pack's version. It leaves out the plan's name (the
+  // pack shows it above), puts the checks under a heading, and escapes
+  // everything that would read as formatting, not only the | of a table.
+  function toMarkdown(result, forPack) {
+    const md = forPack
+      ? (s) => String(s).replace(/\s*\r?\n\s*/g, " ").replace(/([\\`*_[\]<>#|])/g, "\\$1")
+      : (s) => String(s).replace(/\|/g, "\\|").replace(/\r?\n/g, " ");
     const lines = [];
-    if (result.plan.name) lines.push(`## ${md(result.plan.name)}`, "");
+    if (result.plan.name && !forPack) lines.push(`## ${md(result.plan.name)}`, "");
     if (result.counted) lines.push(`Starts ${niceDate(result.projectStart)} and ends ${niceDate(result.projectEnd)}: ${count(result.totalDays, "working day")}.`, "");
     lines.push(`| ${COLUMNS.join(" | ")} |`);
     lines.push(`| ${COLUMNS.map((c, i) => ([3, 7].includes(i) ? "--:" : "---")).join(" | ")} |`);
     for (const r of exportRows(result)) lines.push(`| ${r.map(md).join(" | ")} |`);
-    if (result.criticalPath.length) lines.push("", `Critical path: ${result.criticalPath.map((i) => md(result.rows[i].label)).join(" → ")}`);
+    if (result.criticalPath.length) lines.push("", `${forPack ? "**Critical path:**" : "Critical path:"} ${result.criticalPath.map((i) => md(result.rows[i].label)).join(" → ")}`);
     const real = result.issues.filter((x) => x.level !== "info");
     if (real.length) {
-      lines.push("", "Checks:");
+      lines.push("", forPack ? "### Checks" : "Checks:");
+      if (forPack) lines.push("");
       for (const x of real) lines.push(`- ${x.level === "error" ? "Problem" : "Warning"}: ${md(x.title)}. ${md(x.text)}`);
     }
     return lines.join("\n") + "\n";
@@ -956,8 +971,30 @@
     } catch (e) {
       return null;
     }
-    if (!isObject(data) || data.version !== STORAGE_VERSION || !isObject(data.plan) || !Array.isArray(data.plan.tasks)) return null;
-    return normalize(data.plan);
+    return workFrom(data);
+  }
+
+  // The plan in a value as it's stored ({ version, plan }), already parsed:
+  // from storage, a project file or a share link, so untrusted. Returns the
+  // plan, or null when it isn't one this version can read.
+  function workFrom(data) {
+    try {
+      if (!isObject(data) || data.version !== STORAGE_VERSION || !isObject(data.plan) || !Array.isArray(data.plan.tasks)) return null;
+      return normalize(data.plan);
+    } catch (e) {
+      return null;
+    }
+  }
+
+  // What's saved under the key, as text, or null when nothing is.
+  function rawWork(storage) {
+    if (!storage) return null;
+    try {
+      const raw = storage.getItem(STORAGE_KEY);
+      return typeof raw === "string" ? raw : null;
+    } catch (e) {
+      return null;
+    }
   }
 
   function loadWork(storage) {
@@ -1055,18 +1092,76 @@
     return normalize({ ...p, tasks });
   }
 
-  // A #sample=<id> link wins over saved work; then saved work; then the
-  // default sample as a worked example. Nothing is saved here.
-  function startingPoint(hash, storage, samples, defaultId, today) {
+  // A plan from a #share= link (the value it carries, as stored) wins; then
+  // a #sample=<id> link; then saved work; then the default sample as a
+  // worked example. A saved plan that can't be read opens as an empty one
+  // ("damaged"), so the page can say so, not as the example. Nothing is
+  // saved here.
+  function startingPoint(hash, storage, samples, defaultId, today, shared) {
+    const fromLink = shared === undefined || shared === null ? null : workFrom(shared);
+    if (fromLink) return { from: "shared", plan: fromLink, sampleId: null };
     const list = Array.isArray(samples) ? samples : [];
     const linked = (String(hash || "").match(/^#sample=([\w-]+)$/) || [])[1];
     const sample = linked && list.find((s) => s.id === linked);
     if (sample) return { from: "link", plan: samplePlan(sample, today), sampleId: sample.id };
+    const raw = rawWork(storage);
     const saved = loadWork(storage);
     if (saved) return { from: isBlankWork(saved) ? "empty" : "saved", plan: saved, sampleId: null };
+    if (raw !== null && raw.trim() !== "") return { from: "damaged", plan: blankPlan(), sampleId: null };
     const example = list.find((s) => s.id === defaultId);
     if (example) return { from: "example", plan: samplePlan(example, today), sampleId: example.id };
     return { from: "empty", plan: blankPlan(), sampleId: null };
+  }
+
+  // ---------------------------------------------------------------------------
+  // Projects, sharing and comments (see ../shared/workspace.js)
+
+  // The plan's name and a short count for My workspace:
+  // "10 tasks and 2 milestones, ends 12 Mar 2027". Empty rows aren't counted.
+  function workInfo(plan) {
+    const p = normalize(plan);
+    const used = p.tasks.filter(isUsed);
+    if (!used.length) return { title: p.name, summary: "No tasks yet" };
+    const ms = used.filter((t) => t.milestone).length;
+    const tasks = used.length - ms;
+    const what = [tasks && count(tasks, "task"), ms && count(ms, "milestone")].filter(Boolean).join(" and ");
+    const end = schedule(p).projectEnd;
+    const when = end === null ? "no dates yet" : `ends ${shortDate(end)} ${new Date(end * 86400000).getUTCFullYear()}`;
+    const summary = `${what}, ${when}`;
+    return { title: p.name, summary: summary.length > 60 ? `${summary.slice(0, 59)}…` : summary };
+  }
+
+  // What a comment can be about: each task and milestone with anything in
+  // it, in plan order. Its id comes from its name (its row number while it
+  // has none), so a comment stays with it when rows are moved. index is
+  // the row it's in now.
+  function commentItems(plan) {
+    const p = normalize(plan);
+    const seen = new Map();
+    const out = [];
+    p.tasks.forEach((t, i) => {
+      if (!isUsed(t)) return;
+      let id = (t.name ? `task:${t.name.toLowerCase()}` : `task-no:${i + 1}`).slice(0, 190);
+      const n = (seen.get(id) || 0) + 1;
+      seen.set(id, n);
+      if (n > 1) id = `${id}~${n}`;
+      out.push({ id, label: `${taskLabel(p, i)}${t.milestone ? " (milestone)" : ""}`, index: i });
+    });
+    return out;
+  }
+
+  // The plan for the project pack: when it starts and ends, every task as
+  // scheduled in a table, the critical path and the checks. saved is the
+  // value stored for this tool (untrusted). Returns { title, markdown }, or
+  // null when there are no tasks. Never throws.
+  function pack(saved) {
+    try {
+      const p = workFrom(saved);
+      if (!p || !p.tasks.some(isUsed)) return null;
+      return { title: p.name, markdown: toMarkdown(schedule(p), true) };
+    } catch (e) {
+      return null;
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -1102,13 +1197,13 @@
   }
 
   return {
-    MAX_TASKS, STORAGE_KEY, BACKUP_KEY, STORAGE_VERSION, COLUMNS, CSV_COLUMNS, COLORS, FIELD_NAME,
+    MAX_TASKS, TOOL_ID, STORAGE_KEY, BACKUP_KEY, STORAGE_VERSION, COLUMNS, CSV_COLUMNS, COLORS, FIELD_NAME,
     dayOf, readDate, parseDate, isoDate, niceDate, shortDate, weekday, isWorkday, nextWorkday, prevWorkday,
     addWorkdays, workdaysBetween, todayDay,
     blankTask, blankPlan, normalize, readDays, readDone, addTask, removeTask, removeTaskReport, moveTask, relink, appendPlan, taskLabel, isUsed,
     resolveAfter, findCycles, schedule, fixField, summaryLine, layout, toSVG,
     toCSV, toMarkdown, toHTMLTable, toTSV, exportFile, parseDelimited, importPlan, headKey, pickColumns, readEstimate,
-    openStorage, serializeWork, parseWork, loadWork, saveWork, isBlankWork, savedWork, backupWork, sampleStart, samplePlan, startingPoint,
-    nextMonday, templatePlan,
+    openStorage, serializeWork, parseWork, workFrom, rawWork, loadWork, saveWork, isBlankWork, savedWork, backupWork, sampleStart, samplePlan, startingPoint,
+    nextMonday, templatePlan, workInfo, commentItems, pack,
   };
 });

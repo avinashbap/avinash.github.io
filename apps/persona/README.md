@@ -30,12 +30,22 @@ Persona and Empathy Map Maker is one static web page with no server behind it. Y
 - Online: https://avinashba.com/apps/persona/
 - Offline: download the repository (Code, then Download ZIP) and open `apps/persona/index.html`.
 - The first time you open it, it shows the `shopper-and-manager` sample as a worked example. Press Start over to clear it and make your own.
-- After that, it opens with the personas you were working on, saved in this browser under the key `avinashba.persona.v1`.
+- After that, it opens with the personas you were working on, saved in this browser for the project you're in. In "My work" that's the key `avinashba.persona.v1`, as before projects; other projects add their id, such as `avinashba.persona.v1.p-k3j9x2ab`.
 - Link straight to a sample with `#sample=<id>`, for example `index.html#sample=clinic-receptionist`. A sample link wins over saved work and leaves it alone: Back to my work returns to it, and when you change the sample your earlier work is kept in a backup (`avinashba.persona.v1.backup`) and on the Undo list. The ids are `shopper-and-manager`, `clinic-receptionist` and `invoice-approval`, defined in [`src/samples.js`](src/samples.js).
+
+## Projects, sharing and comments
+
+The project bar at the top of the page comes from [`../shared/workspace.js`](../shared/workspace.js) (see [`../shared/README.md`](../shared/README.md)).
+
+- **Projects.** The personas belong to the project chosen in the bar. Switching project saves first and reloads the page with that project's personas; nothing is lost. My workspace lists every project, with what these personas are for and a line such as "2 personas, 2 warnings".
+- **Share.** Share puts a copy of the saved personas in a link, after the `#`, so it never reaches a server. Opening the link shows them as a shared copy: like a sample, it isn't saved until you change it, and Back to my work returns to your own personas. The bar offers Save as a new project, or Replace your personas in the current project (yours are kept as a backup).
+- **Comments.** Comments can be about the whole set, one persona, or one of its sections, such as "Busy store manager: Goals"; Go to opens that persona at that field. A comment stays with its persona when the order changes.
+- **Project pack.** My workspace can put every tool's work in a project into one document. This tool's part is each persona with its profile lists and empathy map (`pack` in [`src/persona.js`](src/persona.js)).
+- Saved personas that can't be read (damaged, or from a newer version) are cleared, and the page opens with one empty persona and a note saying so, instead of breaking.
 
 ## Develop
 
-No install needed. Node.js 18 or later runs the tests and a local server. The page also loads `../shared/import.js` and `../shared/handoff.js`; without them it still works, minus the import panel and the Next step box.
+No install needed. Node.js 18 or later runs the tests and a local server. The page also loads `../shared/workspace.js`, `../shared/import.js` and `../shared/handoff.js`; without them it still works, minus the project bar, the import panel and the Next step box.
 
 ```
 node --test
@@ -44,12 +54,13 @@ node scripts/serve.mjs
 
 | File | What it does |
 | --- | --- |
-| `src/persona.js` | The persona model, the checks, the exports, saving in this browser, reading imported rows and the Story Checker hand-off. Pure functions with no DOM. |
+| `src/persona.js` | The persona model, the checks, the exports, saving in this browser, reading imported rows, the Story Checker hand-off, and the comment items, summary and project pack for the workspace. Pure functions with no DOM. |
 | `src/samples.js` | Made-up sample personas |
 | `src/app.js` | The page. It builds everything with DOM methods, never `innerHTML`. |
 | `styles.css` | The page's styles, light theme only, with a print layout of one persona per page |
 | `test/persona.test.js` | Tests for the model, checks, exports and every sample |
 | `test/storage.test.js` | Tests for saving and choosing what the page opens with, including blocked storage |
+| `test/workspace.test.js` | The project's storage key, the note on My workspace, comment items, the project pack, share links and saved work that can't be read |
 | `test/import.test.js` | Column matching for spreadsheet, Jira and Azure DevOps headers, section names, Add and Replace, the CSV round trip, the stories sent to Story Checker and the page |
 | `scripts/serve.mjs` | A small local server for development, on port 4330 by default |
 

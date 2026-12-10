@@ -28,6 +28,17 @@ The hand-offs go through this browser's storage only, with the shared [`../share
 - **Lay them out in User Story Map**, under the export, sends the kept stories to [User Story Map](https://avinashba.com/apps/story-map/) as a CSV with the columns Activity, Step, Story and Release: the original story is the activity, the pattern that found each one is the step, and each story's "I want" part is a card. The release is left for you to choose there. It's greyed out until a story is kept.
 - **From Story Checker**: Split this story, on a story card in [Story Checker](https://avinashba.com/apps/story-checker/), opens the story here with its title, criteria and notes, in place of the story you had. Your earlier work is copied to `avinashba.story-splitter.v1.backup` first, and Undo brings it back.
 
+## Projects, sharing and comments
+
+The project bar at the top of the page comes from [`../shared/workspace.js`](../shared/workspace.js).
+
+- **Projects.** The story and its splits are saved in the project chosen in the bar. My work is where work saved before projects existed already is. My workspace lists the story's ID and short name and a count such as “10 smaller stories, 8 kept”.
+- **Story ID.** A story sent from Story Checker keeps its ID (such as `S-1` from Notes to Stories), shown in the optional Story ID field. A story pasted with the ID in front (“S-1: As a …”) gets it too. The ID and the short name, such as “S-1 Start a return”, are the parent of the kept stories in the backlog CSV and the activity in User Story Map. The smaller stories are new, so they have no ID of their own.
+- **Share** puts a copy of your saved work in a link. Opening the link shows a shared copy, the way a sample is shown: it isn't saved until you change it, and the bar offers to save it as a new project or in place of your work. A share link comes before a hand-off, a sample link, saved work and the example.
+- **Comments** can be about the original story or any smaller story. Go to puts the cursor in its text.
+- **Project pack.** `Splitter.pack(saved)` gives the original story with its criteria and notes, the kept stories with their patterns, and the dropped ones. The pack shows the story's ID and short name above it.
+- **Damaged saved work** opens as an empty story with a message, rather than breaking the page or showing the example.
+
 ## Your data never leaves your computer
 
 Story Splitter is one static web page with no server behind it. Your story stays in your own browser.

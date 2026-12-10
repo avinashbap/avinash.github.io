@@ -237,10 +237,13 @@ test("in-page links and unknown samples carry no work, so saved work still comes
   }
 });
 
-test("broken saved data is removed and the example shows instead", () => {
+// Was "the example shows instead": the workspace spec asks for the empty tool
+// and a note, so the person knows their saved work couldn't be read.
+test("broken saved data is removed, and the tool starts empty with a note instead of the example", () => {
   const store = memoryStorage({ [S.STATE_KEY]: '{"version":1,"words":' });
-  assert.deepEqual(S.decideStart({ hash: "", storage: store, sampleIds: IDS }), { kind: "example", id: "late-orders" });
+  assert.deepEqual(S.decideStart({ hash: "", storage: store, sampleIds: IDS }), { kind: "unreadable" });
   assert.equal(store.data.has(S.STATE_KEY), false);
+  assert.equal(S.decideStart({ hash: "", storage: memoryStorage({ [S.STATE_KEY]: " " }), sampleIds: IDS }).kind, "example", "blank isn't unreadable work");
 });
 
 test("blocked storage on start shows the example, as before saving existed", () => {

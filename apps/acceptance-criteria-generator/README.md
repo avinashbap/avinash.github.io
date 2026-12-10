@@ -26,6 +26,17 @@ The hand-offs go through this browser's storage only, with the shared [`../share
 - **Check it in Story Checker**, under the export, sends the story to [Story Checker](https://avinashba.com/apps/story-checker/): the feature name as its title, the story sentence and every scenario as in the Markdown export. It's added after the stories there. The button is greyed out until I want is filled in.
 - **From Story Checker or Story Splitter**: Write criteria, on a story card in [Story Checker](https://avinashba.com/apps/story-checker/) or a kept story in [Story Splitter](https://avinashba.com/apps/story-splitter/), opens that story here in place of yours. Plain criteria go into the rules; Given/When/Then scenarios come in as they are. When none came with it, the scenarios are generated from the story and rules. Your earlier work is copied to `avinashba.acceptance-criteria-generator.v1.backup` first, and Undo brings it back.
 
+## Projects, sharing and comments
+
+The project bar at the top of the page comes from [`../shared/workspace.js`](../shared/workspace.js).
+
+- **Projects.** The story, rules and scenarios are saved in the project chosen in the bar. My work is where work saved before projects existed already is. My workspace lists the story's name and a count such as “15 scenarios, 5 rules”.
+- **Story ID.** A story sent from Story Checker keeps its ID (such as `S-1` from Notes to Stories), shown in the optional Story ID field; a story pasted as “S-1: As a …” gets it too. The ID goes in front of the name in the Markdown and copied exports, as a tag (`@S-1`) on the Gherkin feature and as a label (a tag in Azure DevOps) in the backlog CSV, and back to Story Checker on the story's title line, where it's read as the key again.
+- **Share** puts a copy of your saved work in a link. Opening the link shows a shared copy, the way a sample is shown: it isn't saved until you change it, and the bar offers to save it as a new project or in place of your work. A share link comes before a hand-off, a sample link, saved work and the example.
+- **Comments** can be about any rule (Rule 1, Rule 2 …) or scenario (AC-1, AC-2 …). Go to selects the rule's line or puts the cursor in the scenario's title.
+- **Project pack.** `AcGen.pack(saved)` gives the story, its rules and every scenario's Given/When/Then.
+- **Damaged saved work** opens as an empty story with a message, rather than breaking the page or showing the example.
+
 ## Your data never leaves your computer
 
 Acceptance Criteria Generator is one static web page with no server behind it.

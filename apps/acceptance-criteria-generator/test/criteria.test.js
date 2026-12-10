@@ -381,8 +381,10 @@ test("the tool's own Then lines describe something anyone can check", () => {
 
 test("parseStoryText splits a pasted story into its three parts", () => {
   assert.deepEqual(C.parseStoryText("As a customer, I want to request a refund, so that I get my money back."),
-    { asA: "customer", iWant: "to request a refund", soThat: "I get my money back", rest: "" });
-  assert.deepEqual(C.parseStoryText("PROJ-12: As an admin I need to lock accounts"), { asA: "admin", iWant: "to lock accounts", soThat: "", rest: "" });
+    { id: "", asA: "customer", iWant: "to request a refund", soThat: "I get my money back", rest: "" });
+  assert.deepEqual(C.parseStoryText("PROJ-12: As an admin I need to lock accounts"), { id: "PROJ-12", asA: "admin", iWant: "to lock accounts", soThat: "", rest: "" });
+  // Notes to Stories numbers its stories S-1, S-2 …: a one-letter key.
+  assert.deepEqual(C.parseStoryText("S-1: As a customer, I want to start a return."), { id: "S-1", asA: "customer", iWant: "to start a return", soThat: "", rest: "" });
   const multi = C.parseStoryText("As a customer\nI want to place an order\nso that I get my items\n\nAcceptance criteria:\n- Orders over $500 need approval\n- The address is required");
   assert.deepEqual([multi.asA, multi.iWant, multi.soThat], ["customer", "to place an order", "I get my items"]);
   assert.equal(multi.rest, "- Orders over $500 need approval\n- The address is required");

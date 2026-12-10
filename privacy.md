@@ -84,6 +84,14 @@ Ads never appear on the free tools, which run entirely in your browser.
 
 The [free tools]({{ '/tools/' | relative_url }}) run in your browser and don't send what you type anywhere. Most of them save your work in your browser's own storage on your device, so it's still there next time. Nothing in that storage reaches this site or anyone else, and "Start over" in each tool clears it.
 
+## Your work in the tools
+
+- **It stays in this browser.** Your work is saved on this device, in this browser only. There's no account and no upload, and this site never sees it. [My workspace]({{ '/apps/workspace/' | relative_url }}) shows everything that's saved.
+- **Projects** only group your work in this browser. Deleting a project, or clearing "My work", removes that work from the browser.
+- **Files you download**, such as a project file or "Download everything", are copies of your work. They go where you save them, and only leave your computer if you send them to someone.
+- **Share links** carry a copy of one tool's work inside the link itself. Anyone who has the link can open it and see everything in it, and the link is kept wherever you paste it, such as an email or a chat. The work sits after the "#" in the link, which browsers don't send to this site.
+- **Comments files** hold the comments on a project, with the names people typed, so you can send them back to the person who shared the project.
+
 ## Links to other sites
 
 Posts link to other websites, such as LinkedIn. Those sites have their own privacy policies.

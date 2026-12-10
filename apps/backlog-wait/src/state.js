@@ -31,11 +31,14 @@
  *   loadSaved(storage)    raw | null; removes saved data it can't use
  *   save(storage, raw)    true when saved
  *   isBlank(raw)          true when there's nothing worth saying "welcome back" for
- *   startState(hash, storage, samples)
+ *   startState(hash, storage, samples, options)
  *                         { source, raw, note } for opening the page. A link
  *                         wins, then saved work, then the example. source is
  *                         "link", "sample", "saved", "example" or "empty";
- *                         note is "example", "restored" or null.
+ *                         note is "example", "restored" or null. With
+ *                         options.blankWhenDamaged, saved work that can't be
+ *                         read opens a blank form instead of the example:
+ *                         source "damaged", note "damaged".
  *   BACKUP_KEY, backupWork(storage)
  *                         copies non-blank saved work to BACKUP_KEY and
  *                         returns it, before a sample or link replaces it
@@ -44,10 +47,21 @@
  *                         new period and its rates converted to keep their
  *                         meaning (10 a week becomes 20 a sprint)
  *
+ * Projects, sharing and comments (see ../shared/workspace.js). The key
+ * belongs to the page's project; "My work" and Node use the key above.
+ *   workFrom(value)       raw | null: saved work that's already been read, as
+ *                         stored or as a share link or project file carries it
+ *   workInfo(raw)         { title, summary } for My workspace
+ *   commentItems(raw)     the queue figures a comment can be about:
+ *                         [{ id, label, field }]
+ *   pack(saved)           { title, markdown } for the project pack, or null
+ *
  * Runs in the browser (window.BacklogWait) and in Node (require).
  */
 (function (root, factory) {
-  const deps = typeof module === "object" && module.exports ? require("./queue.js") : root.BacklogWait;
+  // The project pack's wording comes from explain.js, which the page loads
+  // before this file.
+  const deps = typeof module === "object" && module.exports ? { ...require("./queue.js"), ...require("./explain.js") } : root.BacklogWait;
   const api = factory(deps);
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.BacklogWait = Object.assign(root.BacklogWait || {}, api);
@@ -74,7 +88,9 @@
   const FIELDS = Object.keys(EMPTY);
   // The sample a first visit opens with, so there are results straight away.
   const DEFAULT_SAMPLE = "sign-off";
-  const STORAGE_KEY = "avinashba.backlog-wait.v1";
+  // On a tool page the key belongs to the page's project (../shared/workspace.js
+  // loads first); "My work" and Node use the key the tool has always used.
+  const STORAGE_KEY = typeof AvinashWorkspace !== "undefined" ? AvinashWorkspace.key("backlog-wait") : "avinashba.backlog-wait.v1";
   // Saved work from before a sample or a link became the user's work.
   const BACKUP_KEY = `${STORAGE_KEY}.backup`;
   const STORAGE_VERSION = 1;
@@ -223,6 +239,12 @@
     } catch (err) {
       return null;
     }
+    return workFrom(data);
+  }
+
+  // The same check for saved work that's already been read: what's stored,
+  // or what a share link or project file carries.
+  function workFrom(data) {
     if (!data || typeof data !== "object" || data.version !== STORAGE_VERSION) return null;
     const values = data.raw;
     if (!values || typeof values !== "object" || Array.isArray(values)) return null;
@@ -274,7 +296,7 @@
   // What the page shows when it opens. A link that carries numbers or names a
   // sample wins over everything. Without one, saved work comes back. A first
   // visit gets the example sample, so there are results straight away.
-  function startState(hash, storage, samples) {
+  function startState(hash, storage, samples, options) {
     const list = Array.isArray(samples) ? samples : [];
     const link = fromHash(hash);
     if (link && link.raw) return { source: "link", raw: link.raw, note: null };
@@ -282,11 +304,23 @@
       const sample = list.find((s) => s.id === link.sample);
       if (sample) return { source: "sample", raw: { ...sample.raw }, note: null };
     }
+    const text = rawSaved(storage);
     const saved = loadSaved(storage);
     if (saved) return { source: "saved", raw: saved, note: isBlank(saved) ? null : "restored" };
+    if (options && options.blankWhenDamaged && text !== null && text.trim() !== "") return { source: "damaged", raw: { ...EMPTY }, note: "damaged" };
     const example = list.find((s) => s.id === DEFAULT_SAMPLE) || list[0];
     if (example) return { source: "example", raw: { ...example.raw }, note: "example" };
     return { source: "empty", raw: { ...EMPTY }, note: null };
+  }
+
+  // What's saved under the key, as text, or null when nothing is.
+  function rawSaved(storage) {
+    try {
+      const text = storage.getItem(STORAGE_KEY);
+      return typeof text === "string" ? text : null;
+    } catch (err) {
+      return null;
+    }
   }
 
   // Copies non-blank saved work to the backup key, so a sample or a link that
@@ -354,6 +388,81 @@
   }
 
   // ---------------------------------------------------------------------------
+  // Projects, sharing and comments
+
+  // The queue's name and a short summary for My workspace:
+  // "30 waiting, wait about 3 weeks, growing".
+  function workInfo(input) {
+    const raw = { ...EMPTY, ...(input && typeof input === "object" && !Array.isArray(input) ? input : {}) };
+    const v = validate(raw);
+    const title = v.values.name;
+    if (isBlank(raw)) return { title, summary: "No numbers yet" };
+    if (!v.queue) return { title, summary: "Not worked out yet: check the numbers" };
+    const q = v.queue;
+    const wait = q.waiting > 0 ? `wait ${Q.formatDuration(Q.waitPeriods(q.waiting, q.finished) * v.period.days)}` : "no wait";
+    const direction = Q.trend(q).direction;
+    const trend = ["growing", "shrinking", "steady"].includes(direction) ? `, ${direction}` : "";
+    return { title, summary: `${Q.formatItems(q.waiting)} waiting, ${wait}${trend}` };
+  }
+
+  // The queue figures a comment can be about: the backlog, the finishes,
+  // the arrivals and the forecast. field is the id of the input (or the
+  // answer) to go to.
+  function commentItems(input) {
+    const raw = { ...EMPTY, ...(input && typeof input === "object" && !Array.isArray(input) ? input : {}) };
+    const each = validate(raw).period.each;
+    return [
+      { id: "backlog", label: "Backlog: items waiting now", field: "waiting" },
+      { id: "finishes", label: `Finishes: items finished ${each}`, field: "finished" },
+      { id: "arrivals", label: `Arrivals: new items arriving ${each}`, field: "arrivals" },
+      { id: "forecast", label: "Forecast: the wait for a new item", field: "answer" },
+    ];
+  }
+
+  // The answer for the project pack: the wait, the sum behind it, the
+  // numbers, the trend, the what-ifs and the projection table. saved is the
+  // value stored for this tool (untrusted). Returns { title, markdown }, or
+  // null when there's nothing to show or the wait can't be worked out.
+  // Never throws.
+  function pack(saved) {
+    try {
+      const raw = workFrom(saved);
+      if (!raw || isBlank(raw)) return null;
+      const v = validate(raw);
+      if (!v.queue) return null;
+      const { queue, period: p } = v;
+      const cmp = Q.compareLevers(queue, v.levers);
+      const lines = [`**${Q.headline(queue, p)}**`, "", `${Q.formula(queue, p)} It's an average, not a promise for any single item.`, ""];
+      lines.push("#### The numbers", "");
+      lines.push(`- Items waiting now: ${Q.formatItems(queue.waiting)}`);
+      lines.push(`- Items finished: ${Q.formatRate(queue.finished)} ${p.every}`);
+      lines.push(`- New items arriving: ${queue.arrivals === null ? "not given" : `${Q.formatRate(queue.arrivals)} ${p.every}`}`);
+      if (!cmp.assumed) {
+        const later = Q.laterPhrase(cmp.today, p);
+        lines.push(`- Trend: ${Q.trendPhrase(queue, p)}`, `- Clears: ${Q.clearPhrase(queue, p)}`, `- ${later.label}: ${later.value}, ${later.detail.charAt(0).toLowerCase()}${later.detail.slice(1)}`);
+      }
+      lines.push("");
+      if (cmp.changed) {
+        const n = cmp.today.points.length - 1;
+        lines.push("#### What if we", "");
+        for (const one of cmp.single) lines.push(`- ${Q.leverLabel(one.id, one.amount, p)}`);
+        lines.push("", `All together: a wait of ${Q.waitWord(cmp.together.waitNow, p)} now and ${Q.waitWord(cmp.together.waitLater, p)} after ${Q.span(n, p)}. ${Q.bestSentence(cmp, p)}`, "");
+        if (cmp.assumed) lines.push("_No arrival rate was given, so this assumes as many items arrive as are finished._", "");
+      }
+      if (!cmp.assumed) {
+        const t = Q.projectionRows(cmp, p);
+        lines.push("#### The next " + Q.span(Q.HORIZON, p), "", t.caption, "");
+        lines.push(`| ${t.head.join(" | ")} |`, `| ${t.head.map(() => "---").join(" | ")} |`);
+        for (const r of t.rows) lines.push(`| ${r.join(" | ")} |`);
+        lines.push("");
+      }
+      return { title: v.values.name, markdown: lines.join("\n").replace(/\n+$/, "\n") };
+    } catch (err) {
+      return null;
+    }
+  }
+
+  // ---------------------------------------------------------------------------
 
   // Returns the number, or null with a message in errors. rules.blank is the
   // message for a blank required field, or the value to use when optional.
@@ -394,5 +503,6 @@
     DEFAULT_NAME, DEFAULTS, LIMIT, parseNumber, validate, toHash, fromHash,
     STORAGE_KEY, BACKUP_KEY, EMPTY, DEFAULT_SAMPLE, serialize, parseSaved, loadSaved, save, isBlank, startState, backupWork,
     periodDays, convertPeriod,
+    workFrom, workInfo, commentItems, pack,
   };
 });
