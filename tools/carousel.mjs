@@ -265,6 +265,19 @@ function page(title, slides, theme) {
   .mini__btn { flex: 1; text-align: center; border-radius: 12px; padding: 8px 0; font-weight: 700; font-size: 24px; border: 2px solid var(--link); color: var(--link); }
   .mini__btn--yes { background: var(--link); color: #fff; }
 
+  .tile__icon--num { font-family: var(--serif); font-size: 52px; font-weight: 700; }
+  .tile--faded { opacity: 0.6; }
+  .tiles--tight { gap: 14px; }
+  .tiles--tight .tile { padding: 16px 24px; }
+  .tiles--tight .tile__icon { width: 84px; height: 84px; }
+  .mini__text { margin-top: 10px; color: var(--ink); }
+  .slide__body .versus { margin-bottom: 48px; }
+  .mini__bubble--alert { background: var(--tag); color: var(--link); font-weight: 700; }
+  .slide__body table.compact { font-size: 29px; }
+  .slide__body table.compact td, .slide__body table.compact th { padding: 13px 12px; }
+  .slide__body table.compact td:first-child { font-weight: 700; color: var(--ink); }
+  .slide__body table.checklist td:first-child { width: 52%; }
+
   /* Blue theme: no red or pink anywhere. */
   .theme-blue {
     --story: linear-gradient(90deg, #1E4E8C, #3567B8 55%, #0E7C86);
