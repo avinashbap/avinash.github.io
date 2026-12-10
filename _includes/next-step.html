@@ -1,0 +1,30 @@
+{%- comment -%}
+  "Put this into practice" at the end of an article: the tools listed for this
+  post in _data/post_tools.yml (keyed by the post's slug), each with its icon,
+  a line on why it fits and a link that opens the tool with an example loaded.
+  Nothing shows for a post that isn't listed.
+{%- endcomment -%}
+{%- assign picks = site.data.post_tools[page.slug] -%}
+{%- if picks and picks.size > 0 %}
+<section class="next-step" aria-labelledby="next-step-title">
+  <h2 class="next-step__title" id="next-step-title">Put this into practice</h2>
+  <ul class="next-step__list">
+  {%- for pick in picks %}
+    {%- assign tool = site.data.tools | where: "id", pick.id | first %}
+    {%- if tool %}
+      {%- assign href = tool.demo | relative_url %}
+      {%- if pick.sample %}{% assign href = href | append: "#sample=" | append: pick.sample %}{% endif %}
+    <li class="next-step__item">
+      <span class="next-step__icon">{% include tool-icon.html id=tool.id size=28 %}</span>
+      <span class="next-step__body">
+        <span class="next-step__name">{{ tool.name }}</span>
+        <span class="next-step__line">{{ pick.line | default: tool.tagline }}</span>
+        <a class="next-step__go" href="{{ href }}">{% if pick.sample %}Try it with the example{% else %}Open the tool{% endif %}<span class="visually-hidden">: {{ tool.name }}</span> <span aria-hidden="true">&rarr;</span></a>
+      </span>
+    </li>
+    {%- endif %}
+  {%- endfor %}
+  </ul>
+  <p class="next-step__note">Free, and it runs in your browser: nothing you type is uploaded.</p>
+</section>
+{%- endif -%}

@@ -1,0 +1,32 @@
+{%- comment -%}
+  Before and after: two cards side by side (stacked on phones), for showing a
+  weak example next to a better one.
+
+    {% include before-after.html
+       before="As a user, I want the page to be fast and easy."
+       after="As a returning customer, I want to reorder a past order in one step, so that I can restock without searching again."
+       label_before="Vague"
+       label_after="Clear"
+       caption="The second names who, what and why, so it can be tested." %}
+
+  before, after   the two texts (required). Plain text or simple HTML such as
+                  <strong>; in a Markdown post, keep each on one line.
+  label_before    the first card's label (default "Before")
+  label_after     the second card's label (default "After")
+  caption         optional line under both cards
+{%- endcomment -%}
+<figure class="before-after">
+  <div class="before-after__cards">
+    <div class="before-after__card before-after__card--before">
+      <p class="before-after__label"><svg class="icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="8.5"/><path d="m9 9 6 6M15 9l-6 6"/></svg>{{ include.label_before | default: "Before" }}</p>
+      <p class="before-after__text">{{ include.before }}</p>
+    </div>
+    <div class="before-after__card before-after__card--after">
+      <p class="before-after__label"><svg class="icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="8.5"/><path d="m8 12.5 2.75 2.75L16 9.5"/></svg>{{ include.label_after | default: "After" }}</p>
+      <p class="before-after__text">{{ include.after }}</p>
+    </div>
+  </div>
+  {%- if include.caption %}
+  <figcaption class="before-after__caption">{{ include.caption }}</figcaption>
+  {%- endif %}
+</figure>

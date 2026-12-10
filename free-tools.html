@@ -9,21 +9,9 @@ permalink: /tools/
 # The file isn't called tools.html because _config.yml excludes the tools
 # folder, and Jekyll's exclude would match that name too.
 # The tools themselves are listed in _data/tools.yml, each with a `stage`
-# (apps/shared/test/workspace.test.js checks every tool has one of these).
-# The stages, in order, in the same words as apps/shared/workspace.js (STAGES):
-stages:
-  - id: discover
-    label: Discover
-    hint: Who is involved and what they need
-  - id: define
-    label: Define
-    hint: Clear stories, rules and diagrams
-  - id: plan
-    label: Plan
-    hint: Order, map, schedule and staff the work
-  - id: deliver
-    label: Deliver
-    hint: Trace, release, review and measure
+# (apps/shared/test/workspace.test.js checks every tool has one). The stages,
+# in order, are in _data/stages.yml; the task picker's tasks in _data/tasks.yml;
+# the "How the tools connect" diagram in _data/tool_flow.yml.
 ---
 <p class="lede">
   Small, free tools for everyday analysis work. Each one runs entirely in your
@@ -31,40 +19,82 @@ stages:
   GitHub for you to read, reuse or improve.
 </p>
 
+{%- comment -%}
+  The task picker. With JavaScript (assets/js/tool-picker.js) each task is a
+  toggle button that filters the cards below, and a link such as
+  /tools/#task=plan-a-release opens with that filter on. Without JavaScript
+  each task is a link to its short list of tools, and every card shows.
+{%- endcomment %}
+<section class="task-picker" aria-labelledby="task-picker-title">
+  <h2 class="task-picker__title" id="task-picker-title">What are you trying to do?</h2>
+  <ul class="task-picker__chips">
+  {%- for task in site.data.tasks %}
+    <li><a class="task-chip" href="#task={{ task.id }}" data-task="{{ task.id }}" data-label="{{ task.label | escape }}" data-tools="{{ task.tools | join: ' ' }}">{{ task.label }}</a></li>
+  {%- endfor %}
+    <li><a class="task-chip task-chip--all" href="#tool-stages" data-task="" data-label="all">Show all</a></li>
+  </ul>
+  <p class="task-picker__status" id="task-status" role="status" aria-live="polite"></p>
+  <div class="task-lists">
+  {%- for task in site.data.tasks %}
+    <div class="task-list" id="task={{ task.id }}">
+      <p class="task-list__name">{{ task.label }}</p>
+      <ul class="term-links">
+      {%- for id in task.tools %}
+        {%- assign tool = site.data.tools | where: "id", id | first %}
+        <li><a href="#{{ tool.id }}">{{ tool.name }}</a></li>
+      {%- endfor %}
+      </ul>
+    </div>
+  {%- endfor %}
+  </div>
+</section>
+
+{% include tool-flow.html %}
+
 <p class="tools-workspace">
   The tools keep your work in this browser, grouped into projects. See it all in
   <a href="{{ '/apps/workspace/' | relative_url }}">My workspace</a>, where you can
   also download a copy or print a project pack.
 </p>
 
-<nav class="tool-stages" aria-label="The tools on this page, by stage">
-{%- for stage in page.stages %}
+<nav class="tool-stages" id="tool-stages" aria-label="The tools on this page, by stage">
+{%- for stage in site.data.stages %}
   {%- assign stage_tools = site.data.tools | where: "stage", stage.id %}
+  <div class="tool-stages__group" data-stage="{{ stage.id }}">
   <p class="tool-stages__label"><a href="#stage-{{ stage.id }}">{{ stage.label }}</a></p>
   <ul class="tool-list tool-index" aria-label="{{ stage.label }}">
   {%- for tool in stage_tools %}
-    <li>
-      <a href="#{{ tool.id }}">{{ tool.name }}</a>
+    <li data-tool="{{ tool.id }}">
+      <a href="#{{ tool.id }}">{% include tool-icon.html id=tool.id size=20 %}{{ tool.name }}</a>
       <span>{{ tool.tagline }}</span>
     </li>
   {%- endfor %}
   </ul>
+  </div>
 {%- endfor %}
 </nav>
 
 {%- assign first_card = true %}
-{%- for stage in page.stages %}
+{%- for stage in site.data.stages %}
   {%- assign stage_tools = site.data.tools | where: "stage", stage.id %}
 <section class="tool-stage" id="stage-{{ stage.id }}" aria-labelledby="stage-{{ stage.id }}-title">
-  <h2 class="tool-stage__title" id="stage-{{ stage.id }}-title">{{ stage.label }}</h2>
+  <h2 class="tool-stage__title" id="stage-{{ stage.id }}-title"><span class="tool-stage__icon">{% include tool-icon.html id=stage.id size=28 %}</span>{{ stage.label }}</h2>
   <p class="tool-stage__hint">{{ stage.hint }}</p>
+  {%- if stage.id == "define" %}
+  {% include before-after.html
+     label_before="Vague"
+     before="As a user, I want the reorder page to be fast and easy, so that it's better."
+     label_after="Ready for refinement"
+     after="As a returning shopper, I want to reorder a past order in one step, so that I can restock my usual items without searching again."
+     caption="The kind of change Story Checker suggests: say who it's for, what they do and why, and replace words like “fast” and “easy” with something a tester can check." %}
+  {%- endif %}
   <div class="tool-cards">
   {%- for tool in stage_tools %}
   <article class="tool-card" id="{{ tool.id }}" aria-labelledby="{{ tool.id }}-name">
     <img class="tool-card__shot" src="{{ tool.image | relative_url }}" alt="{{ tool.image_alt | strip_newlines | escape }}" width="1200" height="900"{% unless first_card %} loading="lazy"{% endunless %}>
     <div class="tool-card__body">
       <p class="tool-card__kicker">{{ tool.kicker }}</p>
-      <h2 id="{{ tool.id }}-name"><a href="{{ tool.demo | relative_url }}">{{ tool.name }}</a></h2>
+      <h2 id="{{ tool.id }}-name"><a href="{{ tool.demo | relative_url }}"><span class="tool-card__icon">{% include tool-icon.html id=tool.id size=28 %}</span>{{ tool.name }}</a></h2>
       <p class="tool-card__tagline">{{ tool.tagline }}</p>
       <p>{{ tool.summary | escape }}</p>
       <p class="tool-card__covers">{{ tool.covers | escape }}</p>
@@ -74,10 +104,12 @@ stages:
         {%- endfor %}
       </ul>
       <ul class="post-actions">
-        <li><a class="post-actions__main" href="{{ tool.demo | relative_url }}">Try {{ tool.name }}</a></li>
+        <li class="tool-card__try"><a class="post-actions__main" href="{{ tool.demo | relative_url }}">Try {{ tool.name }}</a></li>
         <li><a href="{{ tool.repo }}">Code on GitHub</a></li>
       </ul>
     </div>
+    {%- comment -%} Phones only: stays at the bottom of the screen while the card is in view {%- endcomment %}
+    <p class="tool-card__open"><a class="button" href="{{ tool.demo | relative_url }}">Open the tool<span class="visually-hidden">: {{ tool.name }}</span> <span aria-hidden="true">&rarr;</span></a></p>
   </article>
     {%- assign first_card = false %}
   {%- endfor %}
@@ -91,3 +123,5 @@ stages:
   idea for a tool? Open an issue on GitHub, or
   <a href="{{ site.linkedin }}">message me on LinkedIn</a>.
 </p>
+
+<script src="{{ '/assets/js/tool-picker.js' | relative_url }}?v={{ site.time | date: '%s' }}" defer></script>

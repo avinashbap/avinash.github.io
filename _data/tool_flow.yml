@@ -1,0 +1,44 @@
+# The "How the tools connect" diagram (_includes/tool-flow.html).
+#
+# tools: where each tool sits in its stage's column (row 0 is the top) and the
+#        short name drawn in the diagram. The stage comes from tools.yml.
+#        Rows 0 and 2 of Define stay empty: two arrows run through them.
+# edges: the main hand-offs, from one tool to the next. An arrow inside one
+#        column joins neighbouring rows only.
+tools:
+  - { id: stakeholder-map, row: 0, short: Stakeholder Map }
+  - { id: interview-questions, row: 1, short: Interview Questions }
+  - { id: notes-to-stories, row: 2, short: Notes to Stories }
+  - { id: persona, row: 3, short: Persona }
+  - { id: decision-table-builder, row: 1, short: Decision Table }
+  - { id: story-checker, row: 3, short: Story Checker }
+  - { id: story-splitter, row: 4, short: Story Splitter }
+  - { id: acceptance-criteria-generator, row: 5, short: Acceptance Criteria }
+  - { id: text-diagram, row: 6, short: Text to Diagram }
+  - { id: raci-chart, row: 0, short: RACI Chart }
+  - { id: story-map, row: 1, short: Story Map }
+  - { id: roadmap, row: 2, short: Roadmap }
+  - { id: prioritization, row: 3, short: Prioritization }
+  - { id: sprint-capacity, row: 4, short: Sprint Capacity }
+  - { id: risk-register, row: 5, short: Risk Register }
+  - { id: gantt-chart, row: 6, short: Gantt Chart }
+  - { id: backlog-wait, row: 0, short: Backlog Wait }
+  - { id: ai-accuracy-explainer, row: 1, short: AI Accuracy }
+  - { id: compare-exports, row: 2, short: Compare Exports }
+  - { id: usage-review-sorter, row: 3, short: Usage Review }
+  - { id: traceability-matrix, row: 4, short: Traceability }
+  - { id: release-notes, row: 5, short: Release Notes }
+  - { id: plain-edi, row: 6, short: Plain EDI }
+edges:
+  - [notes-to-stories, story-checker]
+  - [story-checker, story-splitter]
+  - [story-splitter, acceptance-criteria-generator]
+  - [notes-to-stories, story-map]
+  - [notes-to-stories, prioritization]
+  - [prioritization, roadmap]
+  - [prioritization, sprint-capacity]
+  - [stakeholder-map, raci-chart]
+  - [stakeholder-map, interview-questions]
+  - [interview-questions, notes-to-stories]
+  - [persona, story-checker]
+  - [usage-review-sorter, prioritization]

@@ -1,0 +1,22 @@
+{%- comment -%}
+  A line icon for an article topic (a tag), in the same family as the tool
+  icons (_includes/tool-icon.html): 24 x 24, current text colour, 1.75 stroke.
+  Decorative: hidden from screen readers, so show the topic name in text too.
+
+    {% include topic-icon.html topic=page.tags.first %}
+    {% include topic-icon.html topic="AI in delivery" size=18 class="x" %}
+
+  A topic without its own icon gets a plain tag.
+{%- endcomment -%}
+{%- assign icon_size = include.size | default: 24 -%}
+<svg class="icon topic-icon{% if include.class %} {{ include.class }}{% endif %}" viewBox="0 0 24 24" width="{{ icon_size }}" height="{{ icon_size }}" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+{%- case include.topic -%}
+{%- when "Business analysis" -%}<rect x="5" y="4.5" width="14" height="16.5" rx="2"/><path d="M9 3h6v3H9z"/><path d="M8.5 11.5h7M8.5 15h7M8.5 18.5h4"/>
+{%- when "Legacy modernization" -%}<path d="M4.5 11a7.5 7.5 0 0 1 13.2-4.3"/><path d="M18.5 3v4h-4"/><path d="M19.5 13a7.5 7.5 0 0 1-13.2 4.3"/><path d="M5.5 21v-4h4"/>
+{%- when "AI in delivery" -%}<path d="M10.5 3.5 12.2 8.3 17 10l-4.8 1.7-1.7 4.8-1.7-4.8L4 10l4.8-1.7z"/><path d="m18 14.5.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"/>
+{%- when "Product ownership" -%}<path d="M12 3.5 21 8l-9 4.5L3 8z"/><path d="m3 12.5 9 4.5 9-4.5"/><path d="m3 16.5 9 4.5 9-4.5"/>
+{%- when "Agile" -%}<path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20.5 3.5v4.5H16"/><path d="m9 12 2 2 4-4"/>
+{%- when "User stories" -%}<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 9h18"/><path d="M7 13h10M7 16h6"/>
+{%- else -%}<path d="M3.5 12.5V4.5a1 1 0 0 1 1-1h8l8 8a1.5 1.5 0 0 1 0 2.1l-6.9 6.9a1.5 1.5 0 0 1-2.1 0z"/><circle cx="8" cy="8" r="1.5"/>
+{%- endcase -%}
+</svg>

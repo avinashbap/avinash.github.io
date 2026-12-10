@@ -1,0 +1,8 @@
+# "How it works" for the featured tools on the home page: three frames that
+# crossfade when a card is hovered or focused (the first one shows otherwise).
+# Frames are assets/images/tools/steps/<id>-1, -2, -3 (.webp with a .png
+# fallback, 600 x 450), captured from the tool with its first sample loaded.
+# Each label names one frame.
+story-checker: [Paste stories, See verdicts, Copy the report]
+decision-table-builder: [Write the rules, Find gaps, Export]
+text-diagram: [Type lines, See the diagram, Download]

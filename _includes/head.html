@@ -3,12 +3,15 @@
 <link rel="preload" href="{{ '/assets/fonts/literata-latin-normal.woff2' | relative_url }}" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="{{ '/assets/fonts/atkinson-hyperlegible-next-latin-400.woff2' | relative_url }}" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="{{ '/assets/fonts/atkinson-hyperlegible-next-latin-700.woff2' | relative_url }}" as="font" type="font/woff2" crossorigin>
+{%- comment -%} Applies a saved Light or Dark choice before the page paints, so it doesn't flash. Not deferred on purpose. {%- endcomment %}
+<script src="{{ '/assets/js/theme.js' | relative_url }}?v={{ site.time | date: '%s' }}"></script>
 <link rel="stylesheet" href="{{ '/assets/css/main.css' | relative_url }}?v={{ site.time | date: '%s' }}">
 <link rel="icon" href="{{ '/assets/favicon.svg' | relative_url }}" type="image/svg+xml">
 <link rel="icon" href="{{ '/assets/images/favicon-32.png' | relative_url }}" type="image/png" sizes="32x32">
 <link rel="apple-touch-icon" href="{{ '/assets/images/apple-touch-icon.png' | relative_url }}">
 <link rel="manifest" href="{{ '/site.webmanifest' | relative_url }}">
-<meta name="theme-color" content="#F5F7FB">
+<meta name="theme-color" content="#F5F7FB" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0F1522" media="(prefers-color-scheme: dark)">
 <meta name="author" content="{{ site.author.name }}">
 {%- if page.tags and page.tags.size > 0 %}
 <meta name="keywords" content="{{ page.tags | join: ', ' }}">

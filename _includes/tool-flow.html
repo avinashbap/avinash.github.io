@@ -1,0 +1,151 @@
+{%- comment -%}
+  "How the tools connect": the four stages, Discover, Define, Plan and
+  Deliver, with each tool in its stage and arrows for the main hand-offs.
+
+    {% include tool-flow.html %}                 full diagram (Tools page)
+    {% include tool-flow.html compact=true %}    stage strip (home page), with an h3
+
+  Stages come from _data/stages.yml, tools (name, stage, address) from
+  _data/tools.yml, and the rows, short names and arrows from
+  _data/tool_flow.yml. The full diagram is an SVG on wide screens and a
+  list by stage on phones, which also says where each tool hands off to.
+  Every tool is a link to the tool.
+{%- endcomment -%}
+{%- assign flow = site.data.tool_flow -%}
+{%- assign stages = site.data.stages -%}
+{%- if include.compact -%}
+<div class="flow-strip">
+  <h3 class="flow-strip__title">A tool for every stage</h3>
+  <ol class="flow-strip__stages">
+  {%- for stage in stages %}
+    {%- assign stage_tools = site.data.tools | where: "stage", stage.id %}
+    <li class="flow-strip__stage">
+      <a class="flow-strip__name" href="{{ '/tools/' | relative_url }}#stage-{{ stage.id }}">
+        <span class="flow-strip__icon">{% include tool-icon.html id=stage.id size=22 %}</span>
+        <span>{{ stage.label }}</span>
+      </a>
+      <span class="flow-strip__hint">{{ stage.hint }}</span>
+      <ul class="flow-strip__tools" aria-label="{{ stage.label }} tools">
+      {%- for tool in stage_tools %}
+        <li><a href="{{ tool.demo | relative_url }}" aria-label="{{ tool.name }}" title="{{ tool.name }}">{% include tool-icon.html id=tool.id size=22 %}</a></li>
+      {%- endfor %}
+      </ul>
+    </li>
+  {%- endfor %}
+  </ol>
+  <p class="flow-strip__all"><a href="{{ '/tools/' | relative_url }}#tool-flow">See how the tools connect</a></p>
+</div>
+{%- else -%}
+{%- comment -%} Geometry, in SVG units: 4 columns 204 wide with 48 between, rows 64 apart from y 64, boxes 50 tall {%- endcomment -%}
+{%- assign col_w = 204 -%}
+{%- assign gap = 48 -%}
+{%- assign pitch = 252 -%}
+{%- assign row_h = 64 -%}
+{%- assign top = 64 -%}
+{%- assign box_h = 50 -%}
+<figure class="tool-flow" id="tool-flow" aria-labelledby="tool-flow-title">
+  <h2 class="tool-flow__title" id="tool-flow-title">How the tools connect</h2>
+  <figcaption class="tool-flow__caption">
+    Notes from interviews become user stories, which you check, split and give
+    acceptance criteria. The same notes feed the story map and the priorities,
+    and the priorities set the roadmap and the sprint. Start with a stakeholder
+    map to plan who to interview and who does what.
+  </figcaption>
+
+  <svg class="tool-flow__svg" viewBox="0 0 960 516" role="group" aria-label="Tools by stage, with arrows for the main hand-offs">
+    <defs>
+      <marker id="tool-flow-head" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto">
+        <path class="tool-flow__head" d="M1.5 1.5 8.5 5l-7 3.5"/>
+      </marker>
+    </defs>
+    {%- for stage in stages %}
+    {%- assign sx = forloop.index0 | times: pitch %}
+    <g class="tool-flow__col" aria-hidden="true">
+      <rect class="tool-flow__band" x="{{ sx | minus: 8 }}" y="0" width="{{ col_w | plus: 16 }}" height="516" rx="16"/>
+      {%- assign ix = sx | plus: 4 %}
+      <g class="tool-flow__stage-icon">{% include tool-icon.html id=stage.id size=22 x=ix y=15 %}</g>
+      <text class="tool-flow__stage" x="{{ sx | plus: 34 }}" y="32">{{ forloop.index }} · {{ stage.label }}</text>
+    </g>
+    {%- endfor %}
+
+    <g class="tool-flow__edges" aria-hidden="true">
+    {%- for edge in flow.edges %}
+      {%- assign fa = flow.tools | where: "id", edge[0] | first %}
+      {%- assign fb = flow.tools | where: "id", edge[1] | first %}
+      {%- assign ta = site.data.tools | where: "id", edge[0] | first %}
+      {%- assign tb = site.data.tools | where: "id", edge[1] | first %}
+      {%- for s in stages %}
+        {%- if s.id == ta.stage %}{% assign ca = forloop.index0 %}{% endif %}
+        {%- if s.id == tb.stage %}{% assign cb = forloop.index0 %}{% endif %}
+      {%- endfor %}
+      {%- assign x1 = ca | times: pitch %}
+      {%- assign x2 = cb | times: pitch %}
+      {%- assign y1 = fa.row | times: row_h | plus: top %}
+      {%- assign y2 = fb.row | times: row_h | plus: top %}
+      {%- assign m1 = box_h | divided_by: 2 | plus: y1 %}
+      {%- assign m2 = box_h | divided_by: 2 | plus: y2 %}
+      {%- if ca == cb %}
+        {%- assign cx = col_w | divided_by: 2 | plus: x1 %}
+        {%- if fb.row > fa.row %}
+      <path d="M{{ cx }} {{ y1 | plus: box_h }}V{{ y2 | minus: 1 }}" marker-end="url(#tool-flow-head)"/>
+        {%- else %}
+      <path d="M{{ cx }} {{ y1 }}V{{ y2 | plus: box_h | plus: 1 }}" marker-end="url(#tool-flow-head)"/>
+        {%- endif %}
+      {%- elsif cb > ca %}
+        {%- assign xs = x1 | plus: col_w %}
+        {%- assign xm = x2 | minus: gap %}
+        {%- assign xc = x2 | minus: 24 %}
+      <path d="M{{ xs }} {{ m1 }}H{{ xm }}C{{ xc }} {{ m1 }} {{ xc }} {{ m2 }} {{ x2 | minus: 1 }} {{ m2 }}" marker-end="url(#tool-flow-head)"/>
+      {%- else %}
+        {%- assign xm = x1 | minus: gap %}
+        {%- assign xc = x1 | minus: 24 %}
+        {%- assign xe = x2 | plus: col_w | plus: 1 %}
+      <path d="M{{ x1 }} {{ m1 }}C{{ xc }} {{ m1 }} {{ xc }} {{ m2 }} {% if xe < xm %}{{ xm }} {{ m2 }}H{{ xe }}{% else %}{{ xe }} {{ m2 }}{% endif %}" marker-end="url(#tool-flow-head)"/>
+      {%- endif %}
+    {%- endfor %}
+    </g>
+
+    {%- for stage in stages %}
+    {%- assign sx = forloop.index0 | times: pitch %}
+    {%- assign stage_tools = site.data.tools | where: "stage", stage.id %}
+    {%- for tool in stage_tools %}
+      {%- assign f = flow.tools | where: "id", tool.id | first %}
+      {%- assign ny = f.row | times: row_h | plus: top %}
+    <a class="tool-flow__node" href="{{ tool.demo | relative_url }}" data-tool="{{ tool.id }}" aria-label="{{ tool.name }} ({{ stage.label }})">
+      <rect x="{{ sx }}" y="{{ ny }}" width="{{ col_w }}" height="{{ box_h }}" rx="10"/>
+      {%- assign ix = sx | plus: 12 %}{% assign iy = ny | plus: 13 %}
+      {% include tool-icon.html id=tool.id size=24 x=ix y=iy %}
+      <text x="{{ sx | plus: 46 }}" y="{{ ny | plus: 30 }}">{{ f.short | default: tool.name }}</text>
+    </a>
+    {%- endfor %}
+    {%- endfor %}
+  </svg>
+
+  <ol class="tool-flow__list">
+  {%- for stage in stages %}
+    {%- assign stage_tools = site.data.tools | where: "stage", stage.id %}
+    <li class="tool-flow__group">
+      <p class="tool-flow__group-name">{% include tool-icon.html id=stage.id size=22 %} <span>{{ stage.label }}</span></p>
+      <p class="tool-flow__group-hint">{{ stage.hint }}</p>
+      <ul>
+      {%- for tool in stage_tools %}
+        {%- assign next_names = "" %}
+        {%- for edge in flow.edges %}
+          {%- if edge[0] == tool.id %}
+            {%- assign nt = site.data.tools | where: "id", edge[1] | first %}
+            {%- if next_names == "" %}{% assign next_names = nt.name %}{% else %}{% assign next_names = next_names | append: ", " | append: nt.name %}{% endif %}
+          {%- endif %}
+        {%- endfor %}
+        <li data-tool="{{ tool.id }}">
+          <a href="{{ tool.demo | relative_url }}">{% include tool-icon.html id=tool.id size=22 %}<span>{{ tool.name }}</span></a>
+          {%- if next_names != "" %}
+          <span class="tool-flow__next">Then: {{ next_names }}</span>
+          {%- endif %}
+        </li>
+      {%- endfor %}
+      </ul>
+    </li>
+  {%- endfor %}
+  </ol>
+</figure>
+{%- endif -%}

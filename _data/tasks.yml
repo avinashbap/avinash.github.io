@@ -1,0 +1,21 @@
+# The task picker at the top of the Tools page ("What are you trying to do?").
+# Each task shows its tools (ids from tools.yml), 2 to 5 of them.
+# The id is used in links such as /tools/#task=plan-a-release.
+- id: write-better-stories
+  label: Write better stories
+  tools: [notes-to-stories, story-checker, story-splitter, acceptance-criteria-generator, persona]
+- id: plan-a-release
+  label: Plan a release
+  tools: [prioritization, roadmap, sprint-capacity, gantt-chart, risk-register]
+- id: run-a-workshop
+  label: Run a workshop
+  tools: [interview-questions, notes-to-stories, story-map, persona]
+- id: map-whos-involved
+  label: Map who's involved
+  tools: [stakeholder-map, raci-chart, persona]
+- id: check-data-or-ai-results
+  label: Check data or AI results
+  tools: [ai-accuracy-explainer, compare-exports, decision-table-builder, plain-edi]
+- id: share-and-report
+  label: Share and report
+  tools: [release-notes, text-diagram, traceability-matrix, backlog-wait, usage-review-sorter]

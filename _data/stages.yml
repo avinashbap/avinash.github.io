@@ -1,0 +1,16 @@
+# The four stages the tools are grouped into, in order, in the same words as
+# apps/shared/workspace.js (STAGES). Each tool in tools.yml has a `stage` that
+# is one of these ids. Used by the Tools page (/tools/), the "How the tools
+# connect" diagram (_includes/tool-flow.html) and the home page.
+- id: discover
+  label: Discover
+  hint: Who is involved and what they need
+- id: define
+  label: Define
+  hint: Clear stories, rules and diagrams
+- id: plan
+  label: Plan
+  hint: Order, map, schedule and staff the work
+- id: deliver
+  label: Deliver
+  hint: Trace, release, review and measure

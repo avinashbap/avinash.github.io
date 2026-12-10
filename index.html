@@ -13,6 +13,46 @@ layout: default
   </div>
 </section>
 
+{%- comment -%} Three ways in: the latest article, a first tool, the glossary {%- endcomment %}
+{%- assign latest = site.posts.first %}
+{%- assign start_tool = site.data.tools | where: "id", "notes-to-stories" | first %}
+<nav class="entry-tiles" aria-label="Where to start">
+  <ul class="entry-tiles__list">
+    {%- if latest %}
+    <li>
+      <a class="entry-tile" href="{{ latest.url | relative_url }}">
+        <span class="entry-tile__icon">{% include tool-icon.html id="book" size=26 %}</span>
+        <span class="entry-tile__kicker">Read</span>
+        <span class="entry-tile__title">{{ latest.title | smartify }}</span>
+        <span class="entry-tile__meta">Latest article, {% include reading-time.html content=latest.content %}</span>
+      </a>
+    </li>
+    {%- endif %}
+    <li>
+      <a class="entry-tile" href="{{ start_tool.demo | relative_url }}">
+        <span class="entry-tile__icon">{% include tool-icon.html id=start_tool.id size=26 %}</span>
+        <span class="entry-tile__kicker">Use a tool</span>
+        <span class="entry-tile__title">{{ start_tool.name }}</span>
+        <span class="entry-tile__meta">{{ start_tool.tagline }} Free, in your browser.</span>
+      </a>
+    </li>
+    <li>
+      <a class="entry-tile" href="{{ '/glossary/' | relative_url }}">
+        <span class="entry-tile__icon">{% include tool-icon.html id="glossary" size=26 %}</span>
+        <span class="entry-tile__kicker">Learn a term</span>
+        <span class="entry-tile__title">The glossary</span>
+        <span class="entry-tile__meta">
+        {%- assign shown_terms = 0 %}
+        {%- assign term_names = "user-story,acceptance-criteria,decision-table" | split: "," %}
+        {%- for name in term_names %}
+          {%- assign wanted = '/glossary/' | append: name | append: '/' %}
+          {%- for term in site.glossary %}{% if term.url == wanted %}{% if shown_terms > 0 %}, {% endif %}{{ term.title }}{% assign shown_terms = shown_terms | plus: 1 %}{% endif %}{% endfor %}
+        {%- endfor %} and {{ site.glossary.size | minus: shown_terms }} more</span>
+      </a>
+    </li>
+  </ul>
+</nav>
+
 <p class="intro">
   I lead business analysis for ERP and e-commerce modernization, and I spent the
   first part of my career building US healthcare software. Here I write
@@ -26,21 +66,40 @@ layout: default
   <p class="home-tools__lede">Small tools for everyday analysis work. They run in your browser, and nothing you paste is uploaded.</p>
   <ul class="home-tools__list">
     {%- for tool in site.data.tools %}{% if tool.featured %}
+    {%- assign steps = site.data.tool_steps[tool.id] %}
     <li>
       <a class="home-tool" href="{{ tool.demo | relative_url }}">
+        {%- if steps %}
+        {%- assign base = '/assets/images/tools/steps/' | append: tool.id %}
+        <span class="home-tool__steps">
+          {%- for label in steps %}
+          <picture>
+            <source type="image/webp" srcset="{{ base | append: '-' | append: forloop.index | append: '.webp' | relative_url }}">
+            <img class="home-tool__shot home-tool__frame home-tool__frame--{{ forloop.index }}" src="{{ base | append: '-' | append: forloop.index | append: '.png' | relative_url }}" alt="" width="600" height="450" loading="lazy">
+          </picture>
+          {%- endfor %}
+        </span>
+        {%- else %}
         {%- assign webp = tool.image | replace: '/tools/', '/tools/webp/' | remove: '.png' %}
         <picture>
           <source type="image/webp" srcset="{{ webp | append: '-400.webp' | relative_url }}">
           <img class="home-tool__shot" src="{{ tool.image | relative_url }}" alt="" width="1200" height="900" loading="lazy">
         </picture>
+        {%- endif %}
         <span class="home-tool__body">
-          <span class="home-tool__name">{{ tool.name }}</span>
+          <span class="home-tool__name">{% include tool-icon.html id=tool.id size=20 %}{{ tool.name }}</span>
           <span class="home-tool__tagline">{{ tool.tagline }}</span>
+          {%- if steps %}
+          <span class="home-tool__how">How it works:
+            {%- for label in steps %} <span class="home-tool__step home-tool__step--{{ forloop.index }}">{{ forloop.index }}. {{ label }}</span>{% unless forloop.last %}<span class="visually-hidden">,</span>{% endunless %}{% endfor %}
+          </span>
+          {%- endif %}
         </span>
       </a>
     </li>
     {%- endif %}{% endfor %}
   </ul>
+  {% include tool-flow.html compact=true %}
   <p class="home-tools__all"><a href="{{ '/tools/' | relative_url }}">See all {{ site.data.tools.size }} free tools</a></p>
 </section>
 
@@ -52,6 +111,7 @@ layout: default
     <li>
       <a class="post-list__title" href="{{ post.url | relative_url }}">{{ post.title | smartify }}</a>
       <p class="meta">
+        {%- if post.tags.first %}<span class="meta__topic">{% include topic-icon.html topic=post.tags.first size=16 %}{{ post.tags.first }}</span> {% endif %}
         <time datetime="{{ post.date | date_to_xmlschema }}">{{ post.date | date: "%-d %B %Y" }}</time>,
         {% include reading-time.html content=post.content %}
       </p>

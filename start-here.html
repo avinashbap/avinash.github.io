@@ -22,6 +22,11 @@ themes:
   rollouts go better.
 </p>
 
+<p class="reading-note" id="reading-note" hidden>
+  {% include tool-icon.html id="check" size=18 %}
+  Articles you open get a tick, and you can tick them yourself. The ticks are kept in this browser only.
+</p>
+
 {%- for theme in page.themes %}
 {%- assign theme_posts = "" | split: "" -%}
 {%- for post in site.posts -%}
@@ -29,16 +34,20 @@ themes:
 {%- endfor -%}
 {%- if theme_posts.size > 0 %}
 <section class="theme" aria-labelledby="theme-{{ forloop.index }}">
-  <h2 id="theme-{{ forloop.index }}">{{ theme.title }}</h2>
+  <h2 class="theme__title" id="theme-{{ forloop.index }}"><span class="theme__icon">{% include topic-icon.html topic=theme.tag size=26 %}</span>{{ theme.title }}</h2>
   <p>{{ theme.blurb }}</p>
-  <ul class="post-list">
-    {%- for post in theme_posts %}
-    <li>
+  {%- comment -%} Oldest first, so the cards read in order {%- endcomment %}
+  <ol class="post-list reading-list">
+    {%- for post in theme_posts reversed %}
+    <li class="reading-card" data-read-card="{{ post.url | relative_url }}">
+      <span class="reading-card__num" aria-hidden="true">{{ forloop.index }}</span>
       <a class="post-list__title" href="{{ post.url | relative_url }}">{{ post.title | smartify }}</a>
+      <p class="meta">{% include reading-time.html content=post.content %}</p>
       <p class="excerpt">{{ post.description | default: post.excerpt | strip_html | truncatewords: 28 | smartify }}</p>
+      <button type="button" class="reading-card__toggle" aria-pressed="false" hidden><span class="reading-card__box">{% include tool-icon.html id="check" size=16 %}</span>Read<span class="visually-hidden">: {{ post.title | smartify }}</span></button>
     </li>
     {%- endfor %}
-  </ul>
+  </ol>
 </section>
 {%- endif -%}
 {%- endfor %}
@@ -70,3 +79,5 @@ themes:
 <p>
   Questions or ideas for a topic? <a href="{{ site.linkedin }}">Message me on LinkedIn</a>.
 </p>
+
+<script src="{{ '/assets/js/reading.js' | relative_url }}?v={{ site.time | date: '%s' }}" defer></script>

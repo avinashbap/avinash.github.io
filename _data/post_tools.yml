@@ -1,0 +1,43 @@
+# "Put this into practice" at the end of an article: one or two tools for it.
+# Keyed by the post's slug (its file name without the date). A post that isn't
+# listed shows no strip.
+#
+#   id      a tool id from tools.yml
+#   sample  optional: a sample id the tool knows (from apps/<id>/src/samples.js).
+#           The link then opens that example, as /apps/<id>/#sample=<sample>.
+#   line    one short line on why this tool fits the article
+legacy-modernization-usage-review:
+  - id: usage-review-sorter
+    sample: order-system
+    line: Sort the screens, reports and jobs of an old system into migrate, redesign, automate or retire.
+  - id: compare-exports
+    sample: customers
+    line: Check that the new system's data matches the old one, row by row.
+why-our-ba-backlog-kept-growing:
+  - id: backlog-wait
+    sample: sign-off
+    line: See how long stories wait for a decision, and whether the queue is growing.
+  - id: story-checker
+    sample: online-shop
+    line: Check stories before refinement, so fewer questions arrive mid-sprint.
+ai-features-around-decisions:
+  - id: decision-table-builder
+    sample: late-orders
+    line: Write the decision as rules, and see which ones a person decides and which the AI recommends.
+  - id: ai-accuracy-explainer
+    sample: late-orders
+    line: Explain what an AI test result means for the people who'll rely on it.
+ai-agent-shortcuts-root-causes:
+  - id: risk-register
+    sample: system-migration
+    line: List what could go wrong, how likely it is and who watches for it.
+  - id: acceptance-criteria-generator
+    sample: online-order
+    line: Turn limits and rules into scenarios that test the unhappy paths too.
+how-to-write-acceptance-criteria:
+  - id: acceptance-criteria-generator
+    sample: online-order
+    line: Type a story and its rules, and get Given/When/Then scenarios, edges included.
+  - id: story-checker
+    sample: online-shop
+    line: Check a story and its criteria for vague words, size and missing pieces.

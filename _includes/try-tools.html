@@ -8,7 +8,7 @@
   {%- if tool.pages contains page.url %}
     <li>
       <a class="try-tool" href="{{ tool.demo | relative_url }}">
-        <span class="try-tool__name">{{ tool.name }}</span>
+        <span class="try-tool__name">{% include tool-icon.html id=tool.id size=22 %}{{ tool.name }}</span>
         <span class="try-tool__tagline">{{ tool.tagline }} It runs in your browser, and nothing you paste is uploaded.</span>
         <span class="try-tool__go" aria-hidden="true">Open the tool &rarr;</span>
       </a>
