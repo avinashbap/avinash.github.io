@@ -1,0 +1,65 @@
+---
+layout: null
+sitemap: false
+---
+{%- comment -%}
+  The sitemap for search engines. It replaces the one jekyll-sitemap would
+  write (the plugin steps aside when this file exists), because the plugin
+  dated glossary terms and the tools with the time of each build. Every
+  publish then told Google that all of them had changed, and Google learns
+  to ignore dates like that for the whole site.
+
+  Here a page only gets a <lastmod> date when it has a real one:
+  - articles: last_modified_at, or the date they were published
+  - glossary terms and pages: last_modified_at, when it's set in the file
+  - tools: `updated` in _data/tools.yml (change it when a tool changes)
+  - downloads (PDFs): no date
+  Pages with `sitemap: false` are left out, as before.
+{%- endcomment -%}
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+{%- assign build_time = site.time | date_to_xmlschema %}
+{%- assign collections = site.collections | where_exp: "c", "c.output != false" %}
+{%- for collection in collections %}
+  {%- assign docs = collection.docs | where_exp: "d", "d.sitemap != false" %}
+  {%- for doc in docs %}
+  <url>
+    <loc>{{ doc.url | replace: "/index.html", "/" | absolute_url | xml_escape }}</loc>
+    {%- if doc.last_modified_at %}
+    <lastmod>{{ doc.last_modified_at | date_to_xmlschema }}</lastmod>
+    {%- else %}
+      {%- assign published = doc.date | date_to_xmlschema %}
+      {%- comment -%} A document with no date of its own gets the build time. {%- endcomment -%}
+      {%- if doc.date and published != build_time %}
+    <lastmod>{{ published }}</lastmod>
+      {%- endif %}
+    {%- endif %}
+  </url>
+  {%- endfor %}
+{%- endfor %}
+{%- assign pages = site.html_pages | where_exp: "p", "p.sitemap != false" | where_exp: "p", "p.url != '/404.html'" %}
+{%- for p in pages %}
+  <url>
+    <loc>{{ p.url | replace: "/index.html", "/" | absolute_url | xml_escape }}</loc>
+    {%- if p.last_modified_at %}
+    <lastmod>{{ p.last_modified_at | date_to_xmlschema }}</lastmod>
+    {%- endif %}
+  </url>
+{%- endfor %}
+{%- for tool in site.data.tools %}
+  {%- if tool.demo contains "/apps/" %}
+  <url>
+    <loc>{{ tool.demo | absolute_url | xml_escape }}</loc>
+    {%- if tool.updated %}
+    <lastmod>{{ tool.updated | date_to_xmlschema }}</lastmod>
+    {%- endif %}
+  </url>
+  {%- endif %}
+{%- endfor %}
+{%- assign downloads = site.static_files | where_exp: "f", "f.extname == '.pdf'" %}
+{%- for file in downloads %}
+  <url>
+    <loc>{{ file.path | absolute_url | xml_escape }}</loc>
+  </url>
+{%- endfor %}
+</urlset>

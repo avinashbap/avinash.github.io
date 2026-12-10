@@ -61,12 +61,15 @@ Create `_glossary/term-name.md`:
 ---
 title: "Term name"
 description: "One sentence that defines it."
+date: 2026-12-20 10:00:00 +0530
 related: [post-slug, another-post-slug]
 see_also: [other-term, another-term]
 ---
 
 A few short paragraphs explaining the term.
 ```
+
+Set `date` to the day you add the term. Without it, Jekyll dates the term with the time of each build, and search engines would read every publish as a new version. When you change a term's text later, add `last_modified_at:` with that day's date and time.
 
 ## Adding a tool
 

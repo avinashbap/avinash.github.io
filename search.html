@@ -4,6 +4,9 @@ title: Search
 description: Search every article, glossary term, template and free tool on avinashba.com.
 permalink: /search/
 sitemap: false
+# Search engines shouldn't list a site's own search results; the pages they
+# point to are listed instead. "follow" still lets them use the links.
+noindex: true
 ---
 {%- comment -%}
   Search runs in the browser (assets/js/search.js) over the list below, which

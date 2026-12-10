@@ -1,6 +1,7 @@
 ---
 title: Acceptance criteria
 description: The conditions a piece of work must meet before the business accepts it as done.
+date: 2026-12-08 21:08:27 +0530
 related: [ai-features-around-decisions, why-our-ba-backlog-kept-growing]
 see_also: [user-story, definition-of-ready, decision-table]
 ---

@@ -1,6 +1,7 @@
 ---
 title: Definition of Ready
 description: A team's shared checklist for when a backlog item is clear enough to start work on in a sprint.
+date: 2026-12-08 21:08:27 +0530
 related: [why-our-ba-backlog-kept-growing]
 see_also: [acceptance-criteria, backlog-refinement, spike]
 ---

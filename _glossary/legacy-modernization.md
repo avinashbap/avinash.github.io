@@ -1,6 +1,7 @@
 ---
 title: Legacy modernization
 description: Updating or replacing older systems that a business still depends on, while keeping the business running.
+date: 2026-12-08 21:08:27 +0530
 related: [legacy-modernization-usage-review]
 see_also: [usage-review, gap-analysis, human-in-the-loop]
 ---

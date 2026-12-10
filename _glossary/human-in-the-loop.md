@@ -1,6 +1,7 @@
 ---
 title: Human in the loop
 description: A design where a person reviews, approves or corrects an AI system's output before it takes effect, and those decisions feed back into the system.
+date: 2026-12-08 21:08:27 +0530
 related: [ai-features-around-decisions, legacy-modernization-usage-review]
 see_also: [precision-and-recall, uml-sequence-diagram, decision-table]
 ---

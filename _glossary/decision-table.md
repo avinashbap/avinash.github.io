@@ -1,6 +1,7 @@
 ---
 title: Decision table
 description: A table where each row is a combination of conditions and the outcome that follows, so business rules can be read, checked and tested.
+date: 2026-12-08 21:08:27 +0530
 related: [ai-features-around-decisions]
 see_also: [acceptance-criteria, human-in-the-loop, precision-and-recall]
 ---

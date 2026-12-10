@@ -1,6 +1,7 @@
 ---
 title: User story
 description: A short description of something a user needs, written from their point of view, used to plan and discuss work in agile teams.
+date: 2026-12-08 21:08:27 +0530
 related: [why-our-ba-backlog-kept-growing]
 see_also: [acceptance-criteria, definition-of-ready, backlog-refinement]
 ---

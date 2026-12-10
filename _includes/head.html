@@ -15,5 +15,8 @@
 {%- endif %}
 <link rel="alternate" type="text/plain" title="Site summary for AI assistants" href="{{ '/llms.txt' | relative_url }}">
 {% feed_meta %}
+{%- if page.noindex %}
+<meta name="robots" content="noindex, follow">
+{%- endif %}
 {% seo %}
 {% include integrations-head.html %}

@@ -1,6 +1,7 @@
 ---
 title: Gap analysis
 description: Comparing how things work today with how they need to work, and listing what has to change to close the difference.
+date: 2026-12-08 21:08:27 +0530
 related: [legacy-modernization-usage-review]
 see_also: [usage-review, requirements-traceability-matrix, legacy-modernization]
 ---

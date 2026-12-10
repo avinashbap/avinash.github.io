@@ -1,6 +1,7 @@
 ---
 title: Precision and recall
 description: Two measures of how well an AI system flags the right things. Precision is how many of its flags are correct, and recall is how many of the real cases it catches.
+date: 2026-12-08 21:08:27 +0530
 related: [ai-features-around-decisions]
 see_also: [human-in-the-loop, acceptance-criteria, decision-table]
 ---

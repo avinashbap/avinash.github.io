@@ -1,6 +1,7 @@
 ---
 title: Usage review
 description: A structured look at how each screen, report and job in an existing system is actually used, done before deciding what to rebuild.
+date: 2026-12-08 21:08:27 +0530
 related: [legacy-modernization-usage-review]
 see_also: [legacy-modernization, gap-analysis, continuous-discovery]
 ---

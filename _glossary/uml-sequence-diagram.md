@@ -1,6 +1,7 @@
 ---
 title: UML sequence diagram
 description: A diagram showing how people and systems exchange messages over time, step by step from top to bottom.
+date: 2026-12-08 21:08:27 +0530
 related: [ai-features-around-decisions]
 see_also: [uml-state-diagram, human-in-the-loop, user-story]
 ---

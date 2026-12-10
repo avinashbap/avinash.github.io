@@ -1,6 +1,7 @@
 ---
 title: Backlog refinement
 description: The ongoing work of clarifying, splitting, estimating and ordering backlog items so the next ones are ready to build.
+date: 2026-12-08 21:08:27 +0530
 related: [why-our-ba-backlog-kept-growing]
 see_also: [definition-of-ready, user-story, littles-law]
 ---

@@ -1,6 +1,7 @@
 ---
 title: Little's Law
 description: A queueing rule that links how much work is waiting, how fast it's finished, and how long each item waits.
+date: 2026-12-08 21:08:27 +0530
 related: [why-our-ba-backlog-kept-growing]
 see_also: [backlog-refinement, definition-of-ready, spike]
 ---

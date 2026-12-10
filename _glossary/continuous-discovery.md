@@ -1,6 +1,7 @@
 ---
 title: Continuous discovery
 description: A habit of learning from customers in small, regular research activities, rather than gathering requirements once at the start.
+date: 2026-12-08 21:08:27 +0530
 related: []
 see_also: [user-story, usage-review, acceptance-criteria]
 ---

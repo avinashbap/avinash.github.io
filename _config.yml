@@ -32,6 +32,9 @@ social:
   name: Avinash Palakurthy
   links:
     - https://www.linkedin.com/in/avinash-palakurthy/
+    - https://github.com/avinashbap
+    - https://medium.com/@avinash17409
+    - https://avinashba.substack.com/
 
 # Optional: an X (Twitter) username without the @, for link previews there.
 # twitter:
@@ -133,6 +136,10 @@ defaults:
       type: glossary
     values:
       layout: term
+      # Definitions, not blog posts: without this, jekyll-seo-tag calls every
+      # dated page a BlogPosting. The term layout adds its own DefinedTerm data.
+      seo:
+        type: WebPage
 
 exclude:
   - tools

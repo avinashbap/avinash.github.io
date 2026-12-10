@@ -1,6 +1,7 @@
 ---
 title: UML state diagram
 description: A diagram showing the states something can be in, such as an order or a request, and the events that move it from one state to another.
+date: 2026-12-08 21:08:27 +0530
 related: [ai-features-around-decisions]
 see_also: [uml-sequence-diagram, acceptance-criteria, user-story]
 ---

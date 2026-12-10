@@ -1,6 +1,7 @@
 ---
 title: Spike
 description: A short, time-boxed piece of research to answer a question or reduce uncertainty before committing to build something.
+date: 2026-12-08 21:08:27 +0530
 related: [why-our-ba-backlog-kept-growing]
 see_also: [definition-of-ready, backlog-refinement, legacy-modernization]
 ---

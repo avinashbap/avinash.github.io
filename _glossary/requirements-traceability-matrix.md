@@ -1,6 +1,7 @@
 ---
 title: Requirements traceability matrix
 description: A table linking each requirement to where it came from and to the designs, tests and changes that relate to it.
+date: 2026-12-08 21:08:27 +0530
 related: []
 see_also: [acceptance-criteria, gap-analysis, user-story]
 ---
