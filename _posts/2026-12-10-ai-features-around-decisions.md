@@ -7,6 +7,7 @@ tags:
   - Business analysis
   - Product ownership
 image: /assets/images/posts/ai-features-around-decisions.png
+linkedin_url: https://www.linkedin.com/feed/update/urn:li:activity:7536653969075437568/
 ---
 
 Almost every business application now has an AI feature on its roadmap, and it very often starts as a chat window: ask anything about your data, and get an answer.
