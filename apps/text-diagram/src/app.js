@@ -13,6 +13,8 @@
 
   const T = window.TextDiagram;
   const W = window.AvinashWorkspace || null;
+  // Draws the diagram on screen to a PNG (../shared/image.js).
+  const Img = window.AvinashImage || null;
   const TOOL = "text-diagram";
   const $ = (id) => document.getElementById(id);
   const input = $("source");
@@ -119,13 +121,21 @@
   });
 
   // The direction lives in the text, so it travels with copies and links.
-  // The menu rewrites the "direction" line, adding one if needed.
+  // The menu rewrites the "direction" line, adding one if needed. In a
+  // flowchart it goes after the "flowchart" line, which then says no
+  // direction of its own.
   direction.addEventListener("change", () => {
     const line = `direction ${direction.value === "TB" ? "top-to-bottom" : "left-to-right"}`;
     const lines = input.value.split("\n");
     const at = lines.findIndex((l) => /^\s*direction\b/i.test(l));
     if (at >= 0) lines[at] = line;
-    else {
+    else if (parsed && parsed.type === "flowchart") {
+      // Without a "flowchart" line, one goes at the top with the direction,
+      // so the text still reads as a flowchart.
+      const header = lines.findIndex((l) => /^\s*flowchart\b/i.test(l));
+      if (header >= 0) lines.splice(header, 1, "flowchart", line);
+      else lines.splice(0, 0, "flowchart", line);
+    } else {
       const header = lines.findIndex((l) => /^\s*state\s*diagram/i.test(l));
       lines.splice(header + 1, 0, line);
     }
@@ -143,6 +153,14 @@
 
   $("download-png").addEventListener("click", downloadPng);
   $("copy-image").addEventListener("click", copyImage);
+
+  // The diagram on screen as Mermaid text, for wikis and other tools that
+  // draw Mermaid. Plain text on the clipboard, with the same fallback as
+  // Copy text.
+  $("copy-mermaid").addEventListener("click", (e) => {
+    if (!good) return tell("There is no diagram to copy yet.", "warn");
+    copyText(T.toMermaid(good.diagram), e.currentTarget, "Copied the diagram as Mermaid text. Paste it wherever Mermaid diagrams are drawn.");
+  });
 
   for (const button of document.querySelectorAll(".copy-example")) {
     button.addEventListener("click", () => copyText($(button.dataset.copy).textContent, button, "Copied the example."));
@@ -368,7 +386,8 @@
     showProblems([]);
     if (isEmpty(parsed)) {
       good = null;
-      placeholder(parsed.type === "state" ? "Add a transition, for example: [*] -> Draft" : "Add a message, for example: Customer -> Shop: Place order");
+      placeholder(parsed.type === "flowchart" ? "Add a shape, for example: step: Check the order date"
+        : parsed.type === "state" ? "Add a transition, for example: [*] -> Draft" : "Add a message, for example: Customer -> Shop: Place order");
       return say("Nothing to draw yet.");
     }
 
@@ -387,6 +406,7 @@
   }
 
   function isEmpty(d) {
+    if (d.type === "flowchart") return !d.nodes.length;
     return d.type === "state" ? !d.states.length && !d.transitions.length : !d.participants.length;
   }
 
@@ -398,13 +418,15 @@
 
   function setDownloads(on) {
     $("copy-image").disabled = !on;
+    $("copy-mermaid").disabled = !on;
     $("download-svg").disabled = !on;
     $("download-png").disabled = !on;
   }
 
   function showDirection(d) {
-    $("direction-wrap").hidden = d.type !== "state";
-    if (d.type === "state") direction.value = d.direction;
+    const has = d.type === "state" || d.type === "flowchart";
+    $("direction-wrap").hidden = !has;
+    if (has) direction.value = d.direction;
   }
 
   // Problems are listed with their line numbers. The last good diagram stays
@@ -452,7 +474,7 @@
   // Downloads
 
   function fileName(ext) {
-    const base = (good.diagram.title || `${good.diagram.type} diagram`)
+    const base = (good.diagram.title || (good.diagram.type === "flowchart" ? "flowchart" : `${good.diagram.type} diagram`))
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, "-")
       .replace(/^-+|-+$/g, "")
@@ -469,54 +491,35 @@
     setTimeout(() => URL.revokeObjectURL(url), 2000);
   }
 
-  // The PNG is drawn by the browser itself: the SVG goes into an image (as a
-  // data: address, which the page's policy allows), the image onto a canvas,
-  // and the canvas out as a PNG at twice the size, for sharp text.
+  // The PNG is the diagram on screen, drawn at twice the size for sharp
+  // text by the shared picture script, on a white background.
   function makePng() {
-    const { width, height } = good.layout;
-    const svg = T.toSvgString(good.tree);
-    return new Promise((resolve, reject) => {
-      const img = new Image();
-      img.onload = () => {
-        // Browsers refuse very large canvases, so huge diagrams get scaled less.
-        const scale = Math.max(0.25, Math.min(2, Math.sqrt(16e6 / (width * height))));
-        const canvas = h("canvas", { width: Math.ceil(width * scale), height: Math.ceil(height * scale) });
-        const ctx = canvas.getContext("2d");
-        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("no PNG"))), "image/png");
-      };
-      img.onerror = () => reject(new Error("no PNG"));
-      img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
-    });
+    const svg = view.querySelector("svg");
+    if (!Img || !svg) return Promise.reject(new Error("no PNG"));
+    return Img.toPng(svg, { scale: 2 });
   }
 
   function downloadPng() {
     if (!good) return;
     const name = fileName("png");
     makePng().then((blob) => {
-      download(blob, name);
+      Img.download(blob, name);
       tell("PNG downloaded.", "ok");
     }, () => tell("The PNG couldn't be made in this browser. Download the SVG instead.", "warn"));
   }
 
   // The same PNG, on the clipboard, for pasting into a document, slide or
-  // chat. The image is handed over as a promise, so the browser still counts
-  // the copy as part of the click.
+  // chat. Some browsers won't copy images: then the download is offered.
   function copyImage(e) {
     if (!good) return;
     const button = e.currentTarget;
-    const cant = "This browser can't copy images. Use Download PNG instead.";
-    if (typeof ClipboardItem !== "function" || !navigator.clipboard || !navigator.clipboard.write) return tell(cant, "warn");
-    let item;
-    try {
-      item = new ClipboardItem({ "image/png": makePng() });
-    } catch (err) {
-      return tell(cant, "warn");
-    }
-    navigator.clipboard.write([item]).then(() => {
+    const cant = "This browser didn't let the page copy the image. Use Download PNG instead.";
+    if (!Img || !Img.canCopy()) return tell(cant, "warn");
+    makePng().then((blob) => Img.copy(blob)).then((ok) => {
+      if (!ok) return tell(cant, "warn");
       copied(button);
       tell("Image copied. Paste it into a document, a slide or a chat.", "ok");
-    }, () => tell("The image couldn't be copied here. Use Download PNG instead.", "warn"));
+    }, () => tell("The image couldn't be made in this browser. Download the SVG instead.", "warn"));
   }
 
   // ---------------------------------------------------------------------------

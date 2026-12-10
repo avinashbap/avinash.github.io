@@ -70,7 +70,7 @@
     - Works offline
     - Open source (MIT)
   demo: /apps/decision-table-builder/
-  updated: 2026-12-10
+  updated: 2026-12-11
   repo: >-
     https://github.com/avinashbap/avinash.github.io/tree/main/apps/decision-table-builder
   image: /assets/images/tools/decision-table-builder.png
@@ -89,7 +89,7 @@
     this case.
 - id: text-diagram
   name: Text to Diagram
-  kicker: Sequence diagrams · State diagrams
+  kicker: Flowcharts · Sequence diagrams · State diagrams
   stage: define
   tagline: 'Type a few lines, get a clean diagram.'
   summary: >-
@@ -106,7 +106,7 @@
     - Works offline
     - Open source (MIT)
   demo: /apps/text-diagram/
-  updated: 2026-12-10
+  updated: 2026-12-11
   repo: >-
     https://github.com/avinashbap/avinash.github.io/tree/main/apps/text-diagram
   image: /assets/images/tools/text-diagram.png
@@ -140,7 +140,7 @@
     - Works offline
     - Open source (MIT)
   demo: /apps/backlog-wait/
-  updated: 2026-12-10
+  updated: 2026-12-11
   repo: >-
     https://github.com/avinashbap/avinash.github.io/tree/main/apps/backlog-wait
   image: /assets/images/tools/backlog-wait.png
@@ -206,7 +206,7 @@
     - Works offline
     - Open source (MIT)
   demo: /apps/usage-review-sorter/
-  updated: 2026-12-10
+  updated: 2026-12-11
   repo: >-
     https://github.com/avinashbap/avinash.github.io/tree/main/apps/usage-review-sorter
   image: /assets/images/tools/usage-review-sorter.png
@@ -241,7 +241,7 @@
     - Works offline
     - Open source (MIT)
   demo: /apps/compare-exports/
-  updated: 2026-12-10
+  updated: 2026-12-11
   repo: >-
     https://github.com/avinashbap/avinash.github.io/tree/main/apps/compare-exports
   image: /assets/images/tools/compare-exports.png
@@ -295,7 +295,7 @@
     - Works offline
     - Open source (MIT)
   demo: /apps/traceability-matrix/
-  updated: 2026-12-10
+  updated: 2026-12-11
   repo: >-
     https://github.com/avinashbap/avinash.github.io/tree/main/apps/traceability-matrix
   image: /assets/images/tools/traceability-matrix.png
@@ -322,7 +322,7 @@
     - Works offline
     - Open source (MIT)
   demo: /apps/stakeholder-map/
-  updated: 2026-12-10
+  updated: 2026-12-11
   repo: >-
     https://github.com/avinashbap/avinash.github.io/tree/main/apps/stakeholder-map
   image: /assets/images/tools/stakeholder-map.png
@@ -347,7 +347,7 @@
     - Works offline
     - Open source (MIT)
   demo: /apps/raci-chart/
-  updated: 2026-12-10
+  updated: 2026-12-11
   repo: >-
     https://github.com/avinashbap/avinash.github.io/tree/main/apps/raci-chart
   image: /assets/images/tools/raci-chart.png
@@ -399,7 +399,7 @@
     - Works offline
     - Open source (MIT)
   demo: /apps/story-map/
-  updated: 2026-12-10
+  updated: 2026-12-11
   repo: >-
     https://github.com/avinashbap/avinash.github.io/tree/main/apps/story-map
   image: /assets/images/tools/story-map.png
@@ -412,7 +412,7 @@
     User Story Map with its built-in example loaded.
 - id: prioritization
   name: Prioritization Calculator
-  kicker: Backlog · Prioritization
+  kicker: Backlog · Prioritization · Weighted scoring
   stage: plan
   tagline: 'Rank your backlog, and see why.'
   summary: >-
@@ -425,7 +425,7 @@
     - Works offline
     - Open source (MIT)
   demo: /apps/prioritization/
-  updated: 2026-12-10
+  updated: 2026-12-11
   repo: >-
     https://github.com/avinashbap/avinash.github.io/tree/main/apps/prioritization
   image: /assets/images/tools/prioritization.png
@@ -450,7 +450,7 @@
     - Works offline
     - Open source (MIT)
   demo: /apps/roadmap/
-  updated: 2026-12-10
+  updated: 2026-12-11
   repo: >-
     https://github.com/avinashbap/avinash.github.io/tree/main/apps/roadmap
   image: /assets/images/tools/roadmap.png
@@ -475,7 +475,7 @@
     - Works offline
     - Open source (MIT)
   demo: /apps/sprint-capacity/
-  updated: 2026-12-10
+  updated: 2026-12-11
   repo: >-
     https://github.com/avinashbap/avinash.github.io/tree/main/apps/sprint-capacity
   image: /assets/images/tools/sprint-capacity.png
@@ -525,7 +525,7 @@
     - Works offline
     - Open source (MIT)
   demo: /apps/risk-register/
-  updated: 2026-12-10
+  updated: 2026-12-11
   repo: >-
     https://github.com/avinashbap/avinash.github.io/tree/main/apps/risk-register
   image: /assets/images/tools/risk-register.png
@@ -550,7 +550,7 @@
     - Works offline
     - Open source (MIT)
   demo: /apps/gantt-chart/
-  updated: 2026-12-10
+  updated: 2026-12-11
   repo: >-
     https://github.com/avinashbap/avinash.github.io/tree/main/apps/gantt-chart
   image: /assets/images/tools/gantt-chart.png
@@ -563,7 +563,7 @@
     Gantt Chart Maker with its built-in example loaded.
 - id: interview-questions
   name: Interview Question Builder
-  kicker: Elicitation · Workshops
+  kicker: Elicitation · Workshops · Meeting mode
   stage: discover
   tagline: 'Plan the questions for a requirements meeting.'
   summary: >-
@@ -576,7 +576,7 @@
     - Works offline
     - Open source (MIT)
   demo: /apps/interview-questions/
-  updated: 2026-12-10
+  updated: 2026-12-11
   repo: >-
     https://github.com/avinashbap/avinash.github.io/tree/main/apps/interview-questions
   image: /assets/images/tools/interview-questions.png
@@ -626,7 +626,7 @@
     - Works offline
     - Open source (MIT)
   demo: /apps/persona/
-  updated: 2026-12-10
+  updated: 2026-12-11
   repo: >-
     https://github.com/avinashbap/avinash.github.io/tree/main/apps/persona
   image: /assets/images/tools/persona.png

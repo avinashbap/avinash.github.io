@@ -61,7 +61,7 @@
     <ol class="how-to" aria-label="How to use it">
       <li><strong>Add your tasks.</strong> Type them in, one per row, or paste them from a spreadsheet.</li>
       <li><strong>Link the tasks that wait.</strong> Put the task it waits for in Depends on, and it moves to start after that one ends.</li>
-      <li><strong>Check the plan.</strong> Fix what the checks find, then copy or download it, save the chart as an image, or print it.</li>
+      <li><strong>Check the plan.</strong> Fix what the checks find, then copy or download it, save the chart as an SVG or PNG picture, or print it.</li>
     </ol>
     <p class="privacy" id="privacy">
       <strong>Your data stays on your computer.</strong>
@@ -130,12 +130,12 @@
       <p id="project-dates" class="setup-summary"></p>
     </div>
     <p class="hint">Each bar runs from the first to the last working day of a task. The darker part shows how much is done. Red bars are the critical path: if any of them slips, the end date slips. Diamonds are milestones, grey shading is weekends and the dashed red line is today.</p>
-    <div class="chart-wrap" id="chart-wrap"></div>
+    <div class="chart-wrap" id="chart-wrap" tabindex="0" role="region" aria-label="Gantt chart, scrolls sideways"></div>
     <div class="toolbar">
       <button type="button" id="download-svg">Download the chart as an image (SVG)</button>
     </div>
     <h3 class="section-title" id="schedule-title">The same plan as a table</h3>
-    <div class="table-wrap" id="schedule"></div>
+    <div class="table-wrap" id="schedule" tabindex="0" role="region" aria-labelledby="schedule-title"></div>
   </section>
 
   <section class="block" aria-labelledby="checks-title">
@@ -155,6 +155,7 @@
       <button type="button" id="copy">Copy</button>
       <button type="button" id="copy-formatted">Copy formatted</button>
       <button type="button" id="download">Download</button>
+      <button type="button" id="download-png">Download PNG</button>
       <button type="button" id="print">Print</button>
     </div>
     <p class="hint">The CSV has each task as you set it, then its planned start, end and working days, so it pastes back in as the same plan. Copy formatted keeps the table, with its borders and header row, when you paste into Word, Outlook, Confluence, Jira, Teams or Excel.</p>
@@ -206,6 +207,9 @@
     <p>Tell me what worked, what didn't, or what you'd like Gantt Chart Maker to do next.
       <a href="https://www.linkedin.com/in/avinash-palakurthy/">Message me on LinkedIn</a>, or <a href="https://github.com/avinashbap/avinash.github.io/issues/new?title=Gantt%20Chart%20Maker%3A%20">open an issue on GitHub</a>.
       Please don't include real company data.</p>
+    <p class="feedback__vote"><span id="feedback-vote">Was Gantt Chart Maker useful?</span>
+      <a class="feedback__answer" href="https://github.com/avinashbap/avinash.github.io/issues/new?title=Gantt+Chart+Maker%3A+useful&amp;labels=tool+feedback&amp;body=Tool%3A+Gantt+Chart+Maker%0AVerdict%3A+useful%0A%0AWhat+did+you+use+it+for%3F+%28one+line+is+plenty%29%0A%0A%0A%28Please+don%27t+include+real+company+or+customer+data.%29" aria-describedby="feedback-vote">Yes, it helped</a>
+      <a class="feedback__answer" href="https://github.com/avinashbap/avinash.github.io/issues/new?title=Gantt+Chart+Maker%3A+not+useful&amp;labels=tool+feedback&amp;body=Tool%3A+Gantt+Chart+Maker%0AVerdict%3A+not+useful%0A%0AWhat+were+you+trying+to+do%2C+and+where+did+it+get+in+the+way%3F%0A%0A%0A%28Please+don%27t+include+real+company+or+customer+data.%29" aria-describedby="feedback-vote">Not really</a></p>
   </section>
 
   <nav class="more-tools" aria-labelledby="more-tools-title">
@@ -314,6 +318,7 @@
 <!-- workspace-script:start -->
 <script src="../shared/workspace.js"></script>
 <!-- workspace-script:end -->
+<script src="../shared/image.js"></script>
 <script src="src/gantt.js"></script>
 <script src="src/samples.js"></script>
 <script src="src/app.js"></script>

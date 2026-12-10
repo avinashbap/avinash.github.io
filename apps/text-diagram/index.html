@@ -13,21 +13,21 @@
 -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'">
 <meta name="referrer" content="no-referrer">
-<title>Text to Diagram: sequence and state diagrams from plain text, privately</title>
-<meta name="description" content="Type a few lines and get a clean sequence or state diagram. Download it as SVG or PNG. Free, open source, and it runs entirely in your browser.">
+<title>Text to Diagram: flowcharts, sequence and state diagrams from plain text, privately</title>
+<meta name="description" content="Type a few lines and get a clean flowchart with swimlanes, a sequence diagram or a state diagram. Download SVG or PNG, or copy it as Mermaid. Free, open source, and it runs entirely in your browser.">
 <!-- share:start -->
 <link rel="canonical" href="https://avinashba.com/apps/text-diagram/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Avinash Palakurthy">
-<meta property="og:title" content="Text to Diagram: sequence and state diagrams from plain text, privately">
-<meta property="og:description" content="Type a few lines and get a clean sequence or state diagram. Download it as SVG or PNG. Free, open source, and it runs entirely in your browser.">
+<meta property="og:title" content="Text to Diagram: flowcharts, sequence and state diagrams from plain text, privately">
+<meta property="og:description" content="Type a few lines and get a clean flowchart with swimlanes, a sequence diagram or a state diagram. Download SVG or PNG, or copy it as Mermaid. Free, open source, and it runs entirely in your browser.">
 <meta property="og:url" content="https://avinashba.com/apps/text-diagram/">
 <meta property="og:image" content="https://avinashba.com/assets/images/tools/share/text-diagram.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="Text to Diagram: Type a few lines, get a clean diagram.">
 <meta name="twitter:card" content="summary_large_image">
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"Text to Diagram","description":"Type a few lines and get a clean sequence or state diagram. Download it as SVG or PNG. Free, open source, and it runs entirely in your browser.","url":"https://avinashba.com/apps/text-diagram/","image":"https://avinashba.com/assets/images/tools/share/text-diagram.png","applicationCategory":"BusinessApplication","operatingSystem":"Any, in a web browser","browserRequirements":"A modern web browser. Works offline.","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@type":"Person","name":"Avinash Palakurthy","url":"https://avinashba.com/about/"},"license":"https://github.com/avinashbap/avinash.github.io/blob/main/apps/text-diagram/LICENSE"}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"Text to Diagram","description":"Type a few lines and get a clean flowchart with swimlanes, a sequence diagram or a state diagram. Download SVG or PNG, or copy it as Mermaid. Free, open source, and it runs entirely in your browser.","url":"https://avinashba.com/apps/text-diagram/","image":"https://avinashba.com/assets/images/tools/share/text-diagram.png","applicationCategory":"BusinessApplication","operatingSystem":"Any, in a web browser","browserRequirements":"A modern web browser. Works offline.","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@type":"Person","name":"Avinash Palakurthy","url":"https://avinashba.com/about/"},"license":"https://github.com/avinashbap/avinash.github.io/blob/main/apps/text-diagram/LICENSE"}</script>
 <!-- share:end -->
 <!-- fonts:start -->
 <link rel="preload" href="../../assets/fonts/literata-latin-normal.woff2" as="font" type="font/woff2" crossorigin>
@@ -58,11 +58,11 @@
   <div class="wrap">
     <p class="brand">Text to Diagram</p>
     <h1>Turn a few lines of text into a diagram</h1>
-    <p class="lede">Type a few lines and get a clean sequence or state diagram, privately, in your browser.</p>
+    <p class="lede">Type a few lines and get a clean flowchart, sequence diagram or state diagram, privately, in your browser.</p>
     <ol class="how-to" aria-label="How to use it">
-      <li><strong>Type your diagram.</strong> Write one line per arrow in the Diagram text box, or pick a sample or a template from Try a sample.</li>
+      <li><strong>Type your diagram.</strong> Write one line per arrow or step in the Diagram text box, or pick a sample or a template from Try a sample.</li>
       <li><strong>Check the picture.</strong> It redraws as you type, and lists any mistakes by line.</li>
-      <li><strong>Download or share it.</strong> Press Download SVG or Download PNG, or Share at the top of the page to send a link.</li>
+      <li><strong>Download or share it.</strong> Press Copy image, Download PNG or Download SVG, Copy as Mermaid for wikis and other tools, or Share at the top of the page to send a link.</li>
     </ol>
     <p class="privacy" id="privacy">
       <strong>Your data stays on your computer.</strong>
@@ -118,6 +118,7 @@
               <option value="TB">Top to bottom</option>
             </select>
           </span>
+          <button type="button" id="copy-mermaid" disabled>Copy as Mermaid</button>
           <button type="button" id="copy-image" disabled>Copy image</button>
           <button type="button" id="download-svg" disabled>Download SVG</button>
           <button type="button" id="download-png" disabled>Download PNG</button>
@@ -252,6 +253,84 @@ Waiting -> [*]</code></pre>
           <button type="button" class="copy-example" data-copy="ex-direction" aria-label="Copy the names and direction example">Copy</button></div>
       </article>
     </div>
+
+    <h3 class="help__kind">Flowcharts</h3>
+    <p class="help__intro">
+      A flowchart shows the steps of a process, the decisions in it and where each answer leads.
+      Start the text with <code>flowchart</code>. Each shape goes on its own line and joins on to the one before.
+      Swimlanes show who does each step.
+    </p>
+    <div class="cheat" role="region" aria-labelledby="cheat-title" tabindex="0">
+      <table>
+        <caption id="cheat-title">Flowchart cheat sheet</caption>
+        <thead><tr><th scope="col">Write</th><th scope="col">To get</th></tr></thead>
+        <tbody>
+          <tr><td><code>flowchart</code></td><td>The first line. Flowcharts run top to bottom; add <code>direction left-to-right</code>, or use the Direction menu, to turn them.</td></tr>
+          <tr><td><code>start: Customer asks to return an item</code></td><td>A rounded start shape. <code>start</code> on its own says Start.</td></tr>
+          <tr><td><code>step: Check the order date</code></td><td>A box for a step. A line of plain words is a step too.</td></tr>
+          <tr><td><code>decision: Within 30 days?</code></td><td>A diamond for a question</td></tr>
+          <tr><td><code>yes -&gt; step: Email a label</code></td><td>A branch from the decision above, with its label on the arrow. Any words work as the label: <code>over £100 -&gt; …</code></td></tr>
+          <tr><td><code>no -&gt; Check the order date</code></td><td>A branch back to a shape you already wrote: a loop</td></tr>
+          <tr><td><code>end: Refund sent</code></td><td>A rounded end shape. <code>end</code> on its own says End.</td></tr>
+          <tr><td><code>Email a label -&gt; step: Post it</code></td><td>Joins any shape you already wrote to another, new or old</td></tr>
+          <tr><td><code>lane Warehouse</code></td><td>A swimlane. The shapes written after it go in it, until the next <code>lane</code> line.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="help__intro">
+      After a decision's branches, the next shape joins on to every branch that is still open, so branches meet again.
+      A branch to an end shape, or back to an earlier shape, stays where it goes. Indent branches under their decision:
+      a branch belongs to the nearest decision above it with less indent.
+    </p>
+    <div class="examples">
+      <article class="example">
+        <h4>Decisions and branches</h4>
+        <p>A decision's branches each get a label. The next step continues from every open branch.</p>
+        <pre id="ex-flow-decisions"><code>flowchart
+start: Order arrives
+decision: In stock?
+  yes -> step: Pack the order
+  no -> step: Order from the supplier
+step: Send the order
+end: Delivered</code></pre>
+        <div class="example__tools"><button type="button" class="use-example" data-example="ex-flow-decisions" aria-label="Use this example: decisions and branches">Use this example</button>
+          <button type="button" class="copy-example" data-copy="ex-flow-decisions" aria-label="Copy the decisions and branches example">Copy</button></div>
+      </article>
+      <article class="example">
+        <h4>Loops back</h4>
+        <p>Name a shape you already wrote to go back to it.</p>
+        <pre id="ex-flow-loops"><code>flowchart
+start
+step: Fill in the form
+decision: Is it complete?
+  no -> step: Ask for the missing details
+  yes -> end: Form accepted
+Ask for the missing details -> Fill in the form</code></pre>
+        <div class="example__tools"><button type="button" class="use-example" data-example="ex-flow-loops" aria-label="Use this example: loops back">Use this example</button>
+          <button type="button" class="copy-example" data-copy="ex-flow-loops" aria-label="Copy the loops back example">Copy</button></div>
+      </article>
+      <article class="example">
+        <h4>Swimlanes</h4>
+        <p>One lane for each role or team. Shapes go in the lane named above them.</p>
+        <pre id="ex-flow-lanes"><code>flowchart
+lane Employee
+start: Submit a leave request
+lane Manager
+decision: Approve it?
+  yes -> step: Update the team calendar
+  no -> end: Tell the employee why
+lane Employee
+end: Book the time off</code></pre>
+        <div class="example__tools"><button type="button" class="use-example" data-example="ex-flow-lanes" aria-label="Use this example: swimlanes">Use this example</button>
+          <button type="button" class="copy-example" data-copy="ex-flow-lanes" aria-label="Copy the swimlanes example">Copy</button></div>
+      </article>
+    </div>
+
+    <h3 class="help__kind">Copy as Mermaid</h3>
+    <p class="help__intro">
+      Copy as Mermaid turns the diagram on screen, of any kind, into Mermaid text: paste it into a wiki, a pull request
+      or any other tool that draws Mermaid diagrams.
+    </p>
   </section>
 
   <section class="about" aria-labelledby="how-private">
@@ -283,6 +362,8 @@ Waiting -> [*]</code></pre>
     <ul>
       <li><strong>Sequence diagrams</strong> with participants and actors, calls and replies, self-messages, notes, numbered messages, and <code>alt</code>, <code>opt</code>, <code>loop</code>, <code>par</code>, <code>critical</code> and <code>break</code> blocks nested to any depth.</li>
       <li><strong>State diagrams</strong> with start and end dots, labeled transitions, loops back to earlier states and self-transitions. States are laid out in layers by their distance from the start, left to right or top to bottom.</li>
+      <li><strong>Flowcharts</strong> with start and end shapes, steps, yes/no decisions with their labels on the arrows, loops back, and swimlanes for each role or team, top to bottom or left to right.</li>
+      <li><strong>Copy as Mermaid</strong> gives the Mermaid text for any of the three kinds, for wikis and tools that draw Mermaid.</li>
       <li><strong>Downloads</strong> as SVG, which stays sharp at any size and opens in most drawing, slide and word-processing apps, or as PNG, a picture at twice the screen size. Copy image puts the PNG on the clipboard, ready to paste into a document, slide or chat.</li>
     </ul>
     <p class="small">
@@ -301,6 +382,9 @@ Waiting -> [*]</code></pre>
     <p>Tell me what worked, what didn't, or what you'd like Text to Diagram to do next.
       <a href="https://www.linkedin.com/in/avinash-palakurthy/">Message me on LinkedIn</a>, or <a href="https://github.com/avinashbap/avinash.github.io/issues/new?title=Text%20to%20Diagram%3A%20">open an issue on GitHub</a>.
       Please don't include real company data.</p>
+    <p class="feedback__vote"><span id="feedback-vote">Was Text to Diagram useful?</span>
+      <a class="feedback__answer" href="https://github.com/avinashbap/avinash.github.io/issues/new?title=Text+to+Diagram%3A+useful&amp;labels=tool+feedback&amp;body=Tool%3A+Text+to+Diagram%0AVerdict%3A+useful%0A%0AWhat+did+you+use+it+for%3F+%28one+line+is+plenty%29%0A%0A%0A%28Please+don%27t+include+real+company+or+customer+data.%29" aria-describedby="feedback-vote">Yes, it helped</a>
+      <a class="feedback__answer" href="https://github.com/avinashbap/avinash.github.io/issues/new?title=Text+to+Diagram%3A+not+useful&amp;labels=tool+feedback&amp;body=Tool%3A+Text+to+Diagram%0AVerdict%3A+not+useful%0A%0AWhat+were+you+trying+to+do%2C+and+where+did+it+get+in+the+way%3F%0A%0A%0A%28Please+don%27t+include+real+company+or+customer+data.%29" aria-describedby="feedback-vote">Not really</a></p>
   </section>
 
   <nav class="more-tools" aria-labelledby="more-tools-title">
@@ -409,6 +493,7 @@ Waiting -> [*]</code></pre>
 <!-- workspace-script:start -->
 <script src="../shared/workspace.js"></script>
 <!-- workspace-script:end -->
+<script src="../shared/image.js"></script>
 <script src="src/parse.js"></script>
 <script src="src/layout.js"></script>
 <script src="src/render.js"></script>

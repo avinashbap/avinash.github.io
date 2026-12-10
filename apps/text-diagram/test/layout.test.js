@@ -30,7 +30,7 @@ function assertInside(L) {
     assert.ok(box.x >= -0.01 && box.y >= -0.01 && box.x + box.w <= L.width + 0.01 && box.y + box.h <= L.height + 0.01, `${name} is outside the picture`);
   };
   for (const b of allBoxes(L)) check(b.box, b.name);
-  for (const t of L.kind === "state" ? L.transitions : L.messages) {
+  for (const t of L.kind === "flowchart" ? L.edges : L.kind === "state" ? L.transitions : L.messages) {
     for (const [x, y] of pointsOf(t.path)) check({ x, y, w: 0, h: 0 }, `a point of ${t.from} -> ${t.to}`);
   }
 }
@@ -70,6 +70,10 @@ function textBoxes(L) {
       out.push({ name: `${f.type} tab line ${f.line}`, box: f.tab.box });
       f.conditions.forEach((c, i) => out.push({ name: `${f.type} condition ${i} line ${f.line}`, box: c.box }));
     }
+  } else if (L.kind === "flowchart") {
+    for (const n of L.nodes) out.push({ name: `${n.shape} ${n.id}`, box: n.box });
+    for (const e of L.edges) if (e.labelBox) out.push({ name: `label ${e.from}->${e.to}`, box: e.labelBox });
+    for (const l of L.lanes) out.push({ name: `lane name ${l.id}`, box: l.head });
   } else {
     for (const s of L.states) out.push({ name: `state ${s.id}`, box: s.box });
     for (const dot of [L.start, L.end].filter(Boolean)) out.push({ name: dot === L.start ? "start" : "end", box: { x: dot.x - dot.r, y: dot.y - dot.r, w: 2 * dot.r, h: 2 * dot.r } });
@@ -446,4 +450,176 @@ test("par, critical and break draw as frames, and numbered messages keep their n
   assert.deepEqual(L.frames.map((f) => [f.type, f.conditions.length, f.dividers.length]), [["par", 2, 1], ["critical", 2, 1], ["break", 1, 0]]);
   assert.equal(L.messages[0].label.lines[0].text, "1. x");
   assertInside(L);
+});
+
+// ---------------------------------------------------------------------------
+// Flowcharts
+
+const RETURNS = SAMPLES.find((s) => s.id === "return-request").text;
+const SKELETON = TEMPLATES.find((t) => t.id === "flowchart-skeleton").text;
+
+// Is the point on the outline of the shape (box, pill or diamond)?
+function onOutline(node, [x, y]) {
+  const b = node.box;
+  const cx = b.x + b.w / 2;
+  const cy = b.y + b.h / 2;
+  if (node.shape === "decision") return Math.abs(Math.abs(x - cx) / (b.w / 2) + Math.abs(y - cy) / (b.h / 2) - 1) < 0.03;
+  const e = 0.7;
+  const inside = x >= b.x - e && x <= b.x + b.w + e && y >= b.y - e && y <= b.y + b.h + e;
+  if (!inside) return false;
+  if (node.shape === "step") return Math.abs(x - b.x) < e || Math.abs(x - b.x - b.w) < e || Math.abs(y - b.y) < e || Math.abs(y - b.y - b.h) < e;
+  // A pill: flat sides, and half circles at the ends.
+  const r = b.h / 2;
+  const nx = Math.min(Math.max(x, b.x + r), b.x + b.w - r);
+  return Math.abs(Math.hypot(x - nx, y - cy) - r) < e;
+}
+
+// Is the point well inside the shape?
+function insideShape(node, [x, y]) {
+  const b = node.box;
+  if (node.shape === "decision") {
+    const cx = b.x + b.w / 2;
+    const cy = b.y + b.h / 2;
+    return Math.abs(x - cx) / (b.w / 2) + Math.abs(y - cy) / (b.h / 2) < 0.95;
+  }
+  return x > b.x + 1 && x < b.x + b.w - 1 && y > b.y + 1 && y < b.y + b.h - 1;
+}
+
+function assertFlowClean(L, what) {
+  assertNoOverlaps(textBoxes(L), what);
+  assertInside(L);
+  const byId = new Map(L.nodes.map((n) => [n.id, n]));
+  for (const e of L.edges.filter((x) => !x.self)) {
+    assert.ok(onOutline(byId.get(e.from), e.path[0].slice(1)), `${what}: ${e.from}->${e.to} starts on ${e.from}`);
+    assert.ok(onOutline(byId.get(e.to), e.arrow.points[1]), `${what}: ${e.from}->${e.to} ends on ${e.to}`);
+    const pts = pointsOf(e.path);
+    for (const n of L.nodes) {
+      if (n.id !== e.from && n.id !== e.to) assert.ok(!pts.some((p) => insideShape(n, p)), `${what}: ${e.from}->${e.to} crosses ${n.id}`);
+    }
+    for (const u of L.edges) {
+      if (u !== e && u.labelBox) {
+        const b = u.labelBox;
+        assert.ok(!pts.some(([x, y]) => x > b.x + 1 && x < b.x + b.w - 1 && y > b.y + 1 && y < b.y + b.h - 1), `${what}: ${e.from}->${e.to} runs behind the label of ${u.from}->${u.to}`);
+      }
+    }
+    if (e.label) {
+      const b = e.labelBox;
+      assert.ok(pts.some(([x, y]) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h), `${what}: ${e.from}->${e.to} passes under its label`);
+    }
+  }
+}
+
+test("flowcharts run top to bottom in layers, with decisions as diamonds wider than tall", () => {
+  const L = draw("flowchart\nstart: Begin\nstep: Check\ndecision: Is it ok?\n  yes -> end: Done\n  no -> end: Stop");
+  assert.equal(L.kind, "flowchart");
+  assert.equal(L.direction, "TB");
+  assert.deepEqual(L.lanes, []);
+  const at = Object.fromEntries(L.nodes.map((n) => [n.id, n]));
+  assert.deepEqual(L.nodes.map((n) => [n.id, n.shape, n.layer]), [["begin", "start", 0], ["check", "step", 1], ["is it ok?", "decision", 2], ["done", "end", 3], ["stop", "end", 3]]);
+  assert.ok(at.check.box.y > at.begin.box.y + at.begin.box.h, "each layer is below the last");
+  assert.ok(at["is it ok?"].box.w > at["is it ok?"].box.h);
+  // A straight chain stays straight.
+  const mid = (n) => n.box.x + n.box.w / 2;
+  assert.ok(Math.abs(mid(at.begin) - mid(at.check)) < 0.5 && Math.abs(mid(at.check) - mid(at["is it ok?"])) < 0.5);
+  assertFlowClean(L, "simple");
+});
+
+test("branch labels sit on their arrows, next to the decision", () => {
+  const L = draw("flowchart\ndecision: Within 30 days?\n  yes -> step: Print the label\n  no -> end: Explain the policy");
+  const decision = L.nodes.find((n) => n.shape === "decision");
+  const yes = L.edges.find((e) => e.label && e.label.lines[0].text === "yes");
+  const no = L.edges.find((e) => e.label && e.label.lines[0].text === "no");
+  assert.ok(yes && no);
+  for (const e of [yes, no]) {
+    assert.ok(e.labelBox.y > decision.box.y + decision.box.h, "below the decision");
+    const target = L.nodes.find((n) => n.id === e.to);
+    assert.ok(e.labelBox.y + e.labelBox.h < target.box.y, "above where it goes");
+  }
+  assertFlowClean(L, "labels");
+});
+
+test("a loop back is drawn against the flow and avoids every other shape", () => {
+  const L = draw(SKELETON);
+  const back = L.edges.filter((e) => e.back).map((e) => `${e.from}>${e.to}`);
+  assert.deepEqual(back, ["ask for what's missing>do the first step"]);
+  assertFlowClean(L, "skeleton");
+});
+
+test("swimlanes are bands side by side, each holding its own shapes, with nothing overlapping", () => {
+  for (const dir of ["top-to-bottom", "left-to-right"]) {
+    const L = draw(RETURNS.replace("flowchart\n", `flowchart\ndirection ${dir}\n`));
+    const tb = dir === "top-to-bottom";
+    assert.deepEqual(L.lanes.map((l) => l.id), ["customer", "support team", "warehouse"]);
+    // Lanes don't overlap and follow each other across the flow.
+    for (let i = 1; i < L.lanes.length; i++) {
+      const a = L.lanes[i - 1].box;
+      const b = L.lanes[i].box;
+      if (tb) assert.ok(b.x >= a.x + a.w - 0.5, `${dir}: lane ${i} is beside lane ${i - 1}`);
+      else assert.ok(b.y >= a.y + a.h - 0.5, `${dir}: lane ${i} is below lane ${i - 1}`);
+    }
+    // Every shape sits inside its own lane, clear of the lane's name.
+    for (const n of L.nodes) {
+      const lane = L.lanes.find((l) => l.id === n.lane);
+      const b = lane.box;
+      assert.ok(n.box.x >= b.x && n.box.y >= b.y && n.box.x + n.box.w <= b.x + b.w && n.box.y + n.box.h <= b.y + b.h, `${dir}: ${n.id} is inside ${lane.id}`);
+      assert.ok(!overlaps(n.box, lane.head), `${dir}: ${n.id} is clear of the lane name`);
+    }
+    assertFlowClean(L, `returns ${dir}`);
+  }
+});
+
+test("shapes before the first lane go in the first lane, and an empty lane still shows", () => {
+  const L = draw("flowchart\nstart: Begin\nlane Sales\nstep: Quote\nlane Legal\nlane Finance\nstep: Invoice");
+  assert.deepEqual(L.nodes.map((n) => n.lane), ["sales", "sales", "finance"]);
+  const legal = L.lanes.find((l) => l.id === "legal");
+  assert.ok(legal.box.w > 20 && legal.box.h > 20);
+  assertFlowClean(L, "lanes");
+});
+
+test("a lane is at least as wide as its name", () => {
+  const L = draw("flowchart\nlane A department with a very long name indeed\nstep: x");
+  const lane = L.lanes[0];
+  assert.ok(lane.label.box.w <= lane.head.w);
+  assert.ok(lane.label.box.x >= lane.head.x && lane.label.box.x + lane.label.box.w <= lane.head.x + lane.head.w);
+});
+
+test("long labels wrap inside their shapes, and the text fits inside a diamond", () => {
+  const L = draw("flowchart\ndecision: Has the customer sent every receipt and the signed form?\n  yes -> step: Send the whole claim to the finance team for a final check\n  no -> end");
+  const d = L.nodes.find((n) => n.shape === "decision");
+  assert.ok(d.label.lines.length > 1);
+  const b = d.box;
+  const t = d.label.box;
+  const cx = b.x + b.w / 2;
+  const cy = b.y + b.h / 2;
+  for (const [x, y] of [[t.x, t.y], [t.x + t.w, t.y], [t.x, t.y + t.h], [t.x + t.w, t.y + t.h]]) {
+    assert.ok(Math.abs(x - cx) / (b.w / 2) + Math.abs(y - cy) / (b.h / 2) <= 1, "text corner inside the diamond");
+  }
+  assertFlowClean(L, "wrapping");
+});
+
+test("a bigger flowchart with lanes, branches and loops lays out quickly with nothing overlapping", () => {
+  let seed = 11;
+  const rand = (n) => {
+    seed = (seed * 1103515245 + 12345) % 2147483648;
+    return seed % n;
+  };
+  const lines = ["flowchart", "start"];
+  for (let i = 0; i < 30; i++) {
+    if (i % 6 === 0) lines.push(`lane Team ${(i / 6) % 3}`);
+    if (i % 5 === 2) {
+      lines.push(`decision: Question ${i}?`, `  yes -> step: Step ${i} yes`, `  no -> Step ${rand(i + 1)}`);
+    } else lines.push(`step: Step ${i}`);
+  }
+  lines.push("end");
+  for (const dir of ["TB", "LR"]) {
+    const started = Date.now();
+    const L = draw(lines.join("\n").replace("flowchart", `flowchart\ndirection ${dir}`));
+    assert.ok(Date.now() - started < 2000, "fast enough to redraw while typing");
+    assert.ok(L.lanes.length >= 2);
+    assertFlowClean(L, `big ${dir}`);
+  }
+});
+
+test("flowchart layout is repeatable", () => {
+  assert.deepEqual(layout(parse(RETURNS)), layout(parse(RETURNS)));
 });

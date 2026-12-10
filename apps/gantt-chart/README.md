@@ -11,7 +11,7 @@ List each task with a start date or a task it waits for, a length in working day
 - **The critical path**: from the task that ends last, back through the task that set each start date. Those bars are red.
 - **The chart** has a week scale, weekend shading, a today line, milestones as diamonds, progress inside each bar and arrows for the links. A table below it holds the same plan for screen readers and for copying.
 - **Checks** each have a Go to the task button that puts the cursor in the field to fix.
-- **Exports** you can copy or download: CSV for Excel (with a byte order mark so Excel reads it as UTF-8) and a Markdown table, the chart as an SVG image, and a print layout in landscape. Copy formatted pastes a bordered table into Word, Outlook, Confluence or Excel. The CSV has each task as you set it (Task, Group, Start, Working days, End, Depends on, Milestone, % done) and then its Planned start, Planned end, Planned working days and Critical, so it pastes back in as the same plan. Empty rows are left out, with `#n` links renumbered to match.
+- **Exports** you can copy or download: CSV for Excel (with a byte order mark so Excel reads it as UTF-8) and a Markdown table, the chart as an SVG image or a PNG picture (Download PNG, at twice its size on screen; a very long plan is drawn smaller to stay within what browsers can make), and a print layout in landscape. Copy formatted pastes a bordered table into Word, Outlook, Confluence or Excel. The CSV has each task as you set it (Task, Group, Start, Working days, End, Depends on, Milestone, % done) and then its Planned start, Planned end, Planned working days and Critical, so it pastes back in as the same plan. Empty rows are left out, with `#n` links renumbered to match.
 
 You can paste tasks from a spreadsheet. A header row with any of Task, Group, Start, Working days, End, Depends on, Milestone and % done is matched by name, in any order. Jira and Azure DevOps CSV exports work too: Summary or Title for the task; Epic Link, Parent, Area Path or Sprint for the group; Start date, Due date, Target Date or Finish date; Original Estimate for the length (Jira's seconds or "1w 2d", Azure DevOps's hours, 8 hours to a working day); Status or State Done or Closed for 100% done. Jira's `Custom field (…)` names and dates such as `15/Jan/27 9:00 AM` are read too. Ids and types are left out quietly; other columns get one note. Replace the plan swaps in the pasted tasks (Undo brings the old ones back); Add to the plan puts them after yours. While an example is showing, both work on your own saved plan, not the example.
 
@@ -38,7 +38,7 @@ Public holidays aren't skipped. Add a day to the tasks that cross one.
 
 ## Projects, sharing and comments
 
-The project bar at the top of the page comes from [`../shared/workspace.js`](../shared/workspace.js).
+The project bar at the top of the page comes from [`../shared/workspace.js`](../shared/workspace.js). Download PNG uses [`../shared/image.js`](../shared/image.js).
 
 - **Projects.** The plan is saved in the project chosen in the bar. My work is where a plan saved before projects existed already is. My workspace lists the plan's name and a count such as “10 tasks and 2 milestones, ends 12 Jan 2027”.
 - **Share** puts a copy of your saved plan in a link. Opening the link shows a shared copy, the way a sample is shown: it isn't saved until you change it, and the bar offers to save it as a new project or in place of your plan. A share link comes before a sample link, saved work and the example.

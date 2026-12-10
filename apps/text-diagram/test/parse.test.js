@@ -22,7 +22,7 @@ test("sample ids are unique and safe for #sample= links", () => {
   const ids = SAMPLES.map((s) => s.id);
   assert.equal(new Set(ids).size, ids.length);
   for (const id of ids) assert.match(id, /^[\w-]+$/);
-  assert.ok(SAMPLES.length >= 2 && SAMPLES.length <= 4);
+  assert.ok(SAMPLES.length >= 2 && SAMPLES.length <= 5);
 });
 
 // ---------------------------------------------------------------------------
@@ -445,7 +445,114 @@ test("Mermaid state diagram styling is skipped, and comments before the header d
 });
 
 test("other kinds of diagram are named in the message", () => {
-  const d = parse("flowchart LR\nA --> B");
+  const d = parse("graph LR\nA --> B");
   assert.equal(d.errors[0].line, 1);
-  assert.match(d.errors[0].message, /can't draw "flowchart"/);
+  assert.match(d.errors[0].message, /can't draw "graph"/);
+  assert.match(d.errors[0].message, /flowchart/);
+});
+
+// ---------------------------------------------------------------------------
+// Flowcharts
+
+const edgesOf = (d) => d.edges.map((e) => `${e.from} -> ${e.to}${e.text ? ` [${e.text}]` : ""}`);
+
+test("a flowchart: shapes join on to the one before, and branches carry labels", () => {
+  const d = parse("flowchart\nlane Customer\nstart: Customer submits a return\nstep: Check the order date\ndecision: Within 30 days?\n  yes -> step: Print the label\n  no -> end: Explain the policy");
+  assert.equal(d.type, "flowchart");
+  assert.deepEqual(d.errors, []);
+  assert.equal(d.direction, "TB");
+  assert.deepEqual(d.lanes.map((l) => [l.id, l.label, l.line]), [["customer", "Customer", 2]]);
+  assert.deepEqual(d.nodes.map((n) => [n.label, n.shape, n.lane, n.line]), [
+    ["Customer submits a return", "start", "customer", 3],
+    ["Check the order date", "step", "customer", 4],
+    ["Within 30 days?", "decision", "customer", 5],
+    ["Print the label", "step", "customer", 6],
+    ["Explain the policy", "end", "customer", 7],
+  ]);
+  assert.deepEqual(edgesOf(d), [
+    "customer submits a return -> check the order date",
+    "check the order date -> within 30 days?",
+    "within 30 days? -> print the label [yes]",
+    "within 30 days? -> explain the policy [no]",
+  ]);
+});
+
+test("after a decision, the next shape continues from every open branch", () => {
+  const d = parse("flowchart\ndecision: In stock?\n  yes -> step: Pack it\n  no -> step: Order it\n  maybe -> end: Ask again later\nstep: Send it");
+  assert.deepEqual(d.errors, []);
+  assert.deepEqual(edgesOf(d).slice(-2), ["pack it -> send it", "order it -> send it"], "the end branch stays an end");
+});
+
+test("loops back: a branch, a join or a repeated shape goes to the shape already written", () => {
+  const d = parse("flowchart\nstep: Fill in the form\ndecision: Complete?\n  no -> Fill in the form\n  yes -> step: Accept it\nAccept it -> step: File it\nstep: Fill in the form");
+  assert.deepEqual(d.errors, []);
+  assert.equal(d.nodes.length, 4, "no shape is made twice");
+  assert.deepEqual(edgesOf(d), [
+    "fill in the form -> complete?",
+    "complete? -> fill in the form [no]",
+    "complete? -> accept it [yes]",
+    "accept it -> file it",
+    "file it -> fill in the form",
+  ]);
+});
+
+test("a branch belongs to the nearest decision above it with less indent", () => {
+  const d = parse([
+    "flowchart",
+    "decision: Within 30 days?",
+    "  yes -> decision: Unused?",
+    "    yes -> end: Refund",
+    "    no -> end: Repair",
+    "  no -> end: Decline",
+  ].join("\n"));
+  assert.deepEqual(d.errors, []);
+  assert.deepEqual(edgesOf(d), [
+    "within 30 days? -> unused? [yes]",
+    "unused? -> refund [yes]",
+    "unused? -> repair [no]",
+    "within 30 days? -> decline [no]",
+  ]);
+  // Without indents, a branch goes to the last decision.
+  const flat = parse("flowchart\ndecision: A?\nyes -> decision: B?\nyes -> end: C\nno -> end: D");
+  assert.deepEqual(edgesOf(flat).slice(1), ["b? -> c [yes]", "b? -> d [no]"]);
+});
+
+test("plain words make a step; start and end on their own get a name", () => {
+  const d = parse("flowchart\nstart\nCheck the basket\nend");
+  assert.deepEqual(d.errors, []);
+  assert.deepEqual(d.nodes.map((n) => [n.label, n.shape]), [["Start", "start"], ["Check the basket", "step"], ["End", "end"]]);
+  assert.equal(d.edges.length, 2);
+});
+
+test("a flowchart is found from its first line, a lane or a shape line, and directions are read", () => {
+  assert.equal(parse("lane Sales\nstep: Quote").type, "flowchart");
+  assert.equal(parse("start: Begin\nstep: Go").type, "flowchart");
+  assert.equal(parse("title Hello\nflowchart\nstep: Go").type, "flowchart");
+  assert.equal(parse("flowchart LR\nstep: Go").direction, "LR");
+  assert.equal(parse("flowchart TD\nstep: Go").direction, "TB");
+  assert.equal(parse("flowchart\ndirection left-to-right\nstep: Go").direction, "LR");
+  assert.equal(parse("flowchart\ntitle Returns\nstep: Go").title, "Returns");
+  // Sequence and state text is unchanged.
+  assert.equal(parse("Customer -> Shop: Place order").type, "sequence");
+  assert.equal(parse("[*] -> Draft").type, "state");
+});
+
+test("flowchart mistakes are listed with their lines", () => {
+  const e = (text) => parse(text).errors;
+  assert.match(e("flowchart\nyes -> step: Print")[0].message, /needs a decision above it/);
+  assert.match(e("flowchart\nstep:")[0].message, /Add the text after "step:"/);
+  assert.match(e("flowchart\nlane")[0].message, /Add the name of the lane/);
+  assert.match(e("flowchart\nA[Start] --> B{Ok?}")[0].message, /Mermaid's flowchart text/);
+  assert.match(e("flowchart\nstep: A\nA -> B -> C")[0].message, /one arrow on each line/);
+  assert.match(e("flowchart\nflowchart")[0].message, /has to be the first line/);
+  assert.match(e("flowchart sideways\nstep: A")[0].message, /top-to-bottom or left-to-right/);
+  assert.equal(e("flowchart\nstep: A\nfoo -> bar")[0].line, 3);
+});
+
+test("flowchart limits and styling lines", () => {
+  const many = ["flowchart", ...Array.from({ length: LIMITS.states + 1 }, (_, i) => `step: S${i}`)].join("\n");
+  assert.match(parse(many).errors[0].message, /up to 120 shapes/);
+  const d = parse("flowchart\nstep: A\nclassDef hot fill:#f00\nstyle A fill:#fff");
+  assert.deepEqual(d.errors, []);
+  assert.deepEqual(d.skipped.map((s) => s.word), ["classdef", "style"]);
 });

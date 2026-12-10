@@ -879,6 +879,168 @@
     return `${n} ${word}${n === 1 ? "" : "s"}`;
   }
 
+  // ---------------------------------------------------------------------------
+  // The persona card as a picture (Download PNG). A purpose-made SVG drawn
+  // from the model, laid out like the card on screen, with the page's
+  // colours. Text is escaped and wrapped; the height grows with the content.
+
+  const CARD_COLOURS = {
+    ink: "#1D2433", muted: "#596173", rule: "#BFD0E6", link: "#23508A", line: "#E1E5EB", card: "#FFFFFF",
+    bad: "#9B2C24", badBg: "#FCEDEB", okBg: "#EAF5EE",
+    says: "#F3F7FC", thinks: "#F6F3FB", does: "#F2F8F4", feels: "#FFF9EC",
+  };
+  const CARD_FONT = "'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif";
+  // A generous average letter width, as a share of the font size, so a
+  // wrapped line never runs past its box.
+  const CHAR_WIDTH = 0.56;
+
+  function escapeXML(v) {
+    return String(v == null ? "" : v)
+      .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F￾￿]/g, "")
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+  }
+
+  // Splits text into lines of at most maxChars characters, at spaces where
+  // it can; a word longer than a line is cut.
+  function wrapText(value, maxChars) {
+    const max = Math.max(1, Math.floor(maxChars) || 1);
+    const words = String(value == null ? "" : value).replace(/\s+/g, " ").trim().split(" ").filter(Boolean);
+    const lines = [];
+    let line = "";
+    for (let w of words) {
+      while (w.length > max) {
+        if (line) { lines.push(line); line = ""; }
+        lines.push(w.slice(0, max));
+        w = w.slice(max);
+      }
+      if (!w) continue;
+      if (!line) line = w;
+      else if (line.length + 1 + w.length <= max) line += ` ${w}`;
+      else { lines.push(line); line = w; }
+    }
+    if (line) lines.push(line);
+    return lines;
+  }
+
+  function charsFor(width, fontSize) {
+    return Math.max(4, Math.floor(width / (fontSize * CHAR_WIDTH)));
+  }
+
+  // The card of persona i of the set (or a single persona) as SVG markup
+  // with a pixel width and height. opts.width sets the card width (default 900).
+  function cardSvg(source, i, opts) {
+    const o = opts || {};
+    const idx = Number.isInteger(i) && i >= 0 ? i : 0;
+    const raw = source && Array.isArray(source.personas) ? source.personas[idx] : source;
+    const p = normalizePersona(raw || {});
+    const C = CARD_COLOURS;
+    const W = Math.max(400, Math.min(2000, Math.round(Number(o.width) || 900)));
+    const PAD = 28;
+    const inner = W - PAD * 2;
+    const out = [];
+    let y = PAD + 4;
+
+    const textLine = (x, baseline, size, content, attrs) =>
+      `<text x="${x}" y="${baseline}" font-size="${size}"${attrs || ""}>${content}</text>`;
+    // Lines of text with an optional bold lead ("Based on: ") on the first line.
+    const para = (x, top, width, size, value, lead, attrs) => {
+      const lh = Math.round(size * 1.4);
+      const full = lead ? `${lead}${value}` : value;
+      // Bold letters are wider.
+      const bold = /font-weight="700"/.test(attrs || "");
+      const lines = wrapText(full, charsFor(width, bold ? size * 1.1 : size));
+      lines.forEach((ln, n) => {
+        let body = escapeXML(ln);
+        if (n === 0 && lead && ln.startsWith(lead.trim())) {
+          const rest = ln.slice(lead.trim().length);
+          body = `<tspan font-weight="700">${escapeXML(lead.trim())}</tspan>${escapeXML(rest)}`;
+        }
+        out.push(textLine(x, top + lh * n + Math.round(size * 1.05), size, body, attrs));
+      });
+      return lines.length * lh;
+    };
+    // A heading and its bulleted list (or "Nothing yet"); returns the height.
+    // With draw false it only measures.
+    const list = (x, top, width, title, items, headSize, headAttrs, draw) => {
+      const saved = out.length;
+      let h = 0;
+      h += para(x, top, width, headSize, title, "", ` font-weight="700"${headAttrs || ""}`) + 4;
+      if (!items.length) {
+        h += para(x, top + h, width, 14, "Nothing yet", "", ` font-style="italic" fill="${C.muted}"`);
+      } else {
+        for (const item of items) {
+          out.push(`<circle cx="${x + 5}" cy="${top + h + 11}" r="2.6" fill="${C.ink}"/>`);
+          h += para(x + 16, top + h, width - 16, 14.5, item, "") + 2;
+        }
+      }
+      if (draw === false) out.length = saved;
+      return h;
+    };
+
+    // Head: initials in a circle, then name, role and what it's based on.
+    const name = personaName(p, idx);
+    const ax = PAD + 27;
+    out.push(`<circle cx="${ax}" cy="${y + 27}" r="27" fill="${C.ink}"/>`);
+    out.push(textLine(ax, y + 34, 19, escapeXML(initials(name)), ` font-weight="700" fill="#FFFFFF" text-anchor="middle" letter-spacing="0.5"`));
+    const tx = PAD + 54 + 16;
+    const tw = W - PAD - tx;
+    let hy = y;
+    hy += para(tx, hy, tw, 21, name, "", ` font-weight="700"`);
+    if (p.role) hy += para(tx, hy, tw, 16, p.role, "", ` fill="${C.muted}"`);
+    hy += 2 + para(tx, hy + 2, tw, 14, p.basedOn || "not recorded yet", "Based on: ", p.basedOn ? "" : ` fill="${C.bad}"`);
+    y = Math.max(y + 54, hy) + 8;
+
+    if (p.quote) {
+      y += 8;
+      const h = para(PAD + 20, y + 6, inner - 20, 17, `“${p.quote}”`, "", ` font-style="italic"`) + 12;
+      out.push(`<rect x="${PAD}" y="${y}" width="4" height="${h}" fill="${C.rule}"/>`);
+      y += h;
+    }
+    if (p.context) {
+      y += 10;
+      y += para(PAD, y, inner, 15, p.context, "Context: ");
+    }
+
+    // Profile lists in columns, like the card's grid.
+    y += 12;
+    const cols = Math.max(1, Math.min(3, Math.floor((inner + 24) / (240 + 24))));
+    const colW = (inner - 24 * (cols - 1)) / cols;
+    for (let r = 0; r < PROFILE_LISTS.length; r += cols) {
+      const row = PROFILE_LISTS.slice(r, r + cols);
+      let rowH = 0;
+      row.forEach((k, c) => {
+        rowH = Math.max(rowH, list(Math.round(PAD + c * (colW + 24)), y, colW, TITLES[k], p[k], 15));
+      });
+      y += rowH + 10;
+    }
+
+    // Empathy map: four quadrants, then pains and gains.
+    y += 8;
+    y += para(PAD, y, inner, 17, "Empathy map", "", ` font-weight="700"`) + 6;
+    const quadW = (inner - 8) / 2;
+    const quadRow = (keys, minH) => {
+      const heights = keys.map((k) => list(0, 0, quadW - 26, TITLES[k].toUpperCase(), p[k], 12.8, ` letter-spacing="0.6"`, false) + 20);
+      const h = Math.max(minH, ...heights);
+      keys.forEach((k, c) => {
+        const x = Math.round(PAD + c * (quadW + 8));
+        const fill = k === "pains" ? C.badBg : k === "gains" ? C.okBg : C[k];
+        out.push(`<rect x="${x}" y="${y}" width="${Math.round(quadW)}" height="${h}" rx="4" fill="${fill}" stroke="${C.line}"/>`);
+        list(x + 13, y + 9, quadW - 26, TITLES[k].toUpperCase(), p[k], 12.8, ` letter-spacing="0.6"`);
+      });
+      y += h + 8;
+    };
+    quadRow(["says", "thinks"], 96);
+    quadRow(["does", "feels"], 96);
+    quadRow(["pains", "gains"], 0);
+
+    const H = Math.ceil(y + PAD - 8);
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" font-family="${CARD_FONT}" fill="${C.ink}">` +
+      `<rect x="0.5" y="0.5" width="${W - 1}" height="${H - 1}" rx="4" fill="${C.card}" stroke="${C.line}"/>` +
+      `<rect x="0" y="0" width="${W}" height="4" fill="${C.link}"/>` +
+      out.join("") + "</svg>";
+  }
+
   return {
     TEXT_FIELDS, PROFILE_LISTS, QUADRANTS, EXTRA, MAP_LISTS, LISTS, TITLES, MAX_PERSONAS, MAX_ITEMS,
     STORAGE_KEY, STORAGE_VERSION, BACKUP_KEY,
@@ -892,5 +1054,6 @@
     joinList,
     IMPORT_FIELDS, SECTION_WORDS, sectionKey, unguard, importRows,
     HANDOFF_FROM, HANDOFF_TO, HANDOFF_BUTTON, storyRole, article, goalPhrase, storyLine, storiesFor, handoffPayload,
+    CARD_COLOURS, escapeXML, wrapText, cardSvg,
   };
 });

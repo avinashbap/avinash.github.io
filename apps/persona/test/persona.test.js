@@ -444,3 +444,72 @@ test("removing a persona can be undone and says so", () => {
   assert.match(app, /record\(`removing \$\{name\}`\)/);
   assert.match(app, /`Removed \$\{name\}\. Undo brings it back\.`/);
 });
+
+// ---------------------------------------------------------------------------
+// The card as a picture (Download PNG)
+
+const svgSize = (svg) => {
+  const m = svg.match(/^<svg\b[^>]*\swidth="(\d+)" height="(\d+)"/);
+  return { width: Number(m[1]), height: Number(m[2]) };
+};
+
+test("wrapText breaks at spaces, keeps every word, and cuts a word longer than a line", () => {
+  assert.deepEqual(P.wrapText("Know today's pickups by nine", 12), ["Know today's", "pickups by", "nine"]);
+  assert.deepEqual(P.wrapText("  one   two ", 40), ["one two"]);
+  assert.deepEqual(P.wrapText("abcdefghij", 4), ["abcd", "efgh", "ij"]);
+  assert.deepEqual(P.wrapText("", 10), []);
+  for (const line of P.wrapText("a ".repeat(200) + "supercalifragilistic", 15)) assert.ok(line.length <= 15, line);
+});
+
+test("cardSvg escapes every piece of text and stays a single well-formed svg", () => {
+  const s = P.normalize({ personas: [{ label: "A & B <x>", role: '"Boss"', quote: "It's <b>", goals: ["<img src=x onerror=alert(1)>"], says: ["x < y & z"] }] });
+  const svg = P.cardSvg(s, 0);
+  assert.match(svg, /^<svg xmlns="http:\/\/www.w3.org\/2000\/svg" width="\d+" height="\d+"/);
+  assert.match(svg, /<\/svg>$/);
+  assert.equal((svg.match(/<svg\b/g) || []).length, 1);
+  assert.doesNotMatch(svg, /<img|<b>|<x>|onerror=alert\(1\)>/);
+  assert.match(svg, /A &amp; B &lt;x&gt;/);
+  assert.match(svg, /&quot;Boss&quot;/);
+  assert.match(svg, /x &lt; y &amp; z/);
+  assert.equal(P.escapeXML("a\u0001b<"), "ab&lt;");
+});
+
+test("cardSvg draws the persona's name, initials, sections and empathy map", () => {
+  const svg = P.cardSvg(full(), 0);
+  for (const t of ["Busy store manager", ">BS<", "Runs a store", "Based on:", "6 interviews", "No time.", "Context:", "Goals", "Frustrations",
+    "Tasks", "Tools used", "Behaviours", "Empathy map", "SAYS", "THINKS", "DOES", "FEELS", "PAINS", "GAINS", "Calm mornings"]) {
+    assert.ok(svg.includes(t), t);
+  }
+  assert.ok(svg.includes(P.CARD_COLOURS.link) && svg.includes(P.CARD_COLOURS.says) && svg.includes(P.CARD_COLOURS.okBg));
+  const blank = P.cardSvg(P.blankSet(), 0);
+  assert.match(blank, /not recorded yet/);
+  assert.match(blank, /Nothing yet/);
+});
+
+test("cardSvg picks the persona by index and grows taller with more content and longer text", () => {
+  const two = P.normalize({ personas: [{ label: "First" }, { label: "Second one" }] });
+  assert.match(P.cardSvg(two, 1), /Second one/);
+  assert.doesNotMatch(P.cardSvg(two, 1), />First</);
+  const base = svgSize(P.cardSvg(full(), 0));
+  assert.equal(base.width, 900);
+  const more = full();
+  more.personas[0].goals = Array.from({ length: 12 }, (_, n) => `Goal number ${n + 1}`);
+  assert.ok(svgSize(P.cardSvg(more, 0)).height > base.height);
+  const long = full();
+  long.personas[0].quote = "word ".repeat(70);
+  long.personas[0].says = ["a long thing they said ".repeat(10)];
+  assert.ok(svgSize(P.cardSvg(long, 0)).height > base.height);
+  // A narrower card wraps more, so it's taller.
+  assert.ok(svgSize(P.cardSvg(long, 0, { width: 500 })).height > svgSize(P.cardSvg(long, 0)).height);
+});
+
+test("the export has a Download PNG button that draws the card being edited", () => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
+  const app = fs.readFileSync(path.join(__dirname, "..", "src", "app.js"), "utf8");
+  assert.match(html, /id="download">Download<\/button>\s*<button type="button" id="download-png">Download PNG<\/button>/);
+  assert.match(app, /P\.cardSvg\(set, current\)/);
+  assert.match(app, /AvinashImage\.toPng\(markup, \{ scale: 2 \}\)/);
+  assert.match(app, /AvinashImage\.download\(blob, AvinashImage\.fileName\(/);
+});

@@ -151,6 +151,14 @@
   $("paste-toggle").addEventListener("click", () => setPasteOpen($("paste-panel").hidden));
   $("paste-cancel").addEventListener("click", () => setPasteOpen(false));
 
+  // Escape closes the paste panel and puts focus back on its button.
+  $("paste-panel").addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || e.defaultPrevented) return;
+    e.preventDefault();
+    setPasteOpen(false);
+    $("paste-toggle").focus();
+  });
+
   function setPasteOpen(open) {
     $("paste-panel").hidden = !open;
     $("paste-toggle").setAttribute("aria-expanded", String(open));

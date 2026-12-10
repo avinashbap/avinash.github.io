@@ -76,7 +76,7 @@ test("the tool is in the workspace's list with the scripts its page loads", () =
   const t = W.toolById("text-diagram");
   assert.equal(t.global, "TextDiagram");
   const scripts = [...read("index.html").matchAll(/<script src="([^"]+)"><\/script>/g)].map((m) => m[1]);
-  assert.deepEqual(scripts, ["../shared/workspace.js", ...t.scripts, "src/app.js"]);
+  assert.deepEqual(scripts, ["../shared/workspace.js", "../shared/image.js", ...t.scripts, "src/app.js"]);
   assert.ok(t.scripts.indexOf("src/storage.js") > t.scripts.indexOf("src/render.js"), "pack() is in a file loaded after the parser, layout and renderer");
 });
 
@@ -233,7 +233,7 @@ test("pack() gives every sample and template a title, Markdown and a standalone 
     assert.equal(p.title, parse(s.text).title, s.id);
     assertPackMarkdown(p.markdown, s.id);
     assert.match(p.markdown, /^### Diagram text$/m, s.id);
-    assert.match(p.markdown, /^### (Participants|States)$/m, s.id);
+    assert.match(p.markdown, /^### (Participants|States|Shapes)$/m, s.id);
     assert.ok(p.svg.startsWith('<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg"'), s.id);
     // Shown as an <img> from a data: address, so it can't depend on anything else.
     assert.ok(!/<style|style=|<script|\son[a-z]+=|href=|<image|url\(/.test(p.svg), `${s.id}: self-contained`);
@@ -285,4 +285,79 @@ test("loaded as on a page, pack() works from the global, and the key follows the
 
 test("the page script compiles", () => {
   assert.doesNotThrow(() => new vm.Script(read("src/app.js"), { filename: "src/app.js" }));
+});
+
+// ---------------------------------------------------------------------------
+// Flowcharts, Copy as Mermaid and pictures
+
+const RETURNS = SAMPLES.find((s) => s.id === "return-request");
+
+test("a flowchart is described, itemised and packed like the other kinds", () => {
+  assert.deepEqual(S.describeWork(RETURNS.text), { title: "Returning an item to Fernbrook Outdoor", summary: "Flowchart: 12 shapes, 12 arrows, 3 lanes" });
+  assert.deepEqual(S.describeWork("flowchart\nstep: A"), { title: "", summary: "Flowchart: 1 shape, 0 arrows" });
+  assert.equal(S.describeDiagram(parse(RETURNS.text)), "Returning an item to Fernbrook Outdoor. Flowchart with 12 shapes, 2 decisions, 12 arrows and 3 lanes.");
+
+  const items = S.diagramItems(parse(RETURNS.text));
+  assert.deepEqual(items.slice(0, 4), [
+    { id: "lane:customer", label: "Lane: Customer", line: 4 },
+    { id: "lane:support team", label: "Lane: Support team", line: 7 },
+    { id: "lane:warehouse", label: "Lane: Warehouse", line: 16 },
+    { id: "shape:customer asks to return an item", label: "Start: Customer asks to return an item", line: 5 },
+  ]);
+  assert.ok(items.some((i) => i.label === "Decision: Within 30 days?" && i.line === 9));
+  assert.ok(items.some((i) => i.label === "Within 30 days? → Email a returns label: yes" && i.line === 10));
+  assert.ok(items.some((i) => i.label === "Check the order date → Within 30 days?"));
+  assert.equal(new Set(items.map((i) => i.id)).size, items.length, "ids are unique");
+
+  const p = S.pack({ version: 1, text: RETURNS.text });
+  assert.match(p.markdown, /^Flowchart with 12 shapes, 2 decisions, 12 arrows and 3 lanes\.$/m);
+  assert.match(p.markdown, /^### Lanes\n\n- Customer\n- Support team\n- Warehouse$/m);
+  assert.match(p.markdown, /^- Customer asks to return an item \(start\)$/m);
+  assert.match(p.markdown, /^- Within 30 days\? \(decision\)$/m);
+  assert.match(p.markdown, /^- Check the order date$/m);
+  assert.match(p.svg, /<g class="node decision">/);
+  assert.match(p.svg, /<g class="lane">/);
+});
+
+test("work saved before flowcharts existed still opens, describes and packs the same", () => {
+  // A value exactly as earlier versions saved it.
+  const old = '{"version":1,"text":"title Old work\\nactor Customer\\nCustomer -> Shop: Place order\\nShop --> Customer: Done"}';
+  const storage = memoryStorage({ [S.STORAGE_KEY]: old });
+  const plan = S.startPlan("", storage, ids);
+  assert.equal(plan.from, "saved");
+  assert.equal(plan.note, "restored");
+  assert.equal(parse(plan.text).type, "sequence");
+  assert.deepEqual(S.describeWork(plan.text), { title: "Old work", summary: "Sequence diagram: 2 participants, 2 messages" });
+  const p = S.pack(JSON.parse(old));
+  assert.match(p.markdown, /^### Participants$/m);
+  assert.ok(p.svg);
+  // An old state diagram too.
+  const state = S.pack({ version: 1, text: "[*] -> Draft\nDraft -> [*]" });
+  assert.match(state.markdown, /^State diagram with 1 state and 2 transitions\.$/m);
+});
+
+test("the page has Copy as Mermaid and draws pictures with the shared image script", () => {
+  const app = read("src/app.js");
+  const html = read("index.html");
+  assert.match(html, /<button type="button" id="copy-mermaid" disabled>Copy as Mermaid<\/button>/);
+  assert.match(html, /<button type="button" id="copy-image" disabled>Copy image<\/button>/);
+  assert.match(html, /<button type="button" id="download-png" disabled>Download PNG<\/button>/);
+  // Copy as Mermaid uses the same copy, with its fallback, as Copy text.
+  assert.match(app, /copyText\(T\.toMermaid\(good\.diagram\), e\.currentTarget,/);
+  assert.match(app, /\$\("copy-mermaid"\)\.disabled = !on;/);
+  // PNGs come from ../shared/image.js, and a browser that won't copy is told to download.
+  assert.match(app, /Img\.toPng\(svg, \{ scale: 2 \}\)/);
+  assert.match(app, /Img\.download\(blob, name\)/);
+  assert.match(app, /Img\.copy\(blob\)/);
+  assert.match(app, /Use Download PNG instead\./);
+  assert.doesNotMatch(app, /new ClipboardItem/, "the shared script does the copying");
+  // The help has the flowchart cheat sheet and examples, and the picker has the sample and template.
+  assert.match(html, /<caption id="cheat-title">Flowchart cheat sheet<\/caption>/);
+  for (const id of ["ex-flow-decisions", "ex-flow-loops", "ex-flow-lanes"]) {
+    const text = html.match(new RegExp(`<pre id="${id}"><code>([\\s\\S]*?)</code></pre>`))[1]
+      .replace(/&gt;/g, ">").replace(/&lt;/g, "<").replace(/&amp;/g, "&");
+    const d = parse(text);
+    assert.equal(d.type, "flowchart", id);
+    assert.deepEqual(d.errors, [], id);
+  }
 });

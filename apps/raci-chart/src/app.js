@@ -186,6 +186,14 @@
   $("paste-toggle").addEventListener("click", () => togglePaste(true));
   $("paste-cancel").addEventListener("click", () => togglePaste(false));
 
+  // Escape closes the paste panel and puts focus back on its button.
+  $("paste-panel").addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || e.defaultPrevented) return;
+    e.preventDefault();
+    togglePaste(false);
+    $("paste-toggle").focus();
+  });
+
   // A CSV file goes into the box, to check before importing. An Excel
   // workbook can't be read as text, so it gets a note instead.
   $("paste-open").addEventListener("click", () => $("paste-file").click());
@@ -595,6 +603,20 @@
     a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     say("Downloaded.", "ok");
+  });
+
+  // A picture of the chart for slides, drawn from the model rather than the
+  // editable grid, so it holds just the table and the key.
+  $("download-png").addEventListener("click", async () => {
+    const Img = window.AvinashImage;
+    if (!Img) return say("The picture maker didn't load. Reload the page and try again.", "warn");
+    try {
+      const blob = await Img.toPng(R.chartSvg(chart), { scale: 2 });
+      Img.download(blob, Img.fileName(chart.name || "raci-chart"));
+      say("Downloaded the chart as a PNG picture.", "ok");
+    } catch (e) {
+      say("Couldn't make the picture in this browser. Copy formatted or Print still work.", "warn");
+    }
   });
 
   $("print").addEventListener("click", () => window.print());

@@ -12,20 +12,20 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'">
 <meta name="referrer" content="no-referrer">
 <title>Interview Question Builder: plan a requirements meeting, privately</title>
-<meta name="description" content="Pick from 150 requirements interview questions by meeting type, audience and topic, build an agenda, take notes during the meeting and export it. Free, open source, and it runs entirely in your browser.">
+<meta name="description" content="Pick from 150 requirements interview questions by meeting type, audience and topic, build an agenda, run the meeting question by question in meeting mode, copy an invite and export your notes. Free, open source, and it runs entirely in your browser.">
 <!-- share:start -->
 <link rel="canonical" href="https://avinashba.com/apps/interview-questions/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Avinash Palakurthy">
 <meta property="og:title" content="Interview Question Builder: plan a requirements meeting, privately">
-<meta property="og:description" content="Pick from 150 requirements interview questions by meeting type, audience and topic, build an agenda, take notes during the meeting and export it. Free, open source, and it runs entirely in your browser.">
+<meta property="og:description" content="Pick from 150 requirements interview questions by meeting type, audience and topic, build an agenda, run the meeting question by question in meeting mode, copy an invite and export your notes. Free, open source, and it runs entirely in your browser.">
 <meta property="og:url" content="https://avinashba.com/apps/interview-questions/">
 <meta property="og:image" content="https://avinashba.com/assets/images/tools/share/interview-questions.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="Interview Question Builder: Plan the questions for a requirements meeting.">
 <meta name="twitter:card" content="summary_large_image">
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"Interview Question Builder","description":"Pick from 150 requirements interview questions by meeting type, audience and topic, build an agenda, take notes during the meeting and export it. Free, open source, and it runs entirely in your browser.","url":"https://avinashba.com/apps/interview-questions/","image":"https://avinashba.com/assets/images/tools/share/interview-questions.png","applicationCategory":"BusinessApplication","operatingSystem":"Any, in a web browser","browserRequirements":"A modern web browser. Works offline.","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@type":"Person","name":"Avinash Palakurthy","url":"https://avinashba.com/about/"},"license":"https://github.com/avinashbap/avinash.github.io/blob/main/apps/interview-questions/LICENSE"}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"Interview Question Builder","description":"Pick from 150 requirements interview questions by meeting type, audience and topic, build an agenda, run the meeting question by question in meeting mode, copy an invite and export your notes. Free, open source, and it runs entirely in your browser.","url":"https://avinashba.com/apps/interview-questions/","image":"https://avinashba.com/assets/images/tools/share/interview-questions.png","applicationCategory":"BusinessApplication","operatingSystem":"Any, in a web browser","browserRequirements":"A modern web browser. Works offline.","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@type":"Person","name":"Avinash Palakurthy","url":"https://avinashba.com/about/"},"license":"https://github.com/avinashbap/avinash.github.io/blob/main/apps/interview-questions/LICENSE"}</script>
 <!-- share:end -->
 <!-- fonts:start -->
 <link rel="preload" href="../../assets/fonts/literata-latin-normal.woff2" as="font" type="font/woff2" crossorigin>
@@ -60,7 +60,7 @@
     <ol class="how-to" aria-label="How to use it">
       <li><strong>Describe the meeting.</strong> Choose the kind of meeting and who will be in the room, or start from the suggested questions.</li>
       <li><strong>Build the agenda.</strong> Add questions from the bank, write your own, and move them into the order you want to ask them.</li>
-      <li><strong>Take notes and share.</strong> Type answers under each question during the meeting, then copy, download or print the agenda.</li>
+      <li><strong>Take notes and share.</strong> Type answers under each question, or run the interview in meeting mode, then copy, download or print the agenda, or copy an invite.</li>
     </ol>
     <p class="privacy" id="privacy">
       <strong>Your data stays on your computer.</strong>
@@ -87,6 +87,43 @@
   </div>
 
   <p id="status" class="status" aria-live="polite"></p>
+
+  <section class="meeting-view" id="meeting-mode" aria-labelledby="mm-title" hidden>
+    <div class="mm-head">
+      <h2 id="mm-title" tabindex="-1">Meeting mode</h2>
+      <div class="mm-head-tools">
+        <button type="button" id="mm-undo" disabled>Undo</button>
+        <button type="button" id="mm-exit">Exit to the editor</button>
+      </div>
+    </div>
+    <p class="mm-progress" id="mm-progress" role="status"></p>
+    <p class="mm-filter" id="mm-filter"></p>
+    <div class="mm-card">
+      <p class="mm-number" id="mm-number"></p>
+      <p class="mm-question" id="mm-question"></p>
+      <p class="mm-tag" id="mm-tag"></p>
+      <label for="mm-notes" class="mm-notes-label" id="mm-notes-label">Notes or answer</label>
+      <textarea id="mm-notes" class="mm-notes" rows="6" spellcheck="true"></textarea>
+      <div class="mm-marks" role="group" aria-label="What happened to this question">
+        <button type="button" id="mm-asked" class="mm-mark" aria-pressed="false">Asked</button>
+        <button type="button" id="mm-skipped" class="mm-mark" aria-pressed="false">Skipped</button>
+        <button type="button" id="mm-later" class="mm-mark" aria-pressed="false">Follow up later</button>
+      </div>
+    </div>
+    <div class="mm-nav">
+      <button type="button" id="mm-prev">← Previous</button>
+      <button type="button" id="mm-next">Next →</button>
+      <span class="mm-jump-field">
+        <label for="mm-jump">Go to question</label>
+        <select id="mm-jump"></select>
+      </span>
+    </div>
+    <p class="mm-keys" id="mm-keys">Keys, when you're not typing in the notes:
+      <kbd>A</kbd> asked, <kbd>S</kbd> skipped, <kbd>F</kbd> follow up later,
+      <kbd>N</kbd> or <kbd>→</kbd> next, <kbd>P</kbd> or <kbd>←</kbd> previous, <kbd>Esc</kbd> back to the editor.
+      In the notes box every key types; <kbd>Esc</kbd> leaves the box so the keys work again.
+      Asked, Skipped and Follow up later move on to the next question; press one again to take it off.</p>
+  </section>
 
   <section class="block" aria-labelledby="meeting-title">
     <h2 id="meeting-title"><span class="step">1</span> Meeting</h2>
@@ -147,7 +184,15 @@
       <p id="agenda-status" class="check-status" aria-live="polite"></p>
     </div>
     <p class="print-meta" id="print-meta"></p>
-    <p class="hint" id="agenda-hint">Ask the questions in this order. Reword any question to suit the people in the room; clear a bank question to get its first wording back. Type the answers in the notes box under each one; they're saved as you type.</p>
+    <p class="hint" id="agenda-hint">Ask the questions in this order. Reword any question to suit the people in the room; clear a bank question to get its first wording back. Type the answers in the notes box under each one; they're saved as you type. Each question says who it's for: questions you add are for the people chosen in step 1, so choose others there to add their questions to the same agenda. Meeting mode shows one question at a time while you run the interview.</p>
+    <div class="toolbar agenda-tools">
+      <button type="button" id="meeting-start" class="primary">Start meeting mode</button>
+      <span class="show-field" id="agenda-show-field" hidden>
+        <label for="agenda-show">Show questions for</label>
+        <select id="agenda-show"></select>
+      </span>
+      <span class="showing" id="agenda-showing" role="status"></span>
+    </div>
     <p id="missing" class="missing" hidden></p>
     <ol id="agenda" class="agenda"></ol>
     <p id="agenda-empty" class="empty" hidden>No questions yet. Add some from the bank, press Add suggested questions, or write your own below.</p>
@@ -167,12 +212,13 @@
     <div class="toolbar">
       <button type="button" id="clear-notes">Clear all notes</button>
       <button type="button" id="clear-agenda">Remove all questions</button>
+      <button type="button" id="duplicate">Duplicate for another interview</button>
     </div>
   </section>
 
   <section class="block" aria-labelledby="export-title">
     <h2 id="export-title"><span class="step">4</span> Export</h2>
-    <p class="hint">Markdown gives an agenda with space for the answers. CSV opens in a spreadsheet with one row per question. Copy formatted keeps the headings, lists or table when you paste into Word, Outlook, Confluence, Jira or Teams. Print gives a clean page with the agenda and your notes.</p>
+    <p class="hint">Markdown gives an agenda with space for the answers. CSV opens in a spreadsheet with one row per question. Both include who each question is for and whether it was asked. Copy formatted keeps the headings, lists or table when you paste into Word, Outlook, Confluence, Jira or Teams. Copy invite gives a plain-text meeting invite (date, attendees, purpose and the agenda's sections with timings) to paste into an email or a calendar. Print gives a clean page with the agenda and your notes.</p>
     <div class="toolbar export-tools">
       <label for="format">Format</label>
       <select id="format">
@@ -181,6 +227,7 @@
       </select>
       <button type="button" id="copy">Copy</button>
       <button type="button" id="copy-formatted">Copy formatted</button>
+      <button type="button" id="copy-invite">Copy invite</button>
       <button type="button" id="download">Download</button>
       <button type="button" id="print">Print</button>
     </div>
@@ -206,6 +253,10 @@
       <li><strong>Kinds of meeting.</strong> A kickoff covers goals, users, risks and sign-off. A process walkthrough follows the work step by step. A requirements workshop digs into rules, exceptions, data and systems. A review checks what was built or agreed.</li>
       <li><strong>Who you're talking to.</strong> A sponsor can speak to goals and limits, people who do the work to the steps and the problems, subject matter experts to the rules and edge cases, and IT or support to systems, security and running it.</li>
       <li><strong>Suggested questions</strong> take the first few questions from each topic the meeting usually covers, for the people you chose. Change them freely.</li>
+      <li><strong>Several audiences in one agenda.</strong> Each question says who it's for: everyone, or one group. Choose other people in step 1 to add their questions, then show one group's questions at a time.</li>
+      <li><strong>Meeting mode.</strong> One question at a time, large, with its notes box and Asked, Skipped and Follow up later. It shows how far you are, works from the keyboard, and the statuses go into the agenda and the exports; questions to follow up are listed under Actions and follow-ups.</li>
+      <li><strong>Copy invite</strong> writes a plain-text meeting invite with the date, the attendees, the purpose and the agenda's sections with timings.</li>
+      <li><strong>Duplicate for another interview</strong> starts a new agenda with the same questions and clears the notes, statuses, date and people. The agenda it replaces is kept as a backup, and Undo brings it back.</li>
       <li><strong>Topics not yet covered.</strong> The agenda tells you which of the meeting's usual topics have no question yet, so gaps are easy to spot.</li>
       <li><strong>Ask about real examples.</strong> “Walk me through the last time” gets better answers than “how does it usually work”.</li>
     </ul>
@@ -241,6 +292,9 @@
     <p>Tell me what worked, what didn't, or what you'd like Interview Question Builder to do next.
       <a href="https://www.linkedin.com/in/avinash-palakurthy/">Message me on LinkedIn</a>, or <a href="https://github.com/avinashbap/avinash.github.io/issues/new?title=Interview%20Question%20Builder%3A%20">open an issue on GitHub</a>.
       Please don't include real company data.</p>
+    <p class="feedback__vote"><span id="feedback-vote">Was Interview Question Builder useful?</span>
+      <a class="feedback__answer" href="https://github.com/avinashbap/avinash.github.io/issues/new?title=Interview+Question+Builder%3A+useful&amp;labels=tool+feedback&amp;body=Tool%3A+Interview+Question+Builder%0AVerdict%3A+useful%0A%0AWhat+did+you+use+it+for%3F+%28one+line+is+plenty%29%0A%0A%0A%28Please+don%27t+include+real+company+or+customer+data.%29" aria-describedby="feedback-vote">Yes, it helped</a>
+      <a class="feedback__answer" href="https://github.com/avinashbap/avinash.github.io/issues/new?title=Interview+Question+Builder%3A+not+useful&amp;labels=tool+feedback&amp;body=Tool%3A+Interview+Question+Builder%0AVerdict%3A+not+useful%0A%0AWhat+were+you+trying+to+do%2C+and+where+did+it+get+in+the+way%3F%0A%0A%0A%28Please+don%27t+include+real+company+or+customer+data.%29" aria-describedby="feedback-vote">Not really</a></p>
   </section>
 
   <nav class="more-tools" aria-labelledby="more-tools-title">

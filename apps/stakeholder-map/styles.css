@@ -646,3 +646,8 @@ code { font-family: var(--mono); font-size: 0.88em; }
   .grid-figure { max-width: 26rem; }
   .block { break-inside: avoid; }
 }
+
+/* Phones and touch screens: the export buttons, Download PNG included, at least 44px tall. */
+@media (max-width: 40rem), (pointer: coarse) {
+  .export-tools button, .export-tools select { min-height: 44px; }
+}

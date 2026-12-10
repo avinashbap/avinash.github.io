@@ -254,7 +254,7 @@ test("a reworded bank question survives normalize and saving", () => {
 test("exports mark a reworded bank question as edited", () => {
   const a = Q.setText(withItems("goals-1"), 0, "Reworded *goal*?");
   assert.match(Q.toMarkdown(a), /### 1\. Reworded \\\*goal\\\*\?\n\n_Goals and success \(edited\)_/);
-  assert.match(Q.toCSV(a), /\r\n1,Goals and success,Reworded \*goal\*\?,Question bank \(edited\),\r\n$/);
+  assert.match(Q.toCSV(a), /\r\n1,Goals and success,Reworded \*goal\*\?,Question bank \(edited\),Everyone,,\r\n$/);
   assert.equal(Q.itemTag(a.items[0]), "Goals and success (edited)");
   assert.equal(Q.itemSource(withItems("goals-1").items[0]), "Question bank");
 });
@@ -382,9 +382,9 @@ test("Markdown for an empty agenda uses a default title", () => {
 test("CSV has a header and one row per question", () => {
   const csv = Q.toCSV(sample("reporting-interview"));
   const lines = csv.trim().split("\r\n");
-  assert.equal(lines[0], "No,Topic,Question,Source,Notes or answer");
+  assert.equal(lines[0], "No,Topic,Question,Source,For,Status,Notes or answer");
   assert.equal(lines.length, 1 + sample("reporting-interview").items.length);
-  assert.match(lines[lines.length - 1], /^8,Reporting,Which three numbers.*,Your own,$/);
+  assert.match(lines[lines.length - 1], /^8,Reporting,Which three numbers.*,Your own,Everyone,,$/);
 });
 
 test("CSV quotes commas, quotes and line breaks", () => {
@@ -432,11 +432,11 @@ test("escapeHTML escapes the five special characters", () => {
 test("toHTML gives a heading, the meeting details and a numbered list with answers", () => {
   const a = sample("returns-workshop");
   const html = Q.toHTML(a);
-  assert.match(html, /^<h2>Returns process workshop<\/h2>\n<p><strong>Meeting:<\/strong> Requirements workshop<br><strong>Audience:<\/strong> Subject matter expert<br>/);
+  assert.match(html, /^<h2>Returns process workshop<\/h2>\n<p><strong>Meeting:<\/strong> Requirements workshop<br><strong>Audience:<\/strong> Subject matter expert, IT or support<br>/);
   assert.match(html, /<strong>Date:<\/strong> <br><strong>People there:<\/strong> /);
   assert.equal((html.match(/<li><strong>/g) || []).length, a.items.length);
-  assert.match(html, /<ol>\n<li><strong>What starts the process\? What tells you it&#39;s time to begin\?<\/strong><br><em>Current process<\/em><br><strong>Answer:<\/strong> A customer asks/);
-  assert.match(html, /<h3>Actions and follow-ups<\/h3>/);
+  assert.match(html, /<ol>\n<li><strong>What starts the process\? What tells you it&#39;s time to begin\?<\/strong><br><em>Current process · For: Subject matter expert · Asked<\/em><br><strong>Answer:<\/strong> A customer asks/);
+  assert.match(html, /<h3>Actions and follow-ups<\/h3>\n<ul><li>Follow up question 4: Who can override a rule/);
   assert.doesNotMatch(html, /\*\*|###|<script/);
 });
 
@@ -452,8 +452,8 @@ test("toHTML escapes everything typed into the page", () => {
 
 test("toPlainText reads as plain text, with no Markdown or HTML", () => {
   const text = Q.toPlainText(sample("returns-workshop"));
-  assert.match(text, /^Returns process workshop\nMeeting: Requirements workshop\nAudience: Subject matter expert\nLength: 90 minutes\nDate:\n/);
-  assert.match(text, /\n1\. What starts the process\? What tells you it's time to begin\?\n   Current process\n   Answer: A customer asks/);
+  assert.match(text, /^Returns process workshop\nMeeting: Requirements workshop\nAudience: Subject matter expert, IT or support\nLength: 90 minutes\nDate:\n/);
+  assert.match(text, /\n1\. What starts the process\? What tells you it's time to begin\?\n   Current process · For: Subject matter expert · Asked\n   Answer: A customer asks/);
   assert.doesNotMatch(text, /\*\*|#|<[a-z]/);
 });
 
@@ -461,7 +461,7 @@ test("toTableHTML is a bordered table with a header row and one row per question
   const a = Q.setNotes(Q.addCustom(withItems("goals-1"), nasty), 1, "one\ntwo");
   const html = Q.toTableHTML(a);
   assert.match(html, /^<table style="border-collapse:collapse">\n<thead><tr>/);
-  assert.equal((html.match(/<th /g) || []).length, 5);
+  assert.equal((html.match(/<th /g) || []).length, 7);
   assert.equal((html.match(/<tr>/g) || []).length, 3);
   assert.match(html, /border:1px solid/);
   assert.match(html, /<td [^>]*>one<br>two<\/td>/);
@@ -472,10 +472,10 @@ test("toTableHTML is a bordered table with a header row and one row per question
 test("toTSV gives tab-separated rows for Excel, with no BOM", () => {
   const a = Q.setNotes(Q.addCustom(withItems("goals-1"), "=SUM(A1)"), 0, "a\tb\nc");
   const lines = Q.toTSV(a).split("\r\n");
-  assert.equal(lines[0], "No\tTopic\tQuestion\tSource\tNotes or answer");
-  assert.equal(lines[1].split("\t").length, 5);
-  assert.equal(lines[1].split("\t")[4], "a b c");
-  assert.equal(lines[2], "2\t\t'=SUM(A1)\tYour own\t");
+  assert.equal(lines[0], "No\tTopic\tQuestion\tSource\tFor\tStatus\tNotes or answer");
+  assert.equal(lines[1].split("\t").length, 7);
+  assert.equal(lines[1].split("\t")[6], "a b c");
+  assert.equal(lines[2], "2\t\t'=SUM(A1)\tYour own\tEveryone\t\t");
   assert.notEqual(Q.toTSV(a).charCodeAt(0), 0xfeff);
 });
 

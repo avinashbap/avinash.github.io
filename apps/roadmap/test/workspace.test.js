@@ -52,6 +52,7 @@ test("the page loads the workspace script before the tool's own scripts", () => 
   const scripts = [...html.matchAll(/<script src="([^"]+)"/g)].map((m) => m[1]);
   assert.equal(scripts[0], "../shared/workspace.js");
   assert.ok(scripts.indexOf("src/roadmap.js") > 0);
+  assert.deepEqual(scripts, ["../shared/workspace.js", "../shared/import.js", "../shared/handoff.js", "../shared/image.js", "src/roadmap.js", "src/samples.js", "src/app.js"]);
   assert.match(html, /<div class="ws-bar" id="ws-bar" hidden><\/div>/);
 });
 

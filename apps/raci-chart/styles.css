@@ -607,3 +607,8 @@ abbr[title] { text-decoration: none; }
   .cell { border: 1px solid #999; }
   body { background: #fff; }
 }
+
+/* Phones and touch screens: the export buttons, Download PNG included, at least 44px tall. */
+@media (max-width: 40rem), (pointer: coarse) {
+  .export-tools button, .export-tools select { min-height: 44px; }
+}

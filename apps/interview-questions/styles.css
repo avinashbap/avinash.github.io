@@ -424,11 +424,78 @@ code { font-family: var(--mono); font-size: 0.88em; }
 .print-text,
 .print-meta { display: none; }
 
+.item-meta { display: flex; flex-wrap: wrap; gap: 0.35rem 1rem; margin-top: 0.35rem; }
+.meta-field { display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.85rem; }
+.meta-field label { color: var(--muted); font-weight: 600; }
+.meta-select { padding: 0.15rem 0.4rem; font-size: 0.85rem; }
+.print-status { display: none; }
+
+.agenda-tools { max-width: 64rem; }
+.show-field { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.show-field label { font-weight: 600; font-size: 0.9rem; }
+.showing { color: var(--muted); font-size: 0.92rem; }
+.showing:empty { display: none; }
+
+/* Meeting mode: one question at a time. While it's on, the rest of the
+   page is out of the way (on screen only; printing gives the agenda). */
+.meeting-view { margin: 1.25rem 0 0; max-width: 52rem; }
+.mm-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1rem; }
+.mm-head h2 { margin: 0; font-size: 1.3rem; }
+.mm-head-tools { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.mm-progress { margin: 0.75rem 0 0.25rem; font-weight: 600; color: var(--link); }
+.mm-filter { margin: 0 0 0.5rem; color: var(--muted); font-size: 0.92rem; }
+.mm-filter:empty { display: none; }
+.mm-card {
+  margin: 0.5rem 0 0.75rem;
+  padding: 1.25rem;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-top: 4px solid var(--link);
+  border-radius: 4px;
+}
+.mm-number { margin: 0; color: var(--muted); font-weight: 600; font-size: 0.92rem; }
+.mm-question { margin: 0.25rem 0 0.5rem; font-size: clamp(1.35rem, 3.2vw, 1.9rem); line-height: 1.3; font-weight: 700; overflow-wrap: break-word; }
+.mm-tag { margin: 0 0 1rem; color: var(--muted); font-size: 0.92rem; }
+.mm-notes-label { display: block; margin-bottom: 0.25rem; font-weight: 600; font-size: 0.92rem; }
+.mm-notes {
+  min-height: 10rem;
+  font-family: var(--sans);
+  font-size: 1rem;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+.mm-marks, .mm-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-top: 0.75rem; }
+.mm-mark[aria-pressed="true"] { background: var(--ok-bg); border-color: var(--ok); color: var(--ok); font-weight: 700; }
+.mm-mark[aria-pressed="true"]::before { content: "✓ "; }
+.mm-jump-field { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; min-width: 0; max-width: 100%; }
+.mm-jump-field label { font-weight: 600; font-size: 0.9rem; }
+#mm-jump { max-width: 100%; min-width: 0; }
+.mm-keys { margin: 1rem 0 0; color: var(--muted); font-size: 0.88rem; }
+kbd {
+  display: inline-block;
+  padding: 0 0.35rem;
+  border: 1px solid var(--rule);
+  border-bottom-width: 2px;
+  border-radius: 3px;
+  background: var(--card);
+  font-family: var(--mono);
+  font-size: 0.82rem;
+  color: var(--ink);
+}
+
+@media screen {
+  body.in-meeting .site-header,
+  body.in-meeting main > :not(#meeting-mode):not(#status),
+  body.in-meeting > div.wrap,
+  body.in-meeting .site-footer { display: none; }
+}
+
 .own { max-width: 64rem; }
 .own-grid { display: grid; grid-template-columns: minmax(0, 1fr) 14rem auto; gap: 0.5rem 1rem; align-items: end; }
 
 @media (max-width: 48rem) {
-  .meeting-grid { grid-template-columns: 1fr 1fr; }
+  .meeting-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .meeting-grid select { width: 100%; }
   .meeting-name { grid-column: 1 / -1; }
   .meeting-people { grid-column: 1 / -1; }
   .meeting-date { grid-column: 1 / -1; }
@@ -439,10 +506,27 @@ code { font-family: var(--mono); font-size: 0.88em; }
   .notes-box { margin-left: 0; width: 100%; }
 }
 
+/* Phones and touch screens: the controls are at least 44px tall. */
+@media (max-width: 40rem), (pointer: coarse) {
+  main button,
+  main select,
+  main input[type="text"],
+  main input[type="search"],
+  main input[type="number"],
+  main input[type="date"] { min-height: 44px; }
+  .item .row-actions button { min-width: 44px; min-height: 44px; }
+  .item-head { grid-template-columns: 2rem minmax(0, 1fr); }
+  .item-head .row-actions { grid-column: 2; }
+  .mm-marks button, .mm-nav > button { flex: 1 1 auto; }
+  .mm-jump-field, #mm-jump { width: 100%; }
+}
+
 @media print {
   .site-bar, .top-tools, .state-note, .status, .how-to, .privacy, .lede, .about, .feedback, .more-tools, .site-footer, .skip-link,
   section[aria-labelledby="meeting-title"], .bank-block, section[aria-labelledby="export-title"],
-  #agenda-status, #agenda-hint, .missing, .own, .toolbar, .row-actions, .notes-label, .notes-box, .own-input, .step { display: none !important; }
+  #agenda-status, #agenda-hint, .missing, .own, .toolbar, .row-actions, .notes-label, .notes-box, .own-input, .step,
+  .meeting-view, .meta-field { display: none !important; }
+  .print-status { display: inline; margin-left: 0.5rem; color: var(--muted); font-size: 0.85rem; }
   body { background: #fff; }
   .site-header { border: none; padding: 0; }
   .print-meta { display: block; margin: 0 0 1rem; color: var(--muted); }

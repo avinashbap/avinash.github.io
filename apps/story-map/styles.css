@@ -433,6 +433,8 @@ tfoot th { font-weight: 700; color: var(--ink); border-bottom: none; }
 .act-col input[type="text"] { font-weight: 700; }
 .act-col .row-actions button:not(:disabled) { background: #FFFFFF; }
 .act-col.is-hole { box-shadow: inset 0 -4px 0 var(--accent); }
+/* The blue focus ring is too dark to see on the dark activity row. */
+.act-col :focus-visible { outline-color: #FFFFFF; }
 
 .step-col { background: var(--info-bg); min-width: 12rem; width: 12rem; }
 .step-col.empty { color: var(--muted); font-style: italic; }

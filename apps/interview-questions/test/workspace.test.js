@@ -84,12 +84,12 @@ test("commentItems lists each question and each line of its notes", () => {
   const items = Q.commentItems(a);
   const noteLines = a.items.reduce((n, x) => n + x.notes.split("\n").filter((l) => l.trim()).length, 0);
   assert.equal(items.length, a.items.length + noteLines);
-  assert.deepEqual(items[0], { id: "q:process-2", label: "Question 1: What starts the process? What tells you it's time to begin?", index: 0, line: -1 });
+  assert.deepEqual(items[0], { id: "q:process-2", label: "Question 1 (asked): What starts the process? What tells you it's time to begin?", index: 0, line: -1 });
   assert.equal(items[1].label, "Question 1 note: A customer asks online or by phone. Returns from shops come in a weekly batch.");
   assert.equal(items[1].index, 0);
   assert.equal(items[1].line, 0);
   assert.ok(items[1].id.startsWith("q:process-2/note:"));
-  const own = items.find((x) => x.label.startsWith("Question 5:"));
+  const own = items.find((x) => x.label.startsWith("Question 5 (follow up later):"));
   assert.equal(own.id, "q:own:do we refund the delivery charge, and in which cases?");
   assert.equal(new Set(items.map((i) => i.id)).size, items.length);
   for (const x of items) assert.ok(x.id.length <= 200 && x.label.length <= 200, x.id);

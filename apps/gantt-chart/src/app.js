@@ -170,6 +170,14 @@
   $("paste-toggle").addEventListener("click", () => togglePaste(true));
   $("paste-cancel").addEventListener("click", () => togglePaste(false));
 
+  // Escape closes the paste panel and puts focus back on its button.
+  $("paste-panel").addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || e.defaultPrevented) return;
+    e.preventDefault();
+    togglePaste(false);
+    $("paste-toggle").focus();
+  });
+
   function togglePaste(open) {
     $("paste-panel").hidden = !open;
     $("paste-toggle").setAttribute("aria-expanded", String(open));
@@ -552,6 +560,26 @@
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     say(`Downloaded ${name}.`, "ok");
   }
+
+  // Download PNG: the chart as it's drawn on the page. A very long plan is
+  // drawn smaller so the picture stays within what browsers can make.
+  $("download-png").addEventListener("click", async () => {
+    const chart = $("chart-wrap").querySelector("svg");
+    const IMG = window.AvinashImage;
+    if (!chart || !IMG) return say("Couldn't make a picture in this browser. Use the SVG download instead.", "warn");
+    const button = $("download-png");
+    button.disabled = true;
+    try {
+      const blob = await IMG.toPng(chart, { scale: 2 });
+      const name = IMG.fileName(plan.name.trim() || "gantt-chart");
+      IMG.download(blob, name);
+      say(`Downloaded ${name}, a picture of the chart.`, "ok");
+    } catch (e) {
+      say("Couldn't make the picture in this browser. Use the SVG download instead.", "warn");
+    } finally {
+      button.disabled = false;
+    }
+  });
 
   $("print").addEventListener("click", () => window.print());
 

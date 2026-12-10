@@ -11,6 +11,7 @@ A persona is a short, made-up profile of a kind of user, built from research. An
 - **Empty quadrants** in the empathy map, and missing pains, gains or quote.
 - **Persona cards** with initials instead of photos, and a four-quadrant empathy map for each.
 - **Exports** you can copy or download: Markdown and CSV (one row per item, UTF-8 for Excel). **Copy formatted** puts headings, lists and a table on the clipboard for Word, Outlook, Confluence, Jira or Teams. Print gives one persona per page.
+- **Download PNG** saves the card of the persona you're editing, with its empathy map, as a picture for a slide or a wiki page. The picture is drawn from the persona itself (`cardSvg` in [`src/persona.js`](src/persona.js)), in the card's colours, with long text wrapped, and turned into a PNG by [`../shared/image.js`](../shared/image.js). The file is named after the set and the persona.
 - **Go to** on each check takes you to the field at fault, and selects the line for a goal or frustration.
 - **Paste or open rows** from a spreadsheet, Jira, Azure DevOps or a CSV file, one row per item with Persona, Section and Item, as in this tool's CSV download (which reads back in). Section names are matched loosely: pain points are frustrations, quotes go to the quote, and says, thinks, does, feels, pains, gains, goals, tasks, tools, behaviours and context are all understood. Add to my list adds to the persona with the same name, or makes a new one; Replace my list can be undone.
 - **Next step**: Write stories for this persona sends one story per goal of the persona you're editing to [Story Checker](../story-checker/), as “As a busy store manager, I want …”, so the team can add the “so that”. The hand-off goes through this browser's storage only (see [`../shared/README.md`](../shared/README.md)).
@@ -45,7 +46,7 @@ The project bar at the top of the page comes from [`../shared/workspace.js`](../
 
 ## Develop
 
-No install needed. Node.js 18 or later runs the tests and a local server. The page also loads `../shared/workspace.js`, `../shared/import.js` and `../shared/handoff.js`; without them it still works, minus the project bar, the import panel and the Next step box.
+No install needed. Node.js 18 or later runs the tests and a local server. The page also loads `../shared/workspace.js`, `../shared/import.js`, `../shared/handoff.js` and `../shared/image.js`; without them it still works, minus the project bar, the import panel, the Next step box and Download PNG.
 
 ```
 node --test
@@ -54,7 +55,7 @@ node scripts/serve.mjs
 
 | File | What it does |
 | --- | --- |
-| `src/persona.js` | The persona model, the checks, the exports, saving in this browser, reading imported rows, the Story Checker hand-off, and the comment items, summary and project pack for the workspace. Pure functions with no DOM. |
+| `src/persona.js` | The persona model, the checks, the exports, saving in this browser, reading imported rows, the Story Checker hand-off, and the comment items, summary and project pack for the workspace. Pure functions with no DOM. `cardSvg` draws a persona card as a picture. |
 | `src/samples.js` | Made-up sample personas |
 | `src/app.js` | The page. It builds everything with DOM methods, never `innerHTML`. |
 | `styles.css` | The page's styles, light theme only, with a print layout of one persona per page |

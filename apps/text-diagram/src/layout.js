@@ -5,7 +5,7 @@
  *
  * layout(diagram) returns
  *   {
- *     kind: "sequence" | "state",
+ *     kind: "sequence" | "state" | "flowchart",
  *     width, height,             the whole picture, margins included
  *     title: TextBlock | null,
  *     ...the parts listed below
@@ -32,6 +32,15 @@
  *   transitions:  [ { from, to, back, self, source, path, arrow, label, labelBox } ]
  *                   back is true for arrows that point back against the flow;
  *                   source lists the text line numbers the arrow came from
+ *
+ * Flowchart parts
+ *   direction:    "TB" | "LR"
+ *   lanes:        [ { id, box, head, label } ]   swimlanes in order; head is the
+ *                   area with the lane's name. Empty without lanes.
+ *   nodes:        [ { id, shape, lane, layer, box, label } ]
+ *                   shape is "start" | "step" | "decision" | "end"
+ *   edges:        [ { from, to, back, self, source, path, arrow, label, labelBox } ]
+ *                   as transitions above; a branch's label sits on its arrow
  *
  * Text is measured with a table of average letter widths instead of a real
  * font, which keeps this file free of the DOM. The table errs on the wide
@@ -142,6 +151,7 @@
   const MARGIN = 16;
 
   function layout(diagram) {
+    if (diagram.type === "flowchart") return layoutFlow(diagram);
     return diagram.type === "state" ? layoutState(diagram) : layoutSequence(diagram);
   }
 
@@ -450,23 +460,158 @@
 
     // Nodes: the start dot, the states in order, the end dot.
     const nodes = [];
-    const byId = new Map();
-    const addNode = (node) => {
-      Object.assign(node, { out: [], in: [] });
-      nodes.push(node);
-      byId.set(node.id, node);
-    };
-    if (used.has(START)) addNode({ id: START, kind: "start", r: ST.startR });
-    for (const s of d.states) addNode({ id: s.id, kind: "state", text: measure(s.label, ST.state) });
-    if (used.has(END)) addNode({ id: END, kind: "end", r: ST.endR });
+    if (used.has(START)) nodes.push({ id: START, kind: "start", first: true, r: ST.startR });
+    for (const s of d.states) {
+      const text = measure(s.label, ST.state);
+      nodes.push({ id: s.id, kind: "state", text, w: Math.max(ST.stateMinW, text.w + 2 * ST.statePadX), h: Math.max(ST.stateMinH, text.h + 2 * ST.statePadY) });
+    }
+    if (used.has(END)) nodes.push({ id: END, kind: "end", r: ST.endR });
     if (!nodes.length) return finishLayout({ kind: "state", direction: d.direction, states: [], start: null, end: null, transitions: [] }, d.title);
+
+    const g = layered(nodes, d.transitions, { tb, flow: false, lanes: null });
+    const out = { kind: "state", direction: tb ? "TB" : "LR", states: [], start: null, end: null, transitions: g.transitions };
+    for (const node of nodes) {
+      const { x, y } = node;
+      if (node.kind === "start") out.start = { x, y, r: node.r, layer: node.layer };
+      else if (node.kind === "end") out.end = { x, y, r: node.r, layer: node.layer };
+      else {
+        out.states.push({ id: node.id, layer: node.layer, box: { x: x - node.w / 2, y: y - node.h / 2, w: node.w, h: node.h }, label: placeText(node.text, x, y - node.text.h / 2, "middle") });
+      }
+    }
+    return finishLayout(out, d.title);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Flowcharts
+  //
+  // The same layered layout as state diagrams, top to bottom by default.
+  // Start and end are rounded pills, steps are boxes and decisions are
+  // diamonds. A branch label sits on its arrow just after the decision.
+  // Swimlanes are bands across the flow: each shape stays in the order of
+  // its lane, every lane is laid out on its own, and then the lanes are put
+  // side by side, so nothing in one lane can overlap another.
+
+  const FL = {
+    text: { size: 14, lineHeight: 18, maxWidth: 150 },
+    decisionText: { size: 14, lineHeight: 18, maxWidth: 120 },
+    padX: 16,
+    padY: 10,
+    minW: 96,
+    minH: 40,
+    pillMinH: 36,
+    lane: { size: 14, lineHeight: 18, maxWidth: 160, bold: true },
+    lanePad: 16, // inside a lane, beside its shapes
+    laneHeadPad: 8, // around the lane's name
+    laneGap: 18, // between the lane's name and the first shapes, and after the last
+  };
+
+  function flowNode(n, lane) {
+    const decision = n.shape === "decision";
+    const text = measure(n.label, decision ? FL.decisionText : FL.text);
+    let w;
+    let h;
+    if (decision) {
+      // A diamond twice as wide as it is tall, big enough for the text's
+      // corners to sit inside its sides.
+      const half = Math.max(56, text.w / 2 + text.h + 12);
+      w = 2 * half;
+      h = half;
+    } else if (n.shape === "step") {
+      w = Math.max(FL.minW, text.w + 2 * FL.padX);
+      h = Math.max(FL.minH, text.h + 2 * FL.padY);
+    } else {
+      h = Math.max(FL.pillMinH, text.h + 16);
+      w = Math.max(FL.minW, text.w + h);
+    }
+    return { id: n.id, kind: "box", shape: n.shape, first: n.shape === "start", text, w, h, lane };
+  }
+
+  function layoutFlow(d) {
+    const tb = d.direction !== "LR";
+    const lanes = d.lanes || [];
+    const laneIndex = new Map(lanes.map((l, i) => [l.id, i]));
+    const empty = { kind: "flowchart", direction: tb ? "TB" : "LR", lanes: [], nodes: [], edges: [] };
+    if (!d.nodes.length) return finishLayout(empty, d.title);
+    const nodes = d.nodes.map((n) => flowNode(n, laneIndex.has(n.lane) ? laneIndex.get(n.lane) : 0));
+    const heads = lanes.map((l) => measure(l.label, FL.lane));
+    const laneSpec = lanes.length ? heads.map((t) => ({ minCross: (tb ? t.w : t.h) + 2 * FL.laneHeadPad })) : null;
+    const g = layered(nodes, d.edges, { tb, flow: true, lanes: laneSpec });
+    const out = Object.assign(empty, { edges: g.transitions });
+    const source = new Map(d.nodes.map((n) => [n.id, n]));
+    for (const node of nodes) {
+      const { x, y } = node;
+      out.nodes.push({
+        id: node.id,
+        shape: node.shape,
+        lane: source.get(node.id).lane,
+        layer: node.layer,
+        box: { x: x - node.w / 2, y: y - node.h / 2, w: node.w, h: node.h },
+        label: placeText(node.text, x, y - node.text.h / 2, "middle"),
+      });
+    }
+    if (laneSpec) {
+      // Each lane runs the whole length of the flow, with its name at the
+      // start: above it (top to bottom) or to its left (left to right).
+      const headMain = Math.max(...heads.map((t) => (tb ? t.h : t.w))) + 2 * FL.laneHeadPad;
+      const begin = g.mainStart - FL.laneGap - headMain;
+      const finish = g.mainEnd + FL.laneGap;
+      lanes.forEach((lane, k) => {
+        const band = g.lanes[k];
+        const t = heads[k];
+        const across = band.to - band.from;
+        const box = tb ? { x: band.from, y: begin, w: across, h: finish - begin } : { x: begin, y: band.from, w: finish - begin, h: across };
+        const head = tb ? { x: band.from, y: begin, w: across, h: headMain } : { x: begin, y: band.from, w: headMain, h: across };
+        out.lanes.push({ id: lane.id, box, head, label: placeText(t, head.x + head.w / 2, head.y + head.h / 2 - t.h / 2, "middle") });
+      });
+    }
+    return finishLayout(out, d.title);
+  }
+
+  // How far the edge of a shape is from its center along the flow, at a
+  // given distance across it: arrows start and end on the outline.
+  function reach(node, off, tb) {
+    const o = Math.abs(off);
+    if (node.shape === "decision") return node.mainHalf * Math.max(0, 1 - o / node.crossHalf);
+    if (node.shape === "start" || node.shape === "end") {
+      const r = node.h / 2;
+      if (tb) {
+        const flat = node.w / 2 - r;
+        return o <= flat ? r : Math.sqrt(Math.max(0, r * r - (o - flat) * (o - flat)));
+      }
+      return node.w / 2 - r + Math.sqrt(Math.max(0, r * r - o * o));
+    }
+    return node.mainHalf;
+  }
+
+  // How far from the middle of a side arrows may spread out.
+  function portHalf(node, tb) {
+    if (node.shape === "decision") return node.crossHalf * 0.3;
+    if (node.shape === "start" || node.shape === "end") return tb ? Math.max(0, node.w / 2 - node.h / 2 - 2) : node.h / 2 - 8;
+    return node.crossHalf - 6;
+  }
+
+  // The layered layout behind state diagrams and flowcharts. nodes are
+  // { id, kind, w, h } (or r for the start and end dots), with first for the
+  // start and lane for a flowchart's swimlane; transitions are
+  // { from, to, text, line }. Sets x, y and layer on each node and returns
+  // { transitions, lanes, mainStart, mainEnd }.
+  function layered(nodes, transitions, opt) {
+    const tb = opt.tb;
+    const flow = opt.flow;
+    const byId = new Map();
+    for (const node of nodes) {
+      Object.assign(node, { out: [], in: [] });
+      if (node.lane === undefined) node.lane = 0;
+      if (node.r) node.w = node.h = 2 * node.r;
+      byId.set(node.id, node);
+    }
 
     // Transitions between the same two states in the same direction share one
     // arrow and stack their labels. Self-transitions become loops.
     const edges = [];
     const pairs = new Map();
     const loops = new Map();
-    for (const t of d.transitions) {
+    for (const t of transitions) {
       const k = `${t.from}\u0000${t.to}`;
       let e = t.from === t.to ? loops.get(t.from) : pairs.get(k);
       if (!e) {
@@ -487,13 +632,10 @@
     // Sizes. "main" is the room a node takes along the flow, "before" and
     // "after" the room on each side of its center across the flow.
     for (const node of nodes) {
-      if (node.kind === "state") {
-        node.w = Math.max(ST.stateMinW, node.text.w + 2 * ST.statePadX);
-        node.h = Math.max(ST.stateMinH, node.text.h + 2 * ST.statePadY);
-      } else node.w = node.h = 2 * node.r;
       node.mainHalf = (tb ? node.h : node.w) / 2;
       node.main = tb ? node.h : node.w;
-      node.before = node.after = (tb ? node.w : node.h) / 2;
+      node.crossHalf = (tb ? node.w : node.h) / 2;
+      node.before = node.after = node.crossHalf;
       const loop = loops.get(node.id);
       if (loop) {
         // Self-loops sit above the state (left to right) or to its right (top
@@ -525,7 +667,7 @@
       }
       mark.set(node, 2);
     };
-    for (const node of nodes) if (node.kind === "start") visit(node);
+    for (const node of nodes) if (node.first) visit(node);
     for (const node of nodes) if (!mark.get(node) && !node.in.length) visit(node);
     for (const node of nodes) if (!mark.get(node)) visit(node);
 
@@ -553,16 +695,20 @@
     // A state nothing leads to sits just before the first state it leads to,
     // instead of far back with the start.
     for (const x of topo.slice().reverse()) {
-      if (x.kind !== "start" && !preds.get(x).length && succs.get(x).length) x.layer = Math.min(...succs.get(x).map((s) => s.layer)) - 1;
+      if (!x.first && !preds.get(x).length && succs.get(x).length) x.layer = Math.min(...succs.get(x).map((s) => s.layer)) - 1;
     }
-    const endNode = byId.get(END);
+    const endNode = nodes.find((x) => x.kind === "end");
     if (endNode) endNode.layer = Math.max(endNode.layer, ...nodes.filter((x) => x !== endNode).map((x) => x.layer));
+    // A flowchart's shape before its start (a lone step that leads into it)
+    // can end up in a layer below zero.
+    const low = Math.min(...nodes.map((x) => x.layer));
+    if (low < 0) for (const x of nodes) x.layer -= low;
 
     // 3. Ranks: layer k is rank 2k; the odd ranks in between hold labels and
     // the waypoints of arrows passing through.
     const R = 2 * Math.max(...nodes.map((x) => x.layer)) + 1;
     const ranks = Array.from({ length: R }, () => []);
-    for (const node of nodes) node.vert = { node, rank: 2 * node.layer, main: node.main, before: node.before, after: node.after, up: [], down: [] };
+    for (const node of nodes) node.vert = { node, rank: 2 * node.layer, lane: node.lane, main: node.main, before: node.before, after: node.after, up: [], down: [] };
     const segs = [];
     for (const e of edges) {
       const a = e.back ? e.to : e.from; // a has the lower rank, b the higher
@@ -570,10 +716,15 @@
       const lo = a.vert.rank;
       const hi = b.vert.rank;
       e.text = labelOf(e);
-      const labelRank = lo + 1 + 2 * Math.floor(((hi - lo) / 2 - 1) / 2); // the middle odd rank
+      // The label's rank: the middle one, or in a flowchart the one next to
+      // where the arrow leaves, so a branch's "yes" or "no" sits by its decision.
+      const labelRank = flow ? (e.back ? hi - 1 : lo + 1) : lo + 1 + 2 * Math.floor(((hi - lo) / 2 - 1) / 2);
       const chain = [a.vert];
       for (let r = lo + 1; r < hi; r++) {
-        const v = { edge: e, rank: r, main: 0, before: ST.laneSep / 2, after: ST.laneSep / 2, up: [], down: [] };
+        // In a flowchart, the arrow stays in the lane it leaves until its
+        // label, then runs in the lane it goes to.
+        const lane = !flow ? 0 : e.back ? (r >= labelRank ? b.lane : a.lane) : r <= labelRank ? a.lane : b.lane;
+        const v = { edge: e, rank: r, lane, main: 0, before: ST.laneSep / 2, after: ST.laneSep / 2, up: [], down: [] };
         if (e.text && r === labelRank) {
           const lw = e.text.w + 2 * ST.labelPadX;
           const lh = e.text.h + 2 * ST.labelPadY;
@@ -602,6 +753,7 @@
     // 4a. Order within ranks. Start from a depth-first walk, which keeps
     // written order, then sort by the average position of neighbors
     // (the barycenter method) and swap neighbors while that removes crossings.
+    // Swimlanes come first: a rank is ordered lane by lane.
     const seen = new Set();
     const place = (v) => {
       if (seen.has(v)) return;
@@ -610,6 +762,7 @@
       for (const s of v.down) place(s.b);
     };
     for (const node of nodes) place(node.vert);
+    for (const rk of ranks) rk.sort((p, q) => p.lane - q.lane);
     const reindex = () => ranks.forEach((rk) => rk.forEach((v, i) => (v.i = i)));
     reindex();
 
@@ -631,7 +784,7 @@
         const ns = useUp ? v.up.map((s) => s.a.i) : v.down.map((s) => s.b.i);
         return [v, ns.length ? ns.reduce((p, q) => p + q, 0) / ns.length : v.i];
       }));
-      rk.sort((p, q) => bary.get(p) - bary.get(q) || p.i - q.i);
+      rk.sort((p, q) => p.lane - q.lane || bary.get(p) - bary.get(q) || p.i - q.i);
       rk.forEach((v, i) => (v.i = i));
     };
     // Crossings between u's and v's arrows while u is left of v.
@@ -648,6 +801,7 @@
           for (let i = 0; i + 1 < rk.length; i++) {
             const u = rk[i];
             const v = rk[i + 1];
+            if (u.lane !== v.lane) continue;
             if (pairCrossings(v, u) < pairCrossings(u, v)) {
               rk[i] = v;
               rk[i + 1] = u;
@@ -719,8 +873,8 @@
           const other = (s) => (end === "cb" ? s.a.c : s.b.c);
           const sorted = list.slice().sort((p, q) => other(p) - other(q));
           const k = sorted.length;
-          if (k < 2 || node.kind !== "state") continue;
-          const half = (tb ? node.w : node.h) / 2 - 6;
+          if (k < 2 || node.r) continue;
+          const half = portHalf(node, tb);
           const step = Math.min(12, (2 * half) / (k - 1));
           const wanted = sorted.map((s) => Math.max(v.c - half, Math.min(v.c + half, other(s))));
           const placed = placeInOrder(wanted, wanted.map(() => 1), wanted.slice(1).map(() => step));
@@ -772,6 +926,35 @@
       setPorts();
     }
 
+    // Swimlanes: each lane's contents keep their places relative to each
+    // other, and the lanes are put side by side, each as wide as its widest
+    // rank (or its name) plus a margin, so no two lanes share any room.
+    let bands = null;
+    if (opt.lanes) {
+      const pad = FL.lanePad;
+      const ext = opt.lanes.map(() => [Infinity, -Infinity]);
+      for (const rk of ranks) {
+        for (const v of rk) {
+          const e = ext[v.lane];
+          e[0] = Math.min(e[0], v.c - v.before);
+          e[1] = Math.max(e[1], v.c + v.after);
+        }
+      }
+      bands = [];
+      let edgeAt = null;
+      opt.lanes.forEach((lane, k) => {
+        let [lo, hi] = ext[k];
+        if (lo > hi) lo = hi = 0; // a lane with nothing in it
+        const width = Math.max(hi - lo + 2 * pad, lane.minCross);
+        const from = edgeAt === null ? (lo + hi) / 2 - width / 2 : edgeAt;
+        const shift = from + width / 2 - (lo + hi) / 2;
+        for (const rk of ranks) for (const v of rk) if (v.lane === k) v.c += shift;
+        bands.push({ from, to: from + width });
+        edgeAt = from + width;
+      });
+      setPorts();
+    }
+
     // 4c. Positions along the flow. Each rank is as thick as its biggest
     // member; gaps grow when arrows have far to bend.
     const thick = ranks.map((rk) => Math.max(0, ...rk.map((v) => v.main)));
@@ -785,16 +968,17 @@
 
     // 5. Paths. xy turns (along, across) into (x, y).
     const xy = (main, cross) => (tb ? [cross, main] : [main, cross]);
-    const out = { kind: "state", direction: tb ? "TB" : "LR", states: [], start: null, end: null, transitions: [] };
+    const out = [];
 
     for (const e of edges) {
       const chain = e.chain;
       const first = e.chain[0];
       const last = chain[chain.length - 1];
       // Stations in rank order: pairs of points joined by straight runs, with
-      // S-curves from one pair to the next.
+      // S-curves from one pair to the next. The ends sit on the shapes' outlines.
       const pts = [];
-      pts.push([m[first.rank] + first.node.mainHalf, first.down.find((s) => s.edge === e).ca]);
+      const cStart = first.down.find((s) => s.edge === e).ca;
+      pts.push([m[first.rank] + reach(first.node, cStart - first.c, tb), cStart]);
       pts.push([m[first.rank] + thick[first.rank] / 2, pts[0][1]]);
       for (const v of chain.slice(1, -1)) {
         pts.push([m[v.rank] - thick[v.rank] / 2, v.c]);
@@ -802,7 +986,7 @@
       }
       const cEnd = last.up.find((s) => s.edge === e).cb;
       pts.push([m[last.rank] - thick[last.rank] / 2, cEnd]);
-      pts.push([m[last.rank] - last.node.mainHalf, cEnd]);
+      pts.push([m[last.rank] - reach(last.node, cEnd - last.c, tb), cEnd]);
 
       const travel = e.back ? pts.reverse() : pts;
       const dir = e.back ? -1 : 1;
@@ -831,20 +1015,21 @@
         tr.label = placeText(e.text, cx, cy - e.text.h / 2, "middle");
         tr.labelBox = pad(tr.label.box, ST.labelPadX, ST.labelPadY);
       }
-      out.transitions.push(tr);
+      out.push(tr);
     }
 
     for (const node of nodes) {
       const [x, y] = xy(m[node.vert.rank], node.vert.c);
-      if (node.kind === "start") out.start = { x, y, r: node.r, layer: node.layer };
-      else if (node.kind === "end") out.end = { x, y, r: node.r, layer: node.layer };
-      else {
-        out.states.push({ id: node.id, layer: node.layer, box: { x: x - node.w / 2, y: y - node.h / 2, w: node.w, h: node.h }, label: placeText(node.text, x, y - node.text.h / 2, "middle") });
-      }
-      if (node.loop) out.transitions.push(selfLoop(node, x, y, tb));
+      node.x = x;
+      node.y = y;
+      if (node.loop) out.push(selfLoop(node, x, y, tb));
     }
-
-    return finishLayout(out, d.title);
+    return {
+      transitions: out,
+      lanes: bands,
+      mainStart: m[0] - thick[0] / 2,
+      mainEnd: m[R - 1] + thick[R - 1] / 2,
+    };
   }
 
   function selfLoop(node, x, y, tb) {

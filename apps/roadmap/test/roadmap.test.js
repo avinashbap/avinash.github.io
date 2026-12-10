@@ -373,3 +373,73 @@ test("sample ids are unique and safe for links", () => {
   assert.equal(new Set(ids).size, ids.length);
   for (const id of ids) assert.match(id, /^[\w-]+$/);
 });
+
+// --- The board as a picture
+
+const svgSize = (svg) => {
+  const m = svg.match(/^<svg[^>]*\swidth="(\d+)" height="(\d+)"/);
+  return { width: Number(m[1]), height: Number(m[2]) };
+};
+
+test("wrapText breaks at spaces, keeps every word and cuts words longer than a line", () => {
+  const lines = R.wrapText("so that customers find answers without calling the help desk", 20);
+  assert.ok(lines.length > 1);
+  assert.ok(lines.every((l) => l.length <= 20));
+  assert.equal(lines.join(" "), "so that customers find answers without calling the help desk");
+  const long = R.wrapText("Supercalifragilisticexpialidocious", 10);
+  assert.deepEqual(long, ["Supercalif", "ragilistic", "expialidoc", "ious"]);
+  assert.deepEqual(R.wrapText("", 10), []);
+  assert.deepEqual(R.wrapText("  a   b  ", 10), ["a b"]);
+});
+
+test("boardSvg escapes every piece of typed text", () => {
+  const svg = R.boardSvg({ ...map([item("<script>alert(1)</script>", "now", "t1", "a & b \"q\" 'x' <i>")], [{ id: "t1", name: "<b>Goal</b>" }]), name: "<img src=x onerror=1>" });
+  assert.ok(!svg.includes("<script>"));
+  assert.ok(!svg.includes("<b>"));
+  assert.ok(!svg.includes("<img"));
+  assert.ok(!svg.includes("<i>"));
+  assert.match(svg, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
+  assert.match(svg, /&lt;b&gt;Goal&lt;\/b&gt;/);
+  assert.match(svg, /a &amp; b &quot;q&quot; &#39;x&#39;/);
+  assert.match(svg, /^<svg xmlns="http:\/\/www.w3.org\/2000\/svg" /);
+  assert.ok(svg.endsWith("</svg>"));
+});
+
+test("boardSvg wraps long titles and outcomes onto several lines inside the card", () => {
+  const title = "A very long item name that keeps going well past the width of one card on the board";
+  const svg = R.boardSvg(map([item(title, "next", "t1", "customers find answers on their own without calling or emailing the help desk")]));
+  const texts = [...svg.matchAll(/<text[^>]*>([^<]*)<\/text>/g)].map((x) => x[1]);
+  const titleLines = texts.filter((s) => title.includes(s) && s.length > 3);
+  assert.ok(titleLines.length >= 2, "the title wraps");
+  assert.equal(titleLines.join(" "), title);
+  assert.ok(texts.every((s) => s.length <= 60), "no line is wider than a card");
+  assert.ok(texts.some((s) => s.startsWith("so that customers")));
+});
+
+test("boardSvg grows taller with more items and longer text, and shows every column", () => {
+  const one = R.boardSvg(map([item("Search", "now", "t1", "fewer calls")]));
+  const many = R.boardSvg(map(Array.from({ length: 8 }, (_, i) => item(`Item ${i}`, "now", "t1", "fewer calls"))));
+  const longer = R.boardSvg(map([item("Search ".repeat(30), "now", "t1", "fewer calls ".repeat(30))]));
+  assert.ok(svgSize(many).height > svgSize(one).height);
+  assert.ok(svgSize(longer).height > svgSize(one).height);
+  assert.equal(svgSize(many).width, svgSize(one).width);
+  for (const label of [">Now<", ">Next<", ">Later<", ">Nothing here yet.<"]) assert.ok(one.includes(label));
+  assert.ok(many.includes('fill="#9B2C24">8<'), "an overloaded Now count is shown in red");
+});
+
+test("boardSvg draws every sample, grouped or not, with the theme colours", () => {
+  for (const s of SAMPLES) {
+    for (const grouped of [false, true]) {
+      const m = { ...R.normalize(s.roadmap), grouped };
+      const svg = R.boardSvg(m);
+      const size = svgSize(svg);
+      assert.ok(size.width > 0 && size.height > 200);
+      assert.ok(svg.includes("#23508A"), "the first theme's colour");
+      for (const it of m.items.filter(R.isUsed)) {
+        const first = R.wrapText(it.title, 1000)[0].split(" ")[0];
+        assert.ok(svg.includes(R.esc(first)), `${s.id}: ${it.title}`);
+      }
+    }
+  }
+  assert.match(R.boardSvg(R.blankRoadmap()), /Roadmap/);
+});

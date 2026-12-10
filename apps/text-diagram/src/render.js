@@ -9,6 +9,9 @@
  * toDom(tree, document) builds real SVG elements with createElementNS and
  * textContent, to show on the page.
  *
+ * toMermaid(diagram) turns a parsed diagram (any of the three kinds) into
+ * Mermaid text, for pasting into a wiki, a pull request or another tool.
+ *
  * Styles are SVG presentation attributes (fill, stroke, font-size) on each
  * shape, not a <style> block. The page's Content Security Policy blocks
  * <style> elements, and attributes work the same on the page, in the
@@ -38,6 +41,13 @@
     noteStroke: "#B58A1B",
     frame: "#596173",
     tab: "#EEF0F4",
+    decision: "#FFF6DC",
+    decisionStroke: "#9A7414",
+    terminal: "#E7F3EC",
+    terminalStroke: "#1F6E43",
+    lane: ["#F7F9FC", "#FFFFFF"],
+    laneHead: "#E4EAF2",
+    laneStroke: "#BFD0E6",
   };
 
   function el(tag, attrs, ...children) {
@@ -47,8 +57,9 @@
   }
 
   function render(L, meta) {
-    const name = (meta && meta.title) || (L.title ? L.title.lines.map((l) => l.text).join(" ") : L.kind === "state" ? "State diagram" : "Sequence diagram");
-    const body = L.kind === "state" ? stateDiagram(L) : sequenceDiagram(L);
+    const kinds = { state: "State diagram", flowchart: "Flowchart", sequence: "Sequence diagram" };
+    const name = (meta && meta.title) || (L.title ? L.title.lines.map((l) => l.text).join(" ") : kinds[L.kind] || kinds.sequence);
+    const body = L.kind === "flowchart" ? flowchart(L) : L.kind === "state" ? stateDiagram(L) : sequenceDiagram(L);
     return el("svg", {
       xmlns: SVG_NS,
       width: L.width,
@@ -147,6 +158,46 @@
   }
 
   // ---------------------------------------------------------------------------
+  // Flowcharts
+
+  function flowchart(L) {
+    const out = [];
+    // Lanes first, as bands behind everything, each with its name at the start.
+    L.lanes.forEach((lane, i) => {
+      const b = lane.box;
+      const h = lane.head;
+      out.push(el("g", { class: "lane" },
+        el("rect", { x: b.x, y: b.y, width: b.w, height: b.h, fill: C.lane[i % 2], stroke: C.laneStroke, "stroke-width": 1 }),
+        el("rect", { x: h.x, y: h.y, width: h.w, height: h.h, fill: C.laneHead, stroke: C.laneStroke, "stroke-width": 1 }),
+        text(lane.label, C.ink)));
+    });
+    for (const e of L.edges) {
+      out.push(el("g", { class: e.back ? "edge back" : "edge" },
+        el("path", { d: pathData(e.path), fill: "none", stroke: C.line, "stroke-width": 1.5 }),
+        arrow(e.arrow)));
+    }
+    // Branch labels sit on their arrows, on a white backing.
+    for (const e of L.edges) {
+      if (e.label) out.push(el("g", { class: "edge-label" }, backing(e.labelBox, 3), text(e.label, C.ink)));
+    }
+    for (const node of L.nodes) {
+      const b = node.box;
+      let shape;
+      if (node.shape === "decision") {
+        const cx = n(b.x + b.w / 2);
+        const cy = n(b.y + b.h / 2);
+        shape = el("path", { d: `M${cx} ${b.y}L${n(b.x + b.w)} ${cy}L${cx} ${n(b.y + b.h)}L${b.x} ${cy}Z`, fill: C.decision, stroke: C.decisionStroke, "stroke-width": 1.2, "stroke-linejoin": "round" });
+      } else if (node.shape === "step") {
+        shape = el("rect", { x: b.x, y: b.y, width: b.w, height: b.h, rx: 4, fill: C.box, stroke: C.boxStroke, "stroke-width": 1.2 });
+      } else {
+        shape = el("rect", { x: b.x, y: b.y, width: b.w, height: b.h, rx: n(b.h / 2), fill: C.terminal, stroke: C.terminalStroke, "stroke-width": 1.5 });
+      }
+      out.push(el("g", { class: `node ${node.shape}` }, shape, text(node.label, C.ink)));
+    }
+    return out;
+  }
+
+  // ---------------------------------------------------------------------------
   // Shared pieces
 
   function text(block, fill) {
@@ -175,6 +226,94 @@
 
   function n(v) {
     return String(Math.round(v * 10) / 10);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Mermaid
+
+  // Mermaid text for a parsed diagram without errors. Names become short
+  // ids (P1, S1, N1), so any wording is safe, and labels are quoted with
+  // Mermaid's own escapes for the characters that would end them.
+  function toMermaid(d) {
+    if (!d || typeof d !== "object") return "";
+    const lines = [];
+    const q = (s) => `"${mermaidText(s)}"`;
+    if (d.title) lines.push("---", `title: ${q(d.title)}`, "---");
+    if (d.type === "flowchart") {
+      lines.push(`flowchart ${d.direction === "LR" ? "LR" : "TD"}`);
+      const id = new Map(d.nodes.map((node, i) => [node.id, `N${i + 1}`]));
+      const shapeOf = (node) => {
+        const t = q(node.label);
+        if (node.shape === "decision") return `${id.get(node.id)}{${t}}`;
+        if (node.shape === "step") return `${id.get(node.id)}[${t}]`;
+        return `${id.get(node.id)}([${t}])`;
+      };
+      if (d.lanes.length) {
+        d.lanes.forEach((lane, i) => {
+          lines.push(`  subgraph L${i + 1}[${q(lane.label)}]`);
+          for (const node of d.nodes) if (node.lane === lane.id) lines.push(`    ${shapeOf(node)}`);
+          lines.push("  end");
+        });
+      } else {
+        for (const node of d.nodes) lines.push(`  ${shapeOf(node)}`);
+      }
+      for (const e of d.edges) lines.push(`  ${id.get(e.from)} -->${e.text ? `|${q(e.text)}|` : ""} ${id.get(e.to)}`);
+      return lines.join("\n");
+    }
+    if (d.type === "state") {
+      lines.push("stateDiagram-v2");
+      if (d.direction === "TB") lines.push("  direction TB");
+      else lines.push("  direction LR");
+      const id = new Map(d.states.map((s, i) => [s.id, `S${i + 1}`]));
+      for (const s of d.states) lines.push(`  state ${q(s.label)} as ${id.get(s.id)}`);
+      const end = (x) => (id.has(x) ? id.get(x) : "[*]");
+      for (const t of d.transitions) lines.push(`  ${end(t.from)} --> ${end(t.to)}${t.text ? ` : ${mermaidLabel(t.text)}` : ""}`);
+      return lines.join("\n");
+    }
+    lines.push("sequenceDiagram");
+    const id = new Map(d.participants.map((p, i) => [p.id, `P${i + 1}`]));
+    for (const p of d.participants) lines.push(`  ${p.kind === "actor" ? "actor" : "participant"} ${id.get(p.id)} as ${mermaidLabel(p.label)}`);
+    const walk = (items, depth) => {
+      const pad = "  ".repeat(depth);
+      for (const it of items) {
+        if (it.kind === "message") {
+          // Numbers are in the text already, so Mermaid's autonumber isn't needed.
+          lines.push(`${pad}${id.get(it.from)}${it.dashed ? "-->>" : "->>"}${id.get(it.to)}: ${mermaidLabel(it.text)}`);
+        } else if (it.kind === "note") {
+          const where = it.position === "over" ? "over" : `${it.position} of`;
+          lines.push(`${pad}Note ${where} ${it.over.map((x) => id.get(x)).join(",")}: ${mermaidLabel(it.text)}`);
+        } else {
+          const next = { alt: "else", par: "and", critical: "option" }[it.type] || "else";
+          it.sections.forEach((s, i) => {
+            const cond = mermaidLabel(s.condition);
+            lines.push(`${pad}${i === 0 ? it.type : next}${cond ? ` ${cond}` : ""}`);
+            walk(s.items, depth + 1);
+          });
+          lines.push(`${pad}end`);
+        }
+      }
+    };
+    walk(d.items, 1);
+    return lines.join("\n");
+  }
+
+  // Text inside Mermaid's quotes: a quote or a line break would end it, and
+  // # starts one of Mermaid's character codes, so those are written as codes.
+  function mermaidText(s) {
+    return String(s == null ? "" : s)
+      .replace(/#/g, "#35;")
+      .replace(/"/g, "#quot;")
+      .replace(/\n/g, "<br>");
+  }
+
+  // Text after a colon in a message, note, transition or block condition,
+  // which Mermaid doesn't quote. A semicolon ends a statement there, and
+  // # starts a character code.
+  function mermaidLabel(s) {
+    return String(s == null ? "" : s)
+      .replace(/[#;]/g, (c) => (c === "#" ? "#35;" : "#59;"))
+      .replace(/\n/g, "<br>")
+      .trim();
   }
 
   // ---------------------------------------------------------------------------
@@ -216,5 +355,5 @@
     return node;
   }
 
-  return { render, toSvgString, toDom, SVG_NS };
+  return { render, toSvgString, toDom, toMermaid, SVG_NS };
 });

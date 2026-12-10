@@ -421,6 +421,21 @@
     say("Downloaded.", "ok");
   });
 
+  // The persona being edited, as a picture (../shared/image.js). Without
+  // image.js the button is hidden.
+  const downloadPng = $("download-png");
+  if (!window.AvinashImage) downloadPng.hidden = true;
+  downloadPng.addEventListener("click", () => {
+    const name = P.personaName(set.personas[current], current);
+    const markup = P.cardSvg(set, current);
+    downloadPng.disabled = true;
+    AvinashImage.toPng(markup, { scale: 2 }).then((blob) => {
+      AvinashImage.download(blob, AvinashImage.fileName([name, set.name].filter(Boolean).join(" ")));
+      say(`Downloaded the card for ${name} as a picture.`, "ok");
+    }, () => say("Couldn't make the picture. Try Print instead.", "warn"))
+      .then(() => (downloadPng.disabled = false));
+  });
+
   $("print").addEventListener("click", () => window.print());
 
   // ---------------------------------------------------------------------------

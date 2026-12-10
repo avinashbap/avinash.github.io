@@ -269,6 +269,18 @@
     return Math.round(n * 10) / 10;
   }
 
+  // The key drawn under the grid in Download PNG: one line per dot, in the
+  // dots' order, so the picture reads on its own. A line longer than
+  // maxChars is cut with an ellipsis.
+  function gridKey(map, maxChars) {
+    const max = Number(maxChars) > 8 ? Math.floor(Number(maxChars)) : 60;
+    return layout(map, 100).map((d) => {
+      let text = `${d.number}. ${d.label}, ${ATTITUDE_LABELS[d.attitude].toLowerCase()}${d.risk ? ", watch closely" : ""}`;
+      if (text.length > max) text = `${text.slice(0, max - 1).trimEnd()}…`;
+      return { number: d.number, attitude: d.attitude, risk: d.risk, text };
+    });
+  }
+
   // A sentence a screen reader can use for each dot.
   function describePerson(p, index) {
     const x = normalizePerson(p);
@@ -628,7 +640,7 @@
     MIN, MAX, HIGH, ATTITUDES, ATTITUDE_LABELS, QUADRANTS, SCORE_WORDS, NOT_RATED, UNNAMED,
     blankPerson, blankMap, clampScore, scoreOf, scoreLabel, normalizeAttitude, normalizePerson, normalize,
     isRated, isHigh, quadrantId, quadrantOf, isRisk, displayName, isEmptyPerson, listedPeople, activePeople,
-    unratedPeople, rowStatus, groupByQuadrant, risks, summary, layout, describePerson,
+    unratedPeople, rowStatus, groupByQuadrant, risks, summary, layout, gridKey, describePerson,
     csvCell, toCSV, mdCell, toMarkdown, escapeHTML, toHTML, tsvCell, toPlainText, slug,
     workSummary, commentItems, packMarkdown,
     IMPORT_FIELDS, readAttitude, unguard, personFromRecord, importPeople,

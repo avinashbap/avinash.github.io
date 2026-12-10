@@ -369,7 +369,7 @@
         h("td", { class: "num" }, C.fmt(x.available)),
         h("td", { class: "num" }, C.fmt(x.normal)),
         h("td", { "aria-hidden": "true" }, bar(x.available, x.normal, most))))));
-    $("people").replaceChildren(h("div", { class: "table-wrap" }, table));
+    $("people").replaceChildren(h("div", { class: "table-wrap", tabindex: "0", role: "region", "aria-label": "Available hours per person, scrolls sideways" }, table));
   }
 
   function bar(value, normal, most) {

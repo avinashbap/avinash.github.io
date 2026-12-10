@@ -60,7 +60,7 @@
     <ol class="how-to" aria-label="How to use it">
       <li><strong>Add your tasks and roles.</strong> Type a task in each row and a role at the top of each column, or paste them from a spreadsheet.</li>
       <li><strong>Fill in the letters.</strong> Click a cell to go through R, A, C and I, or select it and type the letter.</li>
-      <li><strong>Fix what the checks find.</strong> Then copy or download the chart, or print it.</li>
+      <li><strong>Fix what the checks find.</strong> Then copy or download the chart, download it as a picture (PNG) for slides, or print it.</li>
     </ol>
     <p class="privacy" id="privacy">
       <strong>Your data stays on your computer.</strong>
@@ -148,6 +148,7 @@
       <button type="button" id="copy">Copy</button>
       <button type="button" id="copy-formatted">Copy formatted</button>
       <button type="button" id="download">Download</button>
+      <button type="button" id="download-png">Download PNG</button>
       <button type="button" id="print">Print</button>
     </div>
     <label for="export" class="visually-hidden">Export preview</label>
@@ -197,6 +198,9 @@
     <p>Tell me what worked, what didn't, or what you'd like RACI Chart Maker to do next.
       <a href="https://www.linkedin.com/in/avinash-palakurthy/">Message me on LinkedIn</a>, or <a href="https://github.com/avinashbap/avinash.github.io/issues/new?title=RACI%20Chart%20Maker%3A%20">open an issue on GitHub</a>.
       Please don't include real company data.</p>
+    <p class="feedback__vote"><span id="feedback-vote">Was RACI Chart Maker useful?</span>
+      <a class="feedback__answer" href="https://github.com/avinashbap/avinash.github.io/issues/new?title=RACI+Chart+Maker%3A+useful&amp;labels=tool+feedback&amp;body=Tool%3A+RACI+Chart+Maker%0AVerdict%3A+useful%0A%0AWhat+did+you+use+it+for%3F+%28one+line+is+plenty%29%0A%0A%0A%28Please+don%27t+include+real+company+or+customer+data.%29" aria-describedby="feedback-vote">Yes, it helped</a>
+      <a class="feedback__answer" href="https://github.com/avinashbap/avinash.github.io/issues/new?title=RACI+Chart+Maker%3A+not+useful&amp;labels=tool+feedback&amp;body=Tool%3A+RACI+Chart+Maker%0AVerdict%3A+not+useful%0A%0AWhat+were+you+trying+to+do%2C+and+where+did+it+get+in+the+way%3F%0A%0A%0A%28Please+don%27t+include+real+company+or+customer+data.%29" aria-describedby="feedback-vote">Not really</a></p>
   </section>
 
   <nav class="more-tools" aria-labelledby="more-tools-title">
@@ -307,6 +311,7 @@
 <!-- workspace-script:end -->
 <script src="../shared/import.js"></script>
 <script src="../shared/handoff.js"></script>
+<script src="../shared/image.js"></script>
 <script src="src/raci.js"></script>
 <script src="src/samples.js"></script>
 <script src="src/app.js"></script>

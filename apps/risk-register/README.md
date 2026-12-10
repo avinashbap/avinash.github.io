@@ -12,6 +12,7 @@ Each risk has a title, a cause, a likelihood and an impact from 1 to 5, an owner
 - **The CSV download reads back in** as the same register: it has a Risk no. column with each risk's place in the register, so the rows come back in your order rather than ranked. An untitled risk comes back under its label, such as "Risk 2".
 - **Filter** by open, closed or all risks. The filter applies to the heat map and the ranked list.
 - **Exports** you can copy or download: CSV for Excel and Markdown, with their own choice of open, closed or all risks (all by default) and a line saying what's included. Copy formatted pastes a bordered, band-coloured table into Word, Outlook, Confluence or Excel. Print gives a clean page with the heat map, the ranked list (with each cause and action) and the checks.
+- **Download PNG** saves the heat map as a picture for slides, at twice its size on screen, with the register's name and which risks it counts (the Show choice) on top. The file is named after the register.
 - **Go to the risk** on a check, or a flag on a card, puts the cursor in the field to fix: the owner or action, the due date or the response.
 
 ## Your data never leaves your computer
@@ -58,6 +59,7 @@ node scripts/serve.mjs
 | `src/samples.js` | Made-up sample registers and the template |
 | `src/app.js` | The page. It builds everything with DOM methods, never `innerHTML`. |
 | `../shared/import.js` | The import panel and its column matching, shared by the tools |
+| `../shared/image.js` | Draws the heat map to a PNG for Download PNG, shared by the tools |
 | `styles.css` | The page's styles, light theme only, with a print layout |
 | `test/risk.test.js` | Tests for scoring, editing, the heat map, ranking, checks, exports and every sample |
 | `test/storage.test.js` | Tests for saving and choosing what the page opens with, including blocked storage |

@@ -4,8 +4,9 @@ The tools in `apps/` share a stylesheet and four small scripts. Each script is a
 
 | File | Global | What it does |
 | --- | --- | --- |
-| `tools.css` | | The site's fonts and colours, the bar, notes, feedback box and More free tools list, the import panel (`.imp-`), the Next step box (`.handoff-`) and the project bar (`.ws-`) |
+| `tools.css` | | The site's fonts and colours, the bar, notes, feedback box and More free tools list, the import panel (`.imp-`), the Next step box (`.handoff-`), the project bar (`.ws-`), and an accessibility floor for every tool: form fields edged at 3:1 contrast, the focus of a file input shown on its button-like label, and on phones and touch screens buttons, lists and button-like labels at least 44px with 16px text in fields |
 | `workspace.js` | `AvinashWorkspace` | Projects, share links and comments: which project a page saves to, the project bar, and the files that carry a project, every project or a set of comments |
+| `image.js` | `AvinashImage` | Pictures for slides: `toPng(svgElementOrMarkup, { scale, background })` draws an SVG to a PNG (the page styles are written onto a clone first, fonts fall back to system fonts), `download(blob, name)`, `copy(blob)` (false when the browser will not copy images: offer the download), `canCopy()`, plus `size`, `standalone` and `fileName`. Load it only in tools with a picture button. |
 | `import.js` | `AvinashImport` | Reads pasted or opened rows, matches columns to a tool's fields, reads levels such as High or 80%, and draws the import panel |
 | `handoff.js` | `AvinashHandoff` | Sends a result from one tool to another in the same browser |
 | `backlog.js` | `AvinashBacklog` | Writes stories and tasks as a CSV that Jira or Azure DevOps can import |

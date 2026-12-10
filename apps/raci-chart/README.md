@@ -11,6 +11,7 @@ A RACI chart lists tasks or decisions down the side and roles across the top. Ea
 - **Busy roles** that are A on more than 4 tasks and may become a bottleneck.
 - **Each role at a glance**: how many R, A, C and I each role has.
 - **Exports** you can copy or download: CSV for Excel and a Markdown table. **Copy formatted** puts the chart on the clipboard as a table with the letters in colour, for Word, Outlook, Confluence, Jira or Teams, and as tab-separated text, so a paste into Excel fills the columns. Print gives a clean page with just the chart and the checks.
+- **Download PNG** saves a picture of the chart for slides or documents: the tasks, roles and letters in their colours, with the key below. Long names wrap, and the picture grows with the chart. It's named after the chart. It's drawn in the page from the chart (`chartSvg` in `src/raci.js`, then `../shared/image.js`), with no network.
 - **Checks take you to the fix**: each one has a button that goes to the cell, task or role to change.
 - **Undo** brings back anything removed, replaced, imported over or cleared with Start over, while the tab is open.
 
@@ -57,7 +58,7 @@ node scripts/serve.mjs
 
 | File | What it does |
 | --- | --- |
-| `src/raci.js` | The chart model, the checks, the role summary, the exports, the paste import, the names from Stakeholder Map, saving in this browser, and the project parts: the summary for My workspace, what a comment can be about, the project pack (`pack`) and reading a share link. Pure functions with no DOM. |
+| `src/raci.js` | The chart model, the checks, the role summary, the exports, the picture for Download PNG (`chartSvg`), the paste import, the names from Stakeholder Map, saving in this browser, and the project parts: the summary for My workspace, what a comment can be about, the project pack (`pack`) and reading a share link. Pure functions with no DOM. |
 | `src/samples.js` | Made-up sample charts and the templates |
 | `../shared/workspace.js`, `../shared/import.js`, `../shared/handoff.js` | Shared with the other tools: projects, share links and comments, column names and the Excel check, and hand-offs between tools. See [`../shared/README.md`](../shared/README.md). |
 | `src/app.js` | The page. It builds everything with DOM methods, never `innerHTML`, because pasted rows are untrusted text. |

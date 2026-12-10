@@ -538,6 +538,23 @@
     say("Downloaded.", "ok");
   });
 
+  // The board as a picture for slides: drawn from the model as an SVG,
+  // then turned into a PNG in the page.
+  $("download-png").addEventListener("click", async () => {
+    const btn = $("download-png");
+    if (!window.AvinashImage) { say("Pictures can't be made in this browser.", "warn"); return; }
+    btn.disabled = true;
+    try {
+      const blob = await AvinashImage.toPng(R.boardSvg(map), { scale: 2 });
+      AvinashImage.download(blob, AvinashImage.fileName(map.name || "roadmap"));
+      say("Downloaded the board as a picture.", "ok");
+    } catch (e) {
+      say("The picture couldn't be made in this browser. Try Print instead.", "warn");
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
   $("print").addEventListener("click", () => window.print());
 
   // ---------------------------------------------------------------------------

@@ -386,7 +386,7 @@
     const list = R.ranked(shown());
     const box = $("ranked");
     if (!list.length) return box.replaceChildren(h("p", { class: "empty" }, `No ${filterWord()}risks to rank.`));
-    box.replaceChildren(h("div", { class: "table-wrap" }, h("table", { class: "ranked-table" },
+    box.replaceChildren(h("div", { class: "table-wrap", tabindex: "0", role: "region", "aria-label": "Risks ranked by score, scrolls sideways" }, h("table", { class: "ranked-table" },
       h("caption", { class: "visually-hidden" }, "Risks ranked by score"),
       h("thead", null, h("tr", null, ...["#", "Risk", "Cause", "Score", "Owner", "Response", "Action", "Due", "Status"].map((c) => h("th", { scope: "col", class: c === "#" || c === "Score" ? "num" : c === "Cause" ? "print-only" : null }, c)))),
       h("tbody", null, ...list.map((x, n) => h("tr", null,
@@ -505,6 +505,53 @@
     a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     say(`Downloaded ${f.name}. ${R.includeNote(reg, $("include").value)}`, "ok");
+  });
+
+  // Download PNG: the heat map as it's drawn, at its own size, with a line
+  // on top saying whose risks and which ones (the Show choice) it counts.
+  $("download-png").addEventListener("click", async () => {
+    const map = $("heatmap").querySelector("svg");
+    const IMG = window.AvinashImage;
+    if (!map || !IMG) return say("Couldn't make a picture in this browser. Use Print instead.", "warn");
+    const button = $("download-png");
+    button.disabled = true;
+    try {
+      const pic = IMG.inlineStyles(map);
+      const [, , w, mapH] = map.getAttribute("viewBox").split(" ").map(Number);
+      const shown = $("filter").selectedOptions[0].textContent;
+      const title = reg.name.trim();
+      // The register's name (cut to fit), then which risks are counted.
+      const lines = [];
+      if (title) lines.push([title.length > 40 ? `${title.slice(0, 39).trimEnd()}…` : title, 14, 700]);
+      lines.push([shown, 13, title ? 400 : 700]);
+      const top = 12 + lines.length * 19;
+      const body = document.createElementNS(SVG, "g");
+      body.setAttribute("transform", `translate(0 ${top})`);
+      body.append(...[...pic.childNodes].filter((n) => !/^(title|desc)$/i.test(n.nodeName)));
+      const ink = getComputedStyle(document.body).color;
+      lines.forEach(([text, size, weight], i) => {
+        const line = document.createElementNS(SVG, "text");
+        line.setAttribute("x", "8");
+        line.setAttribute("y", String(20 + i * 19));
+        line.setAttribute("fill", ink);
+        line.setAttribute("font-size", String(size));
+        line.setAttribute("font-weight", String(weight));
+        line.textContent = text;
+        pic.append(line);
+      });
+      pic.append(body);
+      pic.setAttribute("viewBox", `0 0 ${w} ${mapH + top}`);
+      pic.setAttribute("width", String(w));
+      pic.setAttribute("height", String(mapH + top));
+      const blob = await IMG.toPng(new XMLSerializer().serializeToString(pic), { scale: 2 });
+      const name = IMG.fileName(`${reg.name.trim() || "risk register"} heat map`);
+      IMG.download(blob, name);
+      say(`Downloaded ${name}, a picture of the heat map of ${shown.toLowerCase()}.`, "ok");
+    } catch (e) {
+      say("Couldn't make the picture in this browser. Use Print instead.", "warn");
+    } finally {
+      button.disabled = false;
+    }
   });
 
   $("print").addEventListener("click", () => window.print());

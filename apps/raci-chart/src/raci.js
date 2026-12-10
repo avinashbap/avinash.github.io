@@ -359,6 +359,114 @@
   }
 
   // ---------------------------------------------------------------------------
+  // Picture: the chart as an SVG for "Download PNG"
+
+  // Splits text into lines of at most `max` characters, breaking at spaces
+  // and cutting words longer than a line.
+  function wrapLines(value, max) {
+    const width = Math.max(1, Math.floor(max) || 1);
+    const words = String(value == null ? "" : value).replace(/\s+/g, " ").trim().split(" ").filter(Boolean);
+    const lines = [];
+    let line = "";
+    for (let word of words) {
+      while (word.length > width) {
+        if (line) { lines.push(line); line = ""; }
+        lines.push(word.slice(0, width));
+        word = word.slice(width);
+      }
+      if (!word) continue;
+      if (!line) line = word;
+      else if (line.length + 1 + word.length <= width) line += ` ${word}`;
+      else { lines.push(line); line = word; }
+    }
+    if (line) lines.push(line);
+    return lines.length ? lines : [""];
+  }
+
+  // The chart as a standalone SVG string: tasks down the side, roles across
+  // the top, each letter in its colour, the chart's name above and the key
+  // below. Every piece of text is escaped and long text wraps; the picture
+  // grows with the number and length of tasks and roles.
+  function chartSvg(chart) {
+    const c = normalize(chart);
+    const FONT = "Arial, Helvetica, sans-serif";
+    const SIZE = 14;
+    const LINE = 18;
+    const CHAR = 7.4; // a generous average width of a 14px character
+    const BOLD = 8.4; // the role names in the header are bold, so wider
+    const PAD = 24;
+    const CELL_PAD = 8;
+    const longestWord = (s) => Math.max(1, ...String(s).split(/\s+/).map((w) => w.length));
+    const roles = c.roles.map((_, i) => roleLabel(c, i));
+    const tasks = usedTasks(c).map(({ t, i }) => ({ name: taskLabel(c, i), cells: t.cells }));
+    const roleChars = roles.map((r) => Math.min(16, Math.max(6, longestWord(r))));
+    const roleW = roleChars.map((n) => Math.round(n * BOLD + CELL_PAD * 2));
+    const taskChars = Math.min(40, Math.max(22, ...tasks.map((t) => longestWord(t.name))));
+    const taskW = Math.round(taskChars * CHAR + CELL_PAD * 2);
+    const tableW = taskW + roleW.reduce((a, b) => a + b, 0);
+    const width = Math.max(420, tableW + PAD * 2);
+    const out = [];
+    let y = PAD;
+    if (c.name) {
+      const lines = wrapLines(c.name, Math.floor((width - PAD * 2) / 10));
+      for (const line of lines) {
+        y += 22;
+        out.push(`<text x="${PAD}" y="${y}" font-family="${FONT}" font-size="18" font-weight="bold" fill="#1D2433">${escapeHTML(line)}</text>`);
+      }
+      y += 14;
+    }
+    // Header row
+    const headLines = roles.map((r, i) => wrapLines(r, roleChars[i]));
+    const headH = Math.max(1, ...headLines.map((l) => l.length)) * LINE + CELL_PAD * 2;
+    const rect = (x, ry, w, hgt, fill) => `<rect x="${x}" y="${ry}" width="${w}" height="${hgt}" fill="${fill}" stroke="#8A94A6" stroke-width="1"/>`;
+    const textLines = (lines, x, top, anchor, weight, fill) => lines.map((line, k) =>
+      `<text x="${x}" y="${top + CELL_PAD + 14 + k * LINE}" font-family="${FONT}" font-size="${SIZE}"${weight ? ` font-weight="${weight}"` : ""} text-anchor="${anchor}" fill="${fill}">${escapeHTML(line)}</text>`).join("");
+    let x = PAD;
+    out.push(rect(x, y, taskW, headH, "#F4F6F9"));
+    out.push(textLines(["Task"], x + CELL_PAD, y, "start", "bold", "#1D2433"));
+    x += taskW;
+    roles.forEach((_, i) => {
+      out.push(rect(x, y, roleW[i], headH, "#F4F6F9"));
+      out.push(textLines(headLines[i], x + roleW[i] / 2, y, "middle", "bold", "#1D2433"));
+      x += roleW[i];
+    });
+    y += headH;
+    // Task rows
+    for (const t of tasks) {
+      const lines = wrapLines(t.name, taskChars);
+      const rowH = lines.length * LINE + CELL_PAD * 2;
+      x = PAD;
+      out.push(rect(x, y, taskW, rowH, "#FFFFFF"));
+      out.push(textLines(lines, x + CELL_PAD, y, "start", "", "#1D2433"));
+      x += taskW;
+      roles.forEach((_, i) => {
+        const v = t.cells[i];
+        const col = HTML_COLOURS[v];
+        out.push(rect(x, y, roleW[i], rowH, col ? col.bg : "#FFFFFF"));
+        if (col) out.push(`<text x="${x + roleW[i] / 2}" y="${y + rowH / 2 + 5}" font-family="${FONT}" font-size="${SIZE}" font-weight="bold" text-anchor="middle" fill="${col.fg}">${v}</text>`);
+        x += roleW[i];
+      });
+      y += rowH;
+    }
+    if (!tasks.length) {
+      y += 8;
+      out.push(`<text x="${PAD}" y="${y + 14}" font-family="${FONT}" font-size="${SIZE}" fill="#596173">No tasks yet.</text>`);
+      y += LINE;
+    }
+    // Key
+    y += 12;
+    for (const line of wrapLines(KEY_LINE, Math.floor((width - PAD * 2) / CHAR))) {
+      y += LINE;
+      out.push(`<text x="${PAD}" y="${y}" font-family="${FONT}" font-size="13" fill="#596173">${escapeHTML(line)}</text>`);
+    }
+    const height = Math.ceil(y + PAD);
+    const label = c.name ? `RACI chart: ${c.name}` : "RACI chart";
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="${escapeHTML(label)}">` +
+      `<rect x="0" y="0" width="${width}" height="${height}" fill="#FFFFFF"/>` +
+      `<g>${out.join("")}</g></svg>`;
+  }
+
+  // ---------------------------------------------------------------------------
   // Projects: the summary under the tool's name on My workspace, what a
   // comment can be about, and the tool's part of the project pack.
 
@@ -760,7 +868,7 @@
     blankChart, letter, readCell, cycle, normalize,
     addRole, removeRole, moveRole, addTask, removeTask, moveTask, setCell,
     isUsed, taskLabel, roleLabel, check, issueTarget, roleSummary, summaryLine,
-    toCSV, toTSV, toHTML, escapeHTML, toMarkdown, parseDelimited, importChart, cleanCell,
+    toCSV, toTSV, toHTML, escapeHTML, toMarkdown, wrapLines, chartSvg, parseDelimited, importChart, cleanCell,
     namesFromLines, addRoles, receiveHandoff,
     summary, commentItems, pack, readShared,
     openStorage, serializeWork, parseWork, fromStored, loadWork, saveWork, isBlankWork, backupSavedWork, startingPoint,

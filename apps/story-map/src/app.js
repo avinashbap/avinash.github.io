@@ -588,7 +588,7 @@
     // Widths are set from script, not a style attribute, so the page's
     // Content Security Policy can keep inline styles blocked.
     for (const fill of table.querySelectorAll(".bar__fill")) fill.style.width = `${fill.dataset.w}%`;
-    $("summary").replaceChildren(h("div", { class: "table-wrap" }, table));
+    $("summary").replaceChildren(h("div", { class: "table-wrap", tabindex: "0", role: "region", "aria-label": "Stories in each release, scrolls sideways" }, table));
   }
 
   function renderExport() {

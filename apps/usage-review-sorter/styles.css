@@ -134,6 +134,9 @@ button:hover,
 .button:hover,
 select:hover { border-color: var(--link); }
 
+/* A long sample name mustn't push the page sideways on a phone. */
+select { max-width: 100%; }
+
 :focus-visible { outline: 3px solid var(--link); outline-offset: 2px; }
 
 /* The file input is hidden; show its focus on the button-like label after it. */

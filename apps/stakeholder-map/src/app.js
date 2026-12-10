@@ -333,6 +333,49 @@
     say(`Downloaded ${name}.`, "ok");
   });
 
+  // Download PNG: the grid as it's drawn, at its own size, with a key of
+  // the numbered names under it so the picture reads on its own.
+  $("download-png").addEventListener("click", async () => {
+    const grid = $("grid").querySelector("svg");
+    const IMG = window.AvinashImage;
+    if (!grid || !IMG) return say("Couldn't make a picture in this browser. Use Print instead.", "warn");
+    const button = $("download-png");
+    button.disabled = true;
+    try {
+      const pic = IMG.inlineStyles(grid);
+      const [, , w, gridH] = grid.getAttribute("viewBox").split(" ").map(Number);
+      const key = M.gridKey(map, Math.floor((w - 40) / 7));
+      const colour = {};
+      for (const a of M.ATTITUDES) {
+        const spot = grid.querySelector(`.dot--${a} .spot`);
+        colour[a] = spot ? getComputedStyle(spot).fill : "#4A5263";
+      }
+      const ink = getComputedStyle(document.body).color;
+      let y = gridH + 14;
+      for (const k of key) {
+        y += 22;
+        const dot = document.createElementNS(SVG, "circle");
+        for (const [a, v] of Object.entries({ cx: 14, cy: y - 5, r: 6, fill: colour[k.attitude] })) dot.setAttribute(a, v);
+        const text = document.createElementNS(SVG, "text");
+        for (const [a, v] of Object.entries({ x: 28, y, fill: ink, "font-size": 13, "font-weight": k.risk ? 700 : 400 })) text.setAttribute(a, v);
+        text.textContent = k.text;
+        pic.append(dot, text);
+      }
+      const tall = key.length ? y + 14 : gridH;
+      pic.setAttribute("viewBox", `0 0 ${w} ${tall}`);
+      pic.setAttribute("width", String(w));
+      pic.setAttribute("height", String(tall));
+      const blob = await IMG.toPng(new XMLSerializer().serializeToString(pic), { scale: 2 });
+      const name = IMG.fileName(map.name.trim() || "stakeholder-map");
+      IMG.download(blob, name);
+      say(`Downloaded ${name}, a picture of the grid.`, "ok");
+    } catch (e) {
+      say("Couldn't make the picture in this browser. Use Print instead.", "warn");
+    } finally {
+      button.disabled = false;
+    }
+  });
+
   $("print").addEventListener("click", () => window.print());
 
   function copyPlain(text) {

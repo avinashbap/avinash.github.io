@@ -16,6 +16,11 @@
  * Undo keeps a list of earlier agendas: one step before each button that
  * changes the agenda, and one for each field you change and leave.
  *
+ * Meeting mode shows one question at a time, large, with its notes and
+ * Asked, Skipped and Follow up later. It edits the same agenda (statuses
+ * and notes are saved with it, with Undo); the editor is drawn again when
+ * you leave it.
+ *
  * The agenda is saved in the project this page is on
  * (../shared/workspace.js, which also draws the project bar). A share link
  * (#share=) opens as a shared copy, which behaves like a sample: shown, not
@@ -53,6 +58,9 @@
   let copyKind = "example";    // what that sample is: "example" or "shared" (from a share link)
   let editStart = null;        // the agenda when focus entered a field, for undoing typed edits
   let holdStatus = false;      // keeps one message on screen for the rest of this turn
+  let show = "";               // the agenda shows the questions for these people ("" all); not saved
+  let meetingOn = false;       // meeting mode is on screen
+  let meetingPos = 0;          // where meeting mode is, in the list of questions it runs
   const undoStack = [];
   const storage = Q.openStorage(window);
 
@@ -63,6 +71,8 @@
   for (const m of Q.MEETINGS) $("meeting").append(h("option", { value: m.id }, m.label));
   $("audience").append(h("option", { value: "" }, "Anyone"));
   for (const a of Q.AUDIENCES) $("audience").append(h("option", { value: a.id }, a.label));
+  $("agenda-show").append(h("option", { value: "" }, "Everyone (all questions)"));
+  for (const a of Q.AUDIENCES) $("agenda-show").append(h("option", { value: a.id }, a.label));
   $("own-topic").append(h("option", { value: "" }, "No topic"));
   for (const t of Q.TOPICS) $("own-topic").append(h("option", { value: t.id }, t.label));
 
@@ -133,6 +143,7 @@
   $("undo").addEventListener("click", () => {
     const last = undoStack.pop();
     $("undo").disabled = !undoStack.length;
+    $("mm-undo").disabled = !undoStack.length;
     if (!last) return;
     sampleOnScreen = false;
     load(JSON.parse(last.json));
@@ -205,7 +216,7 @@
 
   $("suggest").addEventListener("click", () => {
     const before = agenda.items.length;
-    const next = Q.addMany(agenda, Q.suggested(agenda.meeting, agenda.audience));
+    const next = Q.addMany(agenda, Q.suggested(agenda.meeting, agenda.audience), agenda.audience);
     if (next.items.length === before) return say("The suggested questions are already on your agenda.");
     record("adding the suggested questions");
     agenda = next;
@@ -245,7 +256,7 @@
   function renderBank() {
     const list = Q.filterQuestions({ topics: agenda.topics, audience: agenda.audience, search });
     const groups = Q.groupByTopic(list);
-    const who = agenda.audience ? ` for ${Q.audienceLabel(agenda.audience).toLowerCase()}s` : "";
+    const who = agenda.audience ? ` for ${Q.audiencePeople(agenda.audience)}` : "";
     $("bank-count").textContent = list.length ? `Showing ${count(list.length, "question")}${who}.` : `No questions match${who}. Try more topics, another search, or Anyone in step 1.`;
     $("bank").replaceChildren(...groups.map((g) =>
       h("div", { class: "bank-group", "data-topic": g.topic },
@@ -268,7 +279,7 @@
     if (!b || b.disabled) return;
     if (agenda.items.length >= Q.MAX_ITEMS) return say(`An agenda can have up to ${Q.MAX_ITEMS} questions.`, "warn");
     record("adding a question");
-    agenda = Q.addQuestion(agenda, b.dataset.qid);
+    agenda = Q.addQuestion(agenda, b.dataset.qid, agenda.audience);
     renderAgenda();
     b.disabled = true;
     b.textContent = "Added";
@@ -297,10 +308,10 @@
       const tag = item.qid ? Q.topicLabel(item.topic) : `Your own${item.topic ? `, ${Q.topicLabel(item.topic)}` : ""}`;
       const mark = h("span", { class: "tag tag--edited" }, "Edited");
       mark.hidden = !Q.isEdited(item);
-      return h("li", { class: "item", "data-i": i },
+      const li = h("li", { class: "item", "data-i": i },
         h("div", { class: "item-head" },
           h("span", { class: "item-no", "aria-hidden": "true" }, `${n}.`),
-          h("div", { class: "item-body" }, textInput(item, i), h("span", { class: "tag" }, tag), mark),
+          h("div", { class: "item-body" }, textInput(item, i), h("span", { class: "tag" }, tag), mark, itemMeta(item, i)),
           h("div", { class: "row-actions" },
             button("↑", { "aria-label": `↑ Move ${label} up`, title: "Move up", "data-act": "up", "data-i": i }, i === 0),
             button("↓", { "aria-label": `↓ Move ${label} down`, title: "Move down", "data-act": "down", "data-i": i }, i === agenda.items.length - 1),
@@ -308,9 +319,72 @@
         h("label", { for: `notes-${i}`, class: "notes-label" }, `Notes or answer for question ${n}`),
         notes,
         h("div", { class: "print-notes" }, item.notes));
+      li.hidden = !inView(item);
+      return li;
     }));
     $("agenda-empty").hidden = agenda.items.length > 0;
     refresh();
+  }
+
+  // Who the question is for, and what happened to it in the meeting. On
+  // paper it's one line of text.
+  function itemMeta(item, i) {
+    const n = i + 1;
+    const who = h("select", { id: `item-for-${i}`, class: "meta-select" });
+    who.append(h("option", { value: "" }, "Everyone"));
+    for (const a of Q.AUDIENCES) who.append(h("option", { value: a.id }, a.label));
+    who.value = item.audience || "";
+    who.addEventListener("change", () => {
+      agenda = Q.setItemAudience(agenda, i, who.value);
+      $(`item-for-${i}`).closest(".item").hidden = !inView(agenda.items[i]);
+      edited();
+      if (!inView(agenda.items[i])) say(`Question ${n} is now for ${Q.audiencePeople(agenda.items[i].audience)}, so it's hidden while the agenda shows the questions for ${Q.audiencePeople(show)}.`);
+    });
+    const status = h("select", { id: `item-status-${i}`, class: "meta-select" });
+    status.append(h("option", { value: "" }, Q.statusLabel("")));
+    for (const st of Q.STATUSES) status.append(h("option", { value: st.id }, st.label));
+    status.value = item.status || "";
+    status.addEventListener("change", () => {
+      agenda = Q.setStatus(agenda, i, status.value);
+      edited();
+    });
+    return h("span", { class: "item-meta" },
+      h("span", { class: "meta-field" }, h("label", { for: `item-for-${i}` }, "For"), who),
+      h("span", { class: "meta-field" }, h("label", { for: `item-status-${i}` }, "Status"), status),
+      h("span", { class: "print-status" }, printStatus(item)));
+  }
+
+  function printStatus(item) {
+    return [item.audience ? `For: ${Q.itemAudienceLabel(item)}` : "", item.status ? Q.statusLabel(item.status) : ""].filter(Boolean).join(" · ");
+  }
+
+  // ---------------------------------------------------------------------------
+  // Several audiences: the agenda can show the questions for one audience
+  // (and the ones for everyone). Meeting mode runs the questions on show.
+
+  function inView(item) {
+    return !show || !item.audience || item.audience === show;
+  }
+
+  $("agenda-show").addEventListener("change", (e) => {
+    show = e.target.value;
+    document.querySelectorAll(".item").forEach((li) => {
+      const item = agenda.items[Number(li.dataset.i)];
+      li.hidden = !item || !inView(item);
+    });
+    refresh();
+    say(show ? `Showing the questions for ${Q.audiencePeople(show)} and for everyone.` : "Showing every question.");
+  });
+
+  function renderShow() {
+    const tagged = Q.itemAudiences(agenda);
+    // Worth offering once the agenda has questions for more than one audience.
+    const offer = tagged.length > 1 || show !== "";
+    $("agenda-show-field").hidden = !offer;
+    $("agenda-show").value = show;
+    const list = Q.forAudience(agenda, show);
+    $("agenda-showing").textContent = offer && show ? `Showing ${list.length} of ${count(agenda.items.length, "question")}.` : "";
+    $("meeting-start").disabled = !list.length;
   }
 
   // Every question can be reworded where it stands. A bank question keeps
@@ -383,7 +457,7 @@
     }
     if (agenda.items.length >= Q.MAX_ITEMS) return say(`An agenda can have up to ${Q.MAX_ITEMS} questions.`, "warn");
     record("adding your question");
-    agenda = Q.addCustom(agenda, text, $("own-topic").value);
+    agenda = Q.addCustom(agenda, text, $("own-topic").value, agenda.audience);
     $("own-text").value = "";
     renderAgenda();
     changed();
@@ -412,6 +486,23 @@
     say("Removed all questions. Undo brings them back.");
   });
 
+  // The same questions for the next interview, with notes, statuses, the
+  // date and the people cleared. The agenda it replaces goes to the backup
+  // key and onto the Undo list, like the other replacements.
+  $("duplicate").addEventListener("click", () => {
+    if (!agenda.items.length) return say("There are no questions to start a new agenda from yet.");
+    const wasSample = sampleOnScreen;
+    const kept = adoptSample(true);
+    if (!kept) pushUndo("starting a new agenda from this one", JSON.stringify(agenda), "Your earlier agenda is back, with its notes.");
+    if (!wasSample && hasWork()) Q.saveBackup(storage, agenda);
+    load(Q.duplicateAgenda(agenda));
+    changed();
+    saveNow();
+    refreshBar();
+    say(`Started a new agenda from this one: the same ${count(agenda.items.length, "question")}, with the notes, statuses, date and people cleared. ${kept || !wasSample ? "Your earlier agenda is kept as a backup, and " : ""}Undo brings it back.`, "ok");
+    $("title").focus();
+  });
+
   // ---------------------------------------------------------------------------
   // Summary and export
 
@@ -427,8 +518,9 @@
       ? [`Topics a ${Q.meetingLabel(agenda.meeting).toLowerCase()} usually covers that have no question yet:`,
         ...s.missing.map((t) => button(`Go to ${Q.topicLabel(t)}`, { class: "go-to", "data-topic": t }))]
       : []));
-    $("print-meta").textContent = Q.printMeta(agenda);
+    $("print-meta").textContent = Q.printMeta(agenda) + (show ? ` · Questions for ${Q.audienceLabel(show)} and everyone` : "");
     renderHandoff();
+    renderShow();
     // The printed copy of every question and its notes, and the Edited marks.
     document.querySelectorAll(".item").forEach((li) => {
       const item = agenda.items[Number(li.dataset.i)];
@@ -436,6 +528,7 @@
       li.querySelector(".print-notes").textContent = item.notes;
       li.querySelector(".print-text").textContent = item.text;
       li.querySelector(".tag--edited").hidden = !Q.isEdited(item);
+      li.querySelector(".print-status").textContent = printStatus(item);
     });
     renderExport();
   }
@@ -508,21 +601,45 @@
     }, plainOnly);
   });
 
-  function copyText(text, done) {
-    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, () => fallbackCopy(text, done));
-    else fallbackCopy(text, done);
+  // fail (optional) runs when nothing could be copied.
+  function copyText(text, done, fail) {
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, () => fallbackCopy(text, done, fail));
+    else fallbackCopy(text, done, fail);
   }
 
-  function fallbackCopy(text, done) {
+  function fallbackCopy(text, done, fail) {
     const area = h("textarea", { class: "visually-hidden", "aria-hidden": "true" });
     area.value = text;
     document.body.append(area);
     area.select();
-    const ok = document.execCommand("copy");
+    let ok = false;
+    try {
+      ok = document.execCommand("copy");
+    } catch (e) {
+      ok = false;
+    }
     area.remove();
     if (ok) done();
+    else if (fail) fail();
     else say("Couldn't copy. Select the text in the box and press Ctrl+C.", "warn");
   }
+
+  // A plain-text invite for an email or a calendar. When the browser won't
+  // copy, the invite goes in the export box, selected, to copy by hand.
+  $("copy-invite").addEventListener("click", (e) => {
+    const btn = e.currentTarget;
+    const text = Q.inviteText(agenda);
+    copyText(text, () => {
+      flashCopied(btn);
+      say("Copied the invite. Paste it into an email or a calendar invite.", "ok");
+    }, () => {
+      const box = $("export");
+      box.value = text;
+      box.focus();
+      box.select();
+      say("Couldn't copy, so the invite is in the box below, selected. Press Ctrl+C to copy it.", "warn");
+    });
+  });
 
   // "Copied" on the button itself for 2 seconds, where the eye already is.
   function flashCopied(btn) {
@@ -548,6 +665,155 @@
   });
 
   $("print").addEventListener("click", () => window.print());
+
+  // ---------------------------------------------------------------------------
+  // Meeting mode: one question at a time, for running the interview
+
+  // The questions meeting mode runs: the ones the agenda shows.
+  function meetingList() {
+    return Q.forAudience(agenda, show);
+  }
+
+  $("meeting-start").addEventListener("click", () => {
+    const list = meetingList();
+    if (!list.length) return say("Add some questions first.");
+    flushSave();
+    // Start at the first question nothing has happened to yet.
+    const open = list.findIndex((i) => !agenda.items[i].status);
+    meetingPos = open < 0 ? 0 : open;
+    meetingOn = true;
+    document.body.classList.add("in-meeting");
+    $("meeting-mode").hidden = false;
+    renderMeeting();
+    window.scrollTo(0, 0);
+    $("mm-title").focus();
+  });
+
+  $("mm-exit").addEventListener("click", exitMeeting);
+
+  function exitMeeting() {
+    if (!meetingOn) return;
+    const i = meetingList()[meetingPos];
+    meetingOn = false;
+    document.body.classList.remove("in-meeting");
+    $("meeting-mode").hidden = true;
+    renderAgenda();
+    const el = i === undefined ? null : $(`item-text-${i}`);
+    if (el) goTo(el);
+    else goTo($("meeting-start"));
+    say("Back in the editor. The statuses and notes are saved with the agenda.");
+  }
+
+  function renderMeeting() {
+    const list = meetingList();
+    if (!list.length) {
+      $("mm-progress").textContent = "There are no questions to ask.";
+      $("mm-question").textContent = "";
+      $("mm-tag").textContent = "";
+      $("mm-notes").value = "";
+      for (const id of ["mm-notes", "mm-asked", "mm-skipped", "mm-later", "mm-prev", "mm-next", "mm-jump"]) $(id).disabled = true;
+      return;
+    }
+    meetingPos = Math.min(Math.max(0, meetingPos), list.length - 1);
+    const i = list[meetingPos];
+    const item = agenda.items[i];
+    const p = Q.meetingProgress(agenda, list, meetingPos);
+    $("mm-progress").textContent = `${p.line}.`;
+    $("mm-number").textContent = `Question ${i + 1}`;
+    $("mm-question").textContent = item.text;
+    $("mm-tag").textContent = [Q.itemTag(item), `For: ${Q.itemAudienceLabel(item)}`, item.status ? Q.statusLabel(item.status) : "Not asked yet"].join(" · ");
+    $("mm-filter").textContent = show ? `Running the questions for ${Q.audiencePeople(show)} and for everyone.` : "";
+    const notes = $("mm-notes");
+    if (notes.value !== item.notes) notes.value = item.notes;
+    $("mm-notes-label").textContent = `Notes or answer for question ${i + 1}`;
+    for (const id of ["mm-notes", "mm-asked", "mm-skipped", "mm-later", "mm-jump"]) $(id).disabled = false;
+    for (const st of Q.STATUSES) $(`mm-${st.id}`).setAttribute("aria-pressed", String(item.status === st.id));
+    $("mm-prev").disabled = meetingPos === 0;
+    $("mm-next").disabled = meetingPos === list.length - 1;
+    const jump = $("mm-jump");
+    jump.replaceChildren(...list.map((j, at) => {
+      const x = agenda.items[j];
+      const text = x.text.length > 70 ? `${x.text.slice(0, 69)}…` : x.text;
+      return h("option", { value: String(at) }, `${j + 1}. ${text}${x.status ? ` (${Q.statusLabel(x.status).toLowerCase()})` : ""}`);
+    }));
+    jump.value = String(meetingPos);
+  }
+
+  function meetingGo(by) {
+    const list = meetingList();
+    const to = meetingPos + by;
+    if (to < 0 || to >= list.length) return;
+    meetingPos = to;
+    renderMeeting();
+  }
+
+  // Marks the question and moves on. Pressing the status it already has
+  // takes it off again, and stays.
+  function meetingMark(status) {
+    const list = meetingList();
+    const i = list[meetingPos];
+    if (i === undefined) return;
+    const off = agenda.items[i].status === status;
+    record(off ? `taking the status off question ${i + 1}` : `marking question ${i + 1} ${Q.statusLabel(status).toLowerCase()}`);
+    agenda = Q.setStatus(agenda, i, off ? "" : status);
+    renderAgenda();
+    changed();
+    if (!off && meetingPos < list.length - 1) meetingPos += 1;
+    renderMeeting();
+  }
+
+  $("mm-asked").addEventListener("click", () => meetingMark("asked"));
+  $("mm-skipped").addEventListener("click", () => meetingMark("skipped"));
+  $("mm-later").addEventListener("click", () => meetingMark("later"));
+  $("mm-prev").addEventListener("click", () => {
+    meetingGo(-1);
+    if ($("mm-prev").disabled) $("mm-next").focus();
+  });
+  $("mm-next").addEventListener("click", () => {
+    meetingGo(1);
+    if ($("mm-next").disabled) $("mm-prev").focus();
+  });
+  $("mm-jump").addEventListener("change", (e) => {
+    meetingPos = Number(e.target.value) || 0;
+    renderMeeting();
+  });
+  $("mm-undo").addEventListener("click", () => $("undo").click());
+
+  $("mm-notes").addEventListener("input", (e) => {
+    const i = meetingList()[meetingPos];
+    if (i === undefined) return;
+    agenda.items[i].notes = e.target.value;
+    edited();
+  });
+
+  // The keys work only while you're not typing: in the notes box every key
+  // types, and Esc leaves the box so the keys work again.
+  document.addEventListener("keydown", (e) => {
+    if (!meetingOn || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
+    const t = e.target;
+    if (t === $("mm-notes")) {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        $("mm-asked").focus();
+      }
+      return;
+    }
+    if (t && t.closest && (t.closest("#ws-bar") || t.closest("input, textarea, select, [contenteditable='true']"))) return;
+    const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    const act = {
+      a: () => meetingMark("asked"),
+      s: () => meetingMark("skipped"),
+      f: () => meetingMark("later"),
+      n: () => meetingGo(1),
+      ArrowRight: () => meetingGo(1),
+      p: () => meetingGo(-1),
+      ArrowLeft: () => meetingGo(-1),
+      Escape: exitMeeting,
+    }[key];
+    if (!act) return;
+    e.preventDefault();
+    act();
+  });
 
   // ---------------------------------------------------------------------------
   // Next step: the notes, in Notes to Stories (../shared/handoff.js)
@@ -601,6 +867,8 @@
 
   function load(next) {
     agenda = Q.normalize(next);
+    // A filter for people this agenda has no questions for would hide them all.
+    if (show && !Q.itemAudiences(agenda).includes(show)) show = "";
     $("title").value = agenda.title;
     $("meeting").value = agenda.meeting;
     $("audience").value = agenda.audience;
@@ -611,6 +879,7 @@
     renderMeetingHint();
     renderAgenda();
     renderBank();
+    if (meetingOn) renderMeeting();
   }
 
   function edited() {
@@ -664,6 +933,7 @@
     undoStack.push({ label, json, done });
     if (undoStack.length > 100) undoStack.shift();
     $("undo").disabled = false;
+    $("mm-undo").disabled = false;
   }
 
   function hasWork() {
@@ -673,7 +943,7 @@
   // Fields that edit the agenda. The bank filter, search, your new question
   // and the export controls aren't part of it.
   function isAgendaField(el) {
-    return el.matches("input, select, textarea") && Boolean(el.closest("#meeting-fields, #agenda"));
+    return el.matches("input, select, textarea") && Boolean(el.closest("#meeting-fields, #agenda, #meeting-mode"));
   }
 
   function saveNow() {

@@ -11,21 +11,21 @@
 -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'">
 <meta name="referrer" content="no-referrer">
-<title>Prioritization Calculator: rank a backlog with RICE, WSJF or MoSCoW, privately</title>
-<meta name="description" content="Rank backlog items with RICE, WSJF, MoSCoW or Value vs Effort. See each score explained, with ties and missing values flagged. Free, open source, and it runs entirely in your browser.">
+<title>Prioritization Calculator: rank a backlog with RICE, WSJF, MoSCoW or weighted scoring, privately</title>
+<meta name="description" content="Rank backlog items with RICE, WSJF, MoSCoW, Value vs Effort or weighted scoring with your own criteria, and compare the methods. See each score explained, with ties and missing values flagged. Free, open source, and it runs entirely in your browser.">
 <!-- share:start -->
 <link rel="canonical" href="https://avinashba.com/apps/prioritization/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Avinash Palakurthy">
-<meta property="og:title" content="Prioritization Calculator: rank a backlog with RICE, WSJF or MoSCoW, privately">
-<meta property="og:description" content="Rank backlog items with RICE, WSJF, MoSCoW or Value vs Effort. See each score explained, with ties and missing values flagged. Free, open source, and it runs entirely in your browser.">
+<meta property="og:title" content="Prioritization Calculator: rank a backlog with RICE, WSJF, MoSCoW or weighted scoring, privately">
+<meta property="og:description" content="Rank backlog items with RICE, WSJF, MoSCoW, Value vs Effort or weighted scoring with your own criteria, and compare the methods. See each score explained, with ties and missing values flagged. Free, open source, and it runs entirely in your browser.">
 <meta property="og:url" content="https://avinashba.com/apps/prioritization/">
 <meta property="og:image" content="https://avinashba.com/assets/images/tools/share/prioritization.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="Prioritization Calculator: Rank your backlog, and see why.">
 <meta name="twitter:card" content="summary_large_image">
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"Prioritization Calculator","description":"Rank backlog items with RICE, WSJF, MoSCoW or Value vs Effort. See each score explained, with ties and missing values flagged. Free, open source, and it runs entirely in your browser.","url":"https://avinashba.com/apps/prioritization/","image":"https://avinashba.com/assets/images/tools/share/prioritization.png","applicationCategory":"BusinessApplication","operatingSystem":"Any, in a web browser","browserRequirements":"A modern web browser. Works offline.","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@type":"Person","name":"Avinash Palakurthy","url":"https://avinashba.com/about/"},"license":"https://github.com/avinashbap/avinash.github.io/blob/main/apps/prioritization/LICENSE"}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"Prioritization Calculator","description":"Rank backlog items with RICE, WSJF, MoSCoW, Value vs Effort or weighted scoring with your own criteria, and compare the methods. See each score explained, with ties and missing values flagged. Free, open source, and it runs entirely in your browser.","url":"https://avinashba.com/apps/prioritization/","image":"https://avinashba.com/assets/images/tools/share/prioritization.png","applicationCategory":"BusinessApplication","operatingSystem":"Any, in a web browser","browserRequirements":"A modern web browser. Works offline.","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@type":"Person","name":"Avinash Palakurthy","url":"https://avinashba.com/about/"},"license":"https://github.com/avinashbap/avinash.github.io/blob/main/apps/prioritization/LICENSE"}</script>
 <!-- share:end -->
 <!-- fonts:start -->
 <link rel="preload" href="../../assets/fonts/literata-latin-normal.woff2" as="font" type="font/woff2" crossorigin>
@@ -56,7 +56,7 @@
   <div class="wrap">
     <p class="brand">Prioritization Calculator</p>
     <h1>Rank your backlog, and see why</h1>
-    <p class="lede">List your backlog items, pick RICE, WSJF, MoSCoW or Value vs Effort, and get a ranked list with every score explained. Ties and missing values are flagged, so nothing slips through.</p>
+    <p class="lede">List your backlog items, pick RICE, WSJF, MoSCoW, Value vs Effort or weighted scoring with your own criteria, and get a ranked list with every score explained. Ties and missing values are flagged, so nothing slips through, and Compare methods shows where the methods disagree.</p>
     <ol class="how-to" aria-label="How to use it">
       <li><strong>Add your items.</strong> Type them in, or paste them from a spreadsheet.</li>
       <li><strong>Pick a method and fill in the values.</strong> The ranking updates as you type.</li>
@@ -89,7 +89,7 @@
 
   <div id="paste-panel" class="panel" hidden>
     <label for="paste">Rows copied from a spreadsheet</label>
-    <p class="hint" id="paste-hint">Put column names in the first row, such as Item, Reach, Impact, Confidence, Effort, Value, Time criticality, Risk reduction, Job size or MoSCoW. Exports from Jira or Azure DevOps work too: Summary or Title is the item, the Issue key or ID is kept as its Ref, Story Points are the job size, and a Notes or Comment column is kept as each item's notes. A CSV downloaded from here reads back in. Without names, the columns are read as the item, then the current method's values in order. Tabs, commas and semicolons all work. Replace the list swaps your items for these rows; Add to the list puts them after your items.</p>
+    <p class="hint" id="paste-hint">Put column names in the first row, such as Item, Reach, Impact, Confidence, Effort, Value, Time criticality, Risk reduction, Job size or MoSCoW. Exports from Jira or Azure DevOps work too: Summary or Title is the item, the Issue key or ID is kept as its Ref, Story Points are the job size, and a Notes or Comment column is kept as each item's notes. A CSV downloaded from here reads back in. Weighted scoring criteria come in as columns named like Cost (weight 20, lower is better), as the CSV from here names them. Without names, the columns are read as the item, then the current method's values in order. Tabs, commas and semicolons all work. Replace the list swaps your items for these rows; Add to the list puts them after your items.</p>
     <textarea id="paste" spellcheck="false" autocomplete="off" autocapitalize="off" aria-describedby="paste-hint"
       placeholder="Item&#9;Reach&#9;Impact&#9;Confidence&#9;Effort"></textarea>
     <div class="toolbar">
@@ -114,8 +114,20 @@
       <label class="choice"><input type="radio" name="method" value="wsjf"> WSJF</label>
       <label class="choice"><input type="radio" name="method" value="moscow"> MoSCoW</label>
       <label class="choice"><input type="radio" name="method" value="value-effort"> Value vs Effort</label>
+      <label class="choice"><input type="radio" name="method" value="weighted"> Weighted scoring</label>
       <p class="hint" id="method-hint"></p>
     </fieldset>
+    <div id="criteria-box" class="criteria-box" hidden>
+      <h3 class="section-title" id="criteria-title">Criteria</h3>
+      <p class="hint">Each item is scored 1 to 5 on every criterion, and its total is the sum of weight × score. The share shows each weight as part of all the weights. Lower is better turns a score round, for things like cost or effort: 1 counts as 5 and 5 as 1.</p>
+      <div class="table-wrap">
+        <table id="criteria" class="items criteria-table" aria-labelledby="criteria-title"></table>
+      </div>
+      <div class="toolbar">
+        <button type="button" id="add-criterion">Add a criterion</button>
+      </div>
+      <p id="criteria-status" class="check-status" role="status"></p>
+    </div>
     <div class="table-wrap">
       <table id="items" class="items">
         <caption class="visually-hidden">Backlog items and their values</caption>
@@ -134,6 +146,10 @@
     <div id="ranking"></div>
     <div id="moscow-check" hidden></div>
     <div id="chart-box" hidden></div>
+    <div class="toolbar compare-tools">
+      <button type="button" id="compare-toggle" aria-expanded="false" aria-controls="compare-box">Compare methods</button>
+    </div>
+    <div id="compare-box" class="compare-box" hidden></div>
   </section>
 
   <section class="block" aria-labelledby="export-title">
@@ -172,8 +188,11 @@
       <li><strong>WSJF, Weighted Shortest Job First:</strong> the cost of delay (business value + time criticality + risk reduction or opportunity) ÷ job size. Score each column relative to the others on 1, 2, 3, 5, 8, 13, 20.</li>
       <li><strong>MoSCoW:</strong> Must, Should, Could and Won't have this time. Musts should stay under about 60% of the planned effort, so there's room to drop Coulds and Shoulds when things slip.</li>
       <li><strong>Value vs Effort:</strong> value ÷ effort, and a 2×2 chart of quick wins, big bets, fill-ins and money pits.</li>
+      <li><strong>Weighted scoring:</strong> your own criteria, each with a weight, scored 1 to 5 for every item. The total is the sum of weight × score. A criterion where lower is better, such as cost or effort, counts the other way round, so a 1 counts as 5. It starts with Value, Urgency, Effort and Risk; rename, reweigh, add or remove them, and Undo takes a change back.</li>
+      <li><strong>Choose from the scale.</strong> Where a method has a fixed scale (RICE impact and confidence, WSJF's 1, 2, 3, 5, 8, 13, 20, Value vs Effort's 1 to 10, and weighted scores of 1 to 5) you pick from a list. A value from before, or from a pasted sheet, that isn't on the scale is kept and shows as its own choice.</li>
+      <li><strong>Compare methods</strong> ranks the same items with every method that has values, side by side, says whether they agree on what comes first, and highlights the items that move most between methods.</li>
       <li><strong>Ties and gaps.</strong> Items with the same score (to 2 decimal places) share a rank and are flagged, so you decide between them. Items missing a value aren't ranked until you fill it in. Each flag is a button that takes you to the value to fix.</li>
-      <li><strong>Confidence.</strong> Type it as a percentage (80 or 80%) or as a share (0.8). A 1 means 100% when every confidence is written as a share, and 1% when the others are percentages; the 1% case is flagged.</li>
+      <li><strong>Confidence.</strong> Choose 100%, 80% or 50%. Pasted values can be a percentage (80 or 80%) or a share (0.8). A 1 means 100% when every confidence is written as a share, and 1% when the others are percentages; the 1% case is flagged.</li>
     </ul>
     <p>
       A score is a starting point for a conversation, not the answer. It pairs well with
@@ -211,6 +230,9 @@
     <p>Tell me what worked, what didn't, or what you'd like Prioritization Calculator to do next.
       <a href="https://www.linkedin.com/in/avinash-palakurthy/">Message me on LinkedIn</a>, or <a href="https://github.com/avinashbap/avinash.github.io/issues/new?title=Prioritization%20Calculator%3A%20">open an issue on GitHub</a>.
       Please don't include real company data.</p>
+    <p class="feedback__vote"><span id="feedback-vote">Was Prioritization Calculator useful?</span>
+      <a class="feedback__answer" href="https://github.com/avinashbap/avinash.github.io/issues/new?title=Prioritization+Calculator%3A+useful&amp;labels=tool+feedback&amp;body=Tool%3A+Prioritization+Calculator%0AVerdict%3A+useful%0A%0AWhat+did+you+use+it+for%3F+%28one+line+is+plenty%29%0A%0A%0A%28Please+don%27t+include+real+company+or+customer+data.%29" aria-describedby="feedback-vote">Yes, it helped</a>
+      <a class="feedback__answer" href="https://github.com/avinashbap/avinash.github.io/issues/new?title=Prioritization+Calculator%3A+not+useful&amp;labels=tool+feedback&amp;body=Tool%3A+Prioritization+Calculator%0AVerdict%3A+not+useful%0A%0AWhat+were+you+trying+to+do%2C+and+where+did+it+get+in+the+way%3F%0A%0A%0A%28Please+don%27t+include+real+company+or+customer+data.%29" aria-describedby="feedback-vote">Not really</a></p>
   </section>
 
   <nav class="more-tools" aria-labelledby="more-tools-title">

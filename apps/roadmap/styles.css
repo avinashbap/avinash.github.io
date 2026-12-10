@@ -506,3 +506,8 @@ button.flag:hover { border-color: currentColor; }
   .swatch, .theme-0, .theme-1, .theme-2, .theme-3, .theme-4, .theme-5, .theme-6, .theme-7, .theme-8, .card { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   section[aria-labelledby="checks-title"] { break-before: page; }
 }
+
+/* Phones and touch screens: the export buttons, Download PNG included, at least 44px tall. */
+@media (max-width: 40rem), (pointer: coarse) {
+  .export-tools button, .export-tools select { min-height: 44px; }
+}

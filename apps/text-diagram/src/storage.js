@@ -38,7 +38,8 @@
  * describeDiagram(diagram) -> the sentence the status line reads out
  * describeWork(text) -> { title, summary } for AvinashWorkspace.saved
  * diagramItems(diagram) -> [{ id, label, line }] the participants or states
- *   and the messages or transitions, the things a comment can be about
+ *   and the messages or transitions, or a flowchart's lanes, shapes and
+ *   arrows: the things a comment can be about
  * pack(saved) -> { title, markdown, svg } | { title, markdown } | null
  *   saved is the stored value, already parsed (untrusted). Never throws.
  *
@@ -193,8 +194,11 @@
   }
 
   function isEmpty(d) {
+    if (d.type === "flowchart") return !d.nodes.length;
     return d.type === "state" ? !d.states.length && !d.transitions.length : !d.participants.length;
   }
+
+  const SHAPE_WORDS = { start: "Start", step: "Step", decision: "Decision", end: "End" };
 
   function tally(d) {
     let messages = 0;
@@ -217,6 +221,14 @@
   // A sentence about the diagram, for the status line and screen readers.
   function describeDiagram(d) {
     const title = d.title ? `${d.title}. ` : "";
+    if (d.type === "flowchart") {
+      const decisions = d.nodes.filter((n) => n.shape === "decision").length;
+      const parts = [count(d.nodes.length, "shape")];
+      if (decisions) parts.push(count(decisions, "decision"));
+      parts.push(count(d.edges.length, "arrow"));
+      if (d.lanes.length) parts.push(count(d.lanes.length, "lane"));
+      return `${title}Flowchart with ${list(parts)}.`;
+    }
     if (d.type === "state") {
       return `${title}State diagram with ${count(d.states.length, "state")} and ${count(d.transitions.length, "transition")}.`;
     }
@@ -233,10 +245,15 @@
     const source = String(text == null ? "" : text);
     if (!source.trim()) return { title: "", summary: "No diagram yet" };
     const d = deps().parse(source);
-    const parts = d.type === "state"
-      ? [count(d.states.length, "state"), count(d.transitions.length, "transition")]
-      : [count(d.participants.length, "participant"), count(tally(d).messages, "message")];
-    let summary = `${d.type === "state" ? "State" : "Sequence"} diagram: ${parts.join(", ")}`;
+    let summary;
+    if (d.type === "flowchart") {
+      summary = `Flowchart: ${[count(d.nodes.length, "shape"), count(d.edges.length, "arrow")].concat(d.lanes.length ? [count(d.lanes.length, "lane")] : []).join(", ")}`;
+    } else {
+      const parts = d.type === "state"
+        ? [count(d.states.length, "state"), count(d.transitions.length, "transition")]
+        : [count(d.participants.length, "participant"), count(tally(d).messages, "message")];
+      summary = `${d.type === "state" ? "State" : "Sequence"} diagram: ${parts.join(", ")}`;
+    }
     const problems = `, ${count(d.errors.length, "problem")}`;
     if (d.errors.length && summary.length + problems.length <= SUMMARY_MAX) summary += problems;
     return { title: oneLine(d.title || "").slice(0, 200), summary: summary.slice(0, SUMMARY_MAX) };
@@ -255,6 +272,15 @@
       out.push({ id: n > 1 ? `${id}#${n}` : id, label: oneLine(label).slice(0, 200), line });
     };
     const short = (text) => oneLine(text).slice(0, 60);
+    if (d.type === "flowchart") {
+      const name = new Map((d.nodes || []).map((n) => [n.id, oneLine(n.label)]));
+      for (const l of d.lanes || []) add(`lane:${l.id}`, `Lane: ${l.label}`, l.line);
+      for (const n of d.nodes || []) add(`shape:${n.id}`, `${SHAPE_WORDS[n.shape] || "Step"}: ${n.label}`, n.line);
+      for (const e of d.edges || []) {
+        add(`arrow:${e.from}>${e.to}:${short(e.text)}`, `${name.get(e.from) || e.from} → ${name.get(e.to) || e.to}${e.text ? `: ${e.text}` : ""}`, e.line);
+      }
+      return out;
+    }
     if (d.type === "state") {
       const { START, END } = deps();
       const name = new Map((d.states || []).map((s) => [s.id, oneLine(s.label)]));
@@ -302,11 +328,24 @@
       } else {
         lines.push(md(describeDiagram({ ...d, title: null })), "");
       }
-      const nodes = d.type === "state" ? d.states : d.participants;
-      if (nodes.length) {
-        lines.push(d.type === "state" ? "### States" : "### Participants", "");
-        for (const n of nodes) lines.push(`- ${md(n.label)}${n.kind === "actor" ? " (actor)" : ""}`);
-        lines.push("");
+      if (d.type === "flowchart") {
+        if (d.lanes.length) {
+          lines.push("### Lanes", "");
+          for (const l of d.lanes) lines.push(`- ${md(l.label)}`);
+          lines.push("");
+        }
+        if (d.nodes.length) {
+          lines.push("### Shapes", "");
+          for (const n of d.nodes) lines.push(`- ${md(n.label)}${n.shape === "step" ? "" : ` (${n.shape})`}`);
+          lines.push("");
+        }
+      } else {
+        const nodes = d.type === "state" ? d.states : d.participants;
+        if (nodes.length) {
+          lines.push(d.type === "state" ? "### States" : "### Participants", "");
+          for (const n of nodes) lines.push(`- ${md(n.label)}${n.kind === "actor" ? " (actor)" : ""}`);
+          lines.push("");
+        }
       }
       // The parser never draws a line that starts with three backticks, so
       // leaving those out keeps the text block whole and changes nothing.

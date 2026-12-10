@@ -3,7 +3,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { parse } = require("../src/parse.js");
 const { layout } = require("../src/layout.js");
-const { render, toSvgString, toDom, SVG_NS } = require("../src/render.js");
+const { render, toSvgString, toDom, toMermaid, SVG_NS } = require("../src/render.js");
 const { SAMPLES, TEMPLATES } = require("../src/samples.js");
 
 const svgOf = (text, meta) => {
@@ -60,6 +60,7 @@ test("characters that XML forbids are dropped, emoji survive", () => {
 test("the title element names the diagram", () => {
   assert.match(svgOf("A -> B: x").svg, /<title>Sequence diagram<\/title>/);
   assert.match(svgOf("[*] -> A").svg, /<title>State diagram<\/title>/);
+  assert.match(svgOf("flowchart\nstep: A").svg, /<title>Flowchart<\/title>/);
   assert.match(svgOf("title Ordering\nA -> B: x").svg, /<title>Ordering<\/title>/);
   assert.match(svgOf("A -> B: x", { title: "Given name" }).svg, /<title>Given name<\/title>/);
 });
@@ -130,4 +131,112 @@ test("toDom builds SVG elements with text nodes only", () => {
   walk(root);
   assert.ok(texts.includes("<b>bold</b>"));
   assert.ok(texts.includes("x < y"));
+});
+
+// ---------------------------------------------------------------------------
+// Flowcharts
+
+test("flowcharts draw lanes, pills, boxes, diamonds, arrows and labels on top", () => {
+  const { svg, L } = svgOf(SAMPLES.find((s) => s.id === "return-request").text);
+  assert.equal((svg.match(/<g class="lane">/g) || []).length, 3);
+  assert.equal((svg.match(/<g class="node decision">/g) || []).length, 2);
+  assert.equal((svg.match(/<g class="node step">/g) || []).length, L.nodes.filter((n) => n.shape === "step").length);
+  assert.match(svg, /<g class="node start">\n<rect[^>]*rx="\d+(\.\d)?"/);
+  // A diamond is a closed four-point path.
+  assert.match(svg, /<g class="node decision">\n<path d="M[\d.]+ [\d.]+L[\d.]+ [\d.]+L[\d.]+ [\d.]+L[\d.]+ [\d.]+Z"/);
+  assert.equal((svg.match(/<g class="edge( back)?">/g) || []).length, L.edges.length);
+  assert.equal((svg.match(/<g class="edge-label">/g) || []).length, 4, "yes and no, twice");
+  // Lanes are behind everything, labels on top of the arrows, shapes last.
+  assert.ok(svg.lastIndexOf('<g class="lane">') < svg.indexOf('<g class="edge'));
+  assert.ok(svg.indexOf('<g class="edge-label">') > svg.lastIndexOf('<g class="edge">'));
+  assert.ok(svg.indexOf('<g class="node') > svg.lastIndexOf('<g class="edge-label">'));
+  assertWellFormed(svg);
+});
+
+test("flowchart text is escaped in the SVG", () => {
+  const { svg } = svgOf(`flowchart\nlane <Ops & "co">\ndecision: Is <b> ok?\n  yes & no -> step: <script>x</script>`);
+  assert.ok(!svg.includes("<script") && !svg.includes("<b>"));
+  assert.ok(svg.includes("&lt;Ops &amp; \"co\"&gt;"));
+  assertWellFormed(svg);
+});
+
+// ---------------------------------------------------------------------------
+// Copy as Mermaid
+
+test("Mermaid for a sequence diagram: participants, actors, calls, replies, notes and blocks", () => {
+  const d = parse("title Order\nactor Customer\nparticipant \"Web shop\" as Shop\nCustomer -> Shop: Place order\nShop --> Customer: Done\nnote over Customer, Shop: Both\nnote left of Shop: Left\nalt ok\n  Shop -> Shop: Pack\nelse not ok\n  Shop --> Customer: Sorry\nend\npar one\n  Shop -> Bank: Pay\nand two\n  Shop -> Store: Ship\nend");
+  assert.equal(toMermaid(d), [
+    "---",
+    'title: "Order"',
+    "---",
+    "sequenceDiagram",
+    "  actor P1 as Customer",
+    "  participant P2 as Web shop",
+    "  participant P3 as Bank",
+    "  participant P4 as Store",
+    "  P1->>P2: Place order",
+    "  P2-->>P1: Done",
+    "  Note over P1,P2: Both",
+    "  Note left of P2: Left",
+    "  alt ok",
+    "    P2->>P2: Pack",
+    "  else not ok",
+    "    P2-->>P1: Sorry",
+    "  end",
+    "  par one",
+    "    P2->>P3: Pay",
+    "  and two",
+    "    P2->>P4: Ship",
+    "  end",
+  ].join("\n"));
+});
+
+test("Mermaid for a state diagram: start and end dots, aliases, events and direction", () => {
+  const d = parse("state diagram\ndirection top-to-bottom\nstate \"Waiting for approval\" as Waiting\n[*] -> Draft\nDraft -> Waiting: submit\nWaiting -> Draft: send back\nWaiting -> [*]");
+  assert.equal(toMermaid(d), [
+    "stateDiagram-v2",
+    "  direction TB",
+    '  state "Waiting for approval" as S1',
+    '  state "Draft" as S2',
+    "  [*] --> S2",
+    "  S2 --> S1 : submit",
+    "  S1 --> S2 : send back",
+    "  S1 --> [*]",
+  ].join("\n"));
+});
+
+test("Mermaid for a flowchart: shapes, branch labels, loops and lanes as subgraphs", () => {
+  const plain = parse("flowchart left-to-right\nstart\nstep: Fill in the form\ndecision: Complete?\n  no -> Fill in the form\n  yes -> end: Accepted");
+  assert.equal(toMermaid(plain), [
+    "flowchart LR",
+    '  N1(["Start"])',
+    '  N2["Fill in the form"]',
+    '  N3{"Complete?"}',
+    '  N4(["Accepted"])',
+    "  N1 --> N2",
+    "  N2 --> N3",
+    '  N3 -->|"no"| N2',
+    '  N3 -->|"yes"| N4',
+  ].join("\n"));
+  const lanes = toMermaid(parse(SAMPLES.find((s) => s.id === "return-request").text));
+  assert.match(lanes, /^---\ntitle: "Returning an item to Fernbrook Outdoor"\n---\nflowchart TD\n/);
+  assert.equal((lanes.match(/^ {2}subgraph L\d\["[^"]+"\]$/gm) || []).length, 3);
+  assert.equal((lanes.match(/^ {2}end$/gm) || []).length, 3);
+  assert.match(lanes, /subgraph L2\["Support team"\]\n {4}N2\["Check the order date"\]\n {4}N3\{"Within 30 days\?"\}/);
+});
+
+test("Mermaid text escapes quotes, # and semicolons, and keeps line breaks", () => {
+  const flow = toMermaid(parse('flowchart\nstep: Say "hi" #1\\nthen go\ndecision: A; B?\n  "yes" -> end'));
+  assert.match(flow, /N1\["Say #quot;hi#quot; #35;1<br>then go"\]/);
+  assert.match(flow, /N2\{"A; B\?"\}/);
+  const seq = toMermaid(parse("A -> B: one; two #3"));
+  assert.match(seq, /P1->>P2: one#59; two #35;3/);
+  assert.equal(toMermaid(null), "");
+});
+
+test("every sample and template turns into Mermaid", () => {
+  for (const s of SAMPLES.concat(TEMPLATES)) {
+    const m = toMermaid(parse(s.text));
+    assert.match(m, /^(---\ntitle: "[^"\n]*"\n---\n)?(sequenceDiagram|stateDiagram-v2|flowchart (TD|LR))\n/, s.id);
+  }
 });

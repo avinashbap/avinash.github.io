@@ -381,3 +381,61 @@ test("every issue in the samples has a place to go", () => {
     for (const x of R.check(c).issues) assert.ok(R.issueTarget(c, x), `${s.id}: ${x.title}`);
   }
 });
+
+// ---------------------------------------------------------------------------
+// Picture for Download PNG
+
+test("wrapLines breaks at spaces, cuts long words and never returns nothing", () => {
+  assert.deepEqual(R.wrapLines("Approve the release notes", 12), ["Approve the", "release", "notes"]);
+  assert.deepEqual(R.wrapLines("Supercalifragilistic", 8), ["Supercal", "ifragili", "stic"]);
+  assert.deepEqual(R.wrapLines("", 10), [""]);
+  assert.deepEqual(R.wrapLines("  a   b  ", 10), ["a b"]);
+});
+
+test("chartSvg escapes every piece of text", () => {
+  const c = chart(["<b>Dev</b>"], [[`Tom & "Jerry's" <script>`, "A"]]);
+  c.name = "Q1 <plan> & more";
+  const svg = R.chartSvg(c);
+  assert.match(svg, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" width="\d+" height="\d+" viewBox="0 0 \d+ \d+"/);
+  assert.doesNotMatch(svg, /<script>|<b>|<plan>/);
+  assert.match(svg, /Tom &amp; &quot;Jerry&#39;s&quot;/);
+  assert.match(svg, /&lt;script&gt;/);
+  assert.match(svg, /Q1 &lt;plan&gt; &amp; more/);
+  assert.match(svg, /&lt;b&gt;Dev&lt;\/b&gt;/);
+  // The letter in its colour, and the key.
+  assert.match(svg, /fill="#FCE3E0"/);
+  assert.match(svg, /fill="#9B2C24">A<\/text>/);
+  assert.match(svg, /R = Responsible, A = Accountable/);
+});
+
+test("chartSvg wraps long task names onto several lines", () => {
+  const long = "Write and agree the communication plan for every customer segment before the launch date";
+  const svg = R.chartSvg(chart(["Dev"], [[long, "R"]]));
+  const texts = [...svg.matchAll(/<text[^>]*>([^<]*)<\/text>/g)].map((m) => m[1]);
+  assert.ok(!texts.includes(long), "long name is not on one line");
+  const pieces = texts.filter((t) => t && long.includes(t) && t !== "R");
+  assert.ok(pieces.length >= 2, "name spread over lines");
+  assert.equal(pieces.join(" "), long);
+});
+
+test("chartSvg grows with more tasks, more roles and longer names", () => {
+  const dims = (svg) => {
+    const m = svg.match(/width="(\d+)" height="(\d+)"/);
+    return { w: Number(m[1]), h: Number(m[2]) };
+  };
+  const small = dims(R.chartSvg(chart(["Dev", "QA"], [["Build", "R", "C"]])));
+  const moreTasks = dims(R.chartSvg(chart(["Dev", "QA"], [["Build", "R", "C"], ["Test", "C", "R"], ["Ship", "A", "I"]])));
+  const moreRoles = dims(R.chartSvg(chart(["Dev", "QA", "Ops", "Product", "Design", "Support", "Legal"], [["Build", "R", "C", "", "", "", "", ""]])));
+  const longName = dims(R.chartSvg(chart(["Dev", "QA"], [["Build the thing and then build it again with every detail written out at length", "R", "C"]])));
+  assert.ok(moreTasks.h > small.h);
+  assert.ok(moreRoles.w > small.w);
+  assert.ok(longName.h > small.h);
+  // Unnamed rows with no letters are left out, like the other exports.
+  const withBlank = dims(R.chartSvg(chart(["Dev", "QA"], [["Build", "R", "C"], ["", "", ""]])));
+  assert.equal(withBlank.h, small.h);
+});
+
+test("chartSvg draws the sample charts and an empty chart", () => {
+  for (const s of SAMPLES) assert.match(R.chartSvg(s.chart), /^<svg[\s\S]*<\/svg>$/);
+  assert.match(R.chartSvg(R.blankChart()), /No tasks yet\./);
+});

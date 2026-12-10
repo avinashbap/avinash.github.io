@@ -26,7 +26,7 @@ test("withAttendees replaces the attendees and leaves everything else as it was"
   assert.equal(count, 2);
   assert.equal(agenda.attendees, "Project sponsor, Head of sales");
   assert.deepEqual({ ...agenda, attendees: before.attendees }, before);
-  assert.equal(before.attendees, "Returns team lead, two customer service advisers", "the agenda it was given is unchanged");
+  assert.equal(before.attendees, "Returns team lead, two customer service advisers, IT support analyst", "the agenda it was given is unchanged");
 });
 
 test("withAttendees on an empty agenda fills only the attendees", () => {

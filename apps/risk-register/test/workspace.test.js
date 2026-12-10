@@ -199,3 +199,12 @@ test("the CSV and Markdown exports are unchanged by the pack's options", () => {
   assert.match(md, /^# Moving orders and accounts to the new system\n/);
   assert.match(md, /\n## Checks\n/);
 });
+
+test("the page has a Download PNG button by the other downloads and loads image.js before its own scripts", () => {
+  const page = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "index.html"), "utf8");
+  assert.match(page, /<button type="button" id="download">Download<\/button>\s*<button type="button" id="download-png">Download PNG<\/button>/);
+  const srcs = [...page.matchAll(/<script src="([^"]+)"/g)].map((m) => m[1]);
+  const at = srcs.indexOf("../shared/image.js");
+  assert.ok(at > 0 && srcs.slice(at + 1).every((s) => s.startsWith("src/")), srcs.join(", "));
+  assert.ok(srcs.slice(0, at).every((s) => s.startsWith("../shared/")));
+});

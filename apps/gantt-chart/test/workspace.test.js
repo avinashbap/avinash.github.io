@@ -194,3 +194,12 @@ test("workFrom reads the stored shape only", () => {
   assert.equal(G.rawWork(null), null);
   assert.equal(G.rawWork(memoryStorage({ [KEY]: "abc" })), "abc");
 });
+
+test("the page has a Download PNG button by the other downloads and loads image.js before its own scripts", () => {
+  const page = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "index.html"), "utf8");
+  assert.match(page, /<button type="button" id="download">Download<\/button>\s*<button type="button" id="download-png">Download PNG<\/button>/);
+  const srcs = [...page.matchAll(/<script src="([^"]+)"/g)].map((m) => m[1]);
+  const at = srcs.indexOf("../shared/image.js");
+  assert.ok(at > 0 && srcs.slice(at + 1).every((s) => s.startsWith("src/")), srcs.join(", "));
+  assert.ok(srcs.slice(0, at).every((s) => s.startsWith("../shared/")));
+});

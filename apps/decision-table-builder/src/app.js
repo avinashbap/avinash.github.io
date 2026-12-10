@@ -135,6 +135,14 @@
     togglePaste(false);
     $("paste-toggle").focus();
   });
+
+  // Escape closes the paste panel and puts focus back on its button.
+  $("paste-panel").addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || e.defaultPrevented) return;
+    e.preventDefault();
+    togglePaste(false);
+    $("paste-toggle").focus();
+  });
   $("paste-import").addEventListener("click", () => {
     if (!importText($("paste").value, null)) return;
     $("paste").value = "";
@@ -782,7 +790,7 @@
 
   function casesTable(cases) {
     const shown = cases.slice(0, CASES_SHOWN);
-    const wrap = h("div", { class: "table-wrap" }, h("table", { class: "cases" },
+    const wrap = h("div", { class: "table-wrap", tabindex: "0", role: "region", "aria-label": "Combinations, scrolls sideways" }, h("table", { class: "cases" },
       h("caption", { class: "visually-hidden" }, cases.length === 1 ? "The combination" : "The combinations"),
       h("thead", null, h("tr", null, ...table.conditions.map((c, i) => h("th", { scope: "col" }, conditionName(i))))),
       h("tbody", null, ...shown.map((combo) => h("tr", null, ...combo.map((v) => h("td", null, v)))))));
@@ -791,7 +799,7 @@
   }
 
   function staticRulesTable(t) {
-    return h("div", { class: "table-wrap" }, h("table", { class: "cases" },
+    return h("div", { class: "table-wrap", tabindex: "0", role: "region", "aria-label": "Rules after merging, scrolls sideways" }, h("table", { class: "cases" },
       h("caption", { class: "visually-hidden" }, "Rules after merging"),
       h("thead", null, h("tr", null,
         h("th", { scope: "col" }, "Rule"),
@@ -822,7 +830,7 @@
     if (ai + person) parts.push(`${ai + person} ${ai + person === 1 ? "needs" : "need"} a person to decide${ai ? `, with an AI recommendation in ${ai}` : ""}.`);
     if (notSet) parts.push(`${notSet} ${notSet === 1 ? "doesn't" : "don't"} say yet.`);
     box.append(h("p", { class: "summary-line" }, parts.join(" ")));
-    box.append(h("div", { class: "table-wrap" }, h("table", { class: "summary-table" },
+    box.append(h("div", { class: "table-wrap", tabindex: "0", role: "region", "aria-label": "Rules by how they're handled, scrolls sideways" }, h("table", { class: "summary-table" },
       h("caption", { class: "visually-hidden" }, "Rules by how they're handled"),
       h("thead", null, h("tr", null,
         h("th", { scope: "col" }, "Handled by"), h("th", { scope: "col", class: "num" }, "Rules"), h("th", { scope: "col" }, "Share"))),

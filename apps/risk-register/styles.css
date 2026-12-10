@@ -475,3 +475,8 @@ table.heat-table { width: auto; }
   .print-only { display: table-cell; }
   .score-badge, .band-cell--low, .band-cell--medium, .band-cell--high, .band-cell--critical, .heat { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
+
+/* Phones and touch screens: the export buttons, Download PNG included, at least 44px tall. */
+@media (max-width: 40rem), (pointer: coarse) {
+  .export-tools button, .export-tools select { min-height: 44px; }
+}

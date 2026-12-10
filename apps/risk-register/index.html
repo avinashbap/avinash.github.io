@@ -60,7 +60,7 @@
     <ol class="how-to" aria-label="How to use it">
       <li><strong>Add your risks.</strong> Give each one a title, a cause, an owner and what you'll do about it.</li>
       <li><strong>Rate likelihood and impact from 1 to 5.</strong> The score and the heat map update as you go.</li>
-      <li><strong>Fix what the checks find.</strong> Then copy or download the register, or print it.</li>
+      <li><strong>Fix what the checks find.</strong> Then copy or download the register, print it, or download the heat map as a PNG picture.</li>
     </ol>
     <p class="privacy" id="privacy">
       <strong>Your data stays on your computer.</strong>
@@ -123,7 +123,7 @@
     <p class="hint">Each square shows how many risks have that likelihood and impact. The filter also applies to the ranked list. The export has its own choice of risks.</p>
     <div class="map-layout">
       <div id="heatmap" class="heatmap"></div>
-      <div class="table-wrap">
+      <div class="table-wrap" tabindex="0" role="region" aria-label="Risks by likelihood and impact, scrolls sideways">
         <table id="heat-table" class="heat-table"></table>
       </div>
     </div>
@@ -158,6 +158,7 @@
       <button type="button" id="copy">Copy</button>
       <button type="button" id="copy-formatted">Copy formatted</button>
       <button type="button" id="download">Download</button>
+      <button type="button" id="download-png">Download PNG</button>
       <button type="button" id="print">Print</button>
     </div>
     <p class="hint" id="include-note" aria-live="polite"></p>
@@ -218,6 +219,9 @@
     <p>Tell me what worked, what didn't, or what you'd like Risk Register to do next.
       <a href="https://www.linkedin.com/in/avinash-palakurthy/">Message me on LinkedIn</a>, or <a href="https://github.com/avinashbap/avinash.github.io/issues/new?title=Risk%20Register%3A%20">open an issue on GitHub</a>.
       Please don't include real company data.</p>
+    <p class="feedback__vote"><span id="feedback-vote">Was Risk Register useful?</span>
+      <a class="feedback__answer" href="https://github.com/avinashbap/avinash.github.io/issues/new?title=Risk+Register%3A+useful&amp;labels=tool+feedback&amp;body=Tool%3A+Risk+Register%0AVerdict%3A+useful%0A%0AWhat+did+you+use+it+for%3F+%28one+line+is+plenty%29%0A%0A%0A%28Please+don%27t+include+real+company+or+customer+data.%29" aria-describedby="feedback-vote">Yes, it helped</a>
+      <a class="feedback__answer" href="https://github.com/avinashbap/avinash.github.io/issues/new?title=Risk+Register%3A+not+useful&amp;labels=tool+feedback&amp;body=Tool%3A+Risk+Register%0AVerdict%3A+not+useful%0A%0AWhat+were+you+trying+to+do%2C+and+where+did+it+get+in+the+way%3F%0A%0A%0A%28Please+don%27t+include+real+company+or+customer+data.%29" aria-describedby="feedback-vote">Not really</a></p>
   </section>
 
   <nav class="more-tools" aria-labelledby="more-tools-title">
@@ -327,6 +331,7 @@
 <script src="../shared/workspace.js"></script>
 <!-- workspace-script:end -->
 <script src="../shared/import.js"></script>
+<script src="../shared/image.js"></script>
 <script src="src/risk.js"></script>
 <script src="src/samples.js"></script>
 <script src="src/app.js"></script>

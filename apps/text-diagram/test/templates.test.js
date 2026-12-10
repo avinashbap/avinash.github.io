@@ -23,9 +23,9 @@ test("the expense claim sample is a sequence with nested choices and two people"
   assert.ok(outer.sections[0].items.some((i) => i.kind === "block" && i.type === "alt"), "the manager's decision is a choice inside the first one");
 });
 
-test("there are two templates, a sequence and a state skeleton", () => {
-  assert.deepEqual(TEMPLATES.map((t) => t.label), ["Sequence diagram skeleton", "State diagram skeleton"]);
-  assert.deepEqual(TEMPLATES.map((t) => parse(t.text).type), ["sequence", "state"]);
+test("there are three templates, a sequence, a state and a flowchart skeleton", () => {
+  assert.deepEqual(TEMPLATES.map((t) => t.label), ["Sequence diagram skeleton", "State diagram skeleton", "Flowchart skeleton"]);
+  assert.deepEqual(TEMPLATES.map((t) => parse(t.text).type), ["sequence", "state", "flowchart"]);
   const ids = TEMPLATES.map((t) => t.id);
   assert.equal(new Set(ids.concat(SAMPLES.map((s) => s.id))).size, ids.length + SAMPLES.length, "ids don't clash with samples");
   for (const t of TEMPLATES) {
@@ -33,7 +33,7 @@ test("there are two templates, a sequence and a state skeleton", () => {
     assert.deepEqual(d.errors, [], t.id);
     assert.deepEqual(d.skipped, [], t.id);
     assert.ok(d.title, t.id);
-    assert.match(t.text, /^(state diagram\n)?# A skeleton to start from/, `${t.id} says what to change`);
+    assert.match(t.text, /^(state diagram\n|flowchart\n)?# A skeleton to start from/, `${t.id} says what to change`);
   }
   const state = parse(TEMPLATES[1].text);
   assert.equal(state.transitions.length, 8);

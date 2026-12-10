@@ -520,3 +520,8 @@ button.flag--go:hover { border-color: var(--warn); }
   .quad, .avatar { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .quad { break-inside: avoid; }
 }
+
+/* Phones and touch screens: the export buttons, Download PNG included, at least 44px tall. */
+@media (max-width: 40rem), (pointer: coarse) {
+  .export-tools button, .export-tools select { min-height: 44px; }
+}

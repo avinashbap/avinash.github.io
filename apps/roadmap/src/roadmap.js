@@ -811,6 +811,170 @@
   }
 
   // ---------------------------------------------------------------------------
+  // The board as a picture: an SVG string of the name, the theme key and the
+  // three columns, drawn from the model (not the page) so it looks the same
+  // on every screen. Every piece of text is escaped and long text wraps; the
+  // height grows with the tallest column. image.js turns it into a PNG.
+
+  // The page's theme colours (styles.css .theme-0 to .theme-8).
+  const THEME_COLOURS = ["#6B7385", "#23508A", "#1F6E43", "#9B2C24", "#6A3D8F", "#8A5300", "#0F6670", "#A3305E", "#3F4A5C"];
+  const COLUMN_EDGE = { now: "#1D2433", next: "#596173", later: "#BFD0E6" };
+  const SVG_FONT = "'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif";
+  const LETTERS = "ABCDEFGH";
+
+  // Splits text into lines of at most max characters, at spaces where it
+  // can; a word longer than a line is cut.
+  function wrapText(value, max) {
+    const limit = Math.max(1, Math.floor(max) || 1);
+    const words = text(value, 2000).split(" ").filter(Boolean);
+    const lines = [];
+    let line = "";
+    for (let w of words) {
+      while (w.length > limit) {
+        if (line) { lines.push(line); line = ""; }
+        lines.push(w.slice(0, limit));
+        w = w.slice(limit);
+      }
+      if (!w) continue;
+      if (!line) line = w;
+      else if (line.length + 1 + w.length <= limit) line += ` ${w}`;
+      else { lines.push(line); line = w; }
+    }
+    if (line) lines.push(line);
+    return lines;
+  }
+
+  function boardSvg(map) {
+    const m = normalize(map);
+    const cols = board(m);
+    const PAD = 24;
+    const COL_W = 300;
+    const GAP = 16;
+    const CARD_PAD = 10;
+    const EDGE = 5;
+    const width = PAD * 2 + COL_W * 3 + GAP * 2;
+    const textW = COL_W - 24 - EDGE - CARD_PAD * 2;
+    // Rough character widths for a sans-serif font, kept on the safe side.
+    const chars = (size, bold) => Math.floor(textW / (size * (bold ? 0.6 : 0.54)));
+    const out = [];
+    const t = (x, y, value, attrs) => out.push(`<text x="${x}" y="${y}"${attrs ? ` ${attrs}` : ""}>${esc(value)}</text>`);
+
+    let y = PAD + 22;
+    const nameLines = wrapText(m.name || "Roadmap", Math.floor((width - PAD * 2) / 12));
+    nameLines.forEach((line, i) => t(PAD, y + i * 28, line, 'font-size="22" font-weight="700" fill="#1D2433"'));
+    y += (nameLines.length - 1) * 28 + 14;
+
+    // Theme key: a coloured letter and the name, wrapping onto new rows.
+    if (m.themes.length) {
+      y += 12;
+      let x = PAD;
+      const rowH = 26;
+      t(x, y + 13, "Themes:", 'font-size="13" font-weight="700" fill="#596173"');
+      x += 64;
+      m.themes.forEach((th, i) => {
+        const label = themeLabel(m, th.id).slice(0, 60);
+        const w = 26 + label.length * 7 + 18;
+        if (x + w > width - PAD && x > PAD + 64) { x = PAD + 64; y += rowH; }
+        out.push(`<rect x="${x}" y="${y}" width="18" height="18" rx="3" fill="${THEME_COLOURS[themeSlot(m, th.id)]}"/>`);
+        t(x + 9, y + 13, LETTERS[i] || "", 'font-size="11" font-weight="700" fill="#FFFFFF" text-anchor="middle"');
+        t(x + 24, y + 13, label, 'font-size="13" fill="#1D2433"');
+        x += w;
+      });
+      y += rowH;
+    }
+    const top = y + 10;
+
+    const badge = (x, yy, themeId) => {
+      const i = themeIndex(m, themeId);
+      out.push(`<rect x="${x}" y="${yy}" width="16" height="16" rx="3" fill="${THEME_COLOURS[themeId ? themeSlot(m, themeId) : 0]}"/>`);
+      t(x + 8, yy + 12, i < 0 ? "–" : LETTERS[i] || "", 'font-size="10" font-weight="700" fill="#FFFFFF" text-anchor="middle"');
+    };
+
+    // Each column is drawn into its own list first, so the backgrounds can
+    // all be as tall as the tallest one.
+    const bodies = [];
+    let bottom = top;
+    COLUMNS.forEach((c, ci) => {
+      const body = [];
+      const x0 = PAD + ci * (COL_W + GAP);
+      const cx = x0 + 12;
+      const ct = (x, yy, value, attrs) => body.push(`<text x="${x}" y="${yy}"${attrs ? ` ${attrs}` : ""}>${esc(value)}</text>`);
+      let cy = top + 4 + 26;
+      const over = c === "now" && cols[c].length > DEFAULTS.maxNow;
+      ct(cx, cy, COLUMN_LABEL[c], 'font-size="18" font-weight="700" fill="#1D2433"');
+      ct(cx + COLUMN_LABEL[c].length * 12 + 12, cy, String(cols[c].length), `font-size="15" ${over ? 'font-weight="700" fill="#9B2C24"' : 'fill="#596173"'}`);
+      for (const line of wrapText(COLUMN_HINT[c], Math.floor((COL_W - 24) / 6.6))) {
+        cy += 17;
+        ct(cx, cy, line, 'font-size="12" fill="#596173"');
+      }
+      cy += 14;
+
+      const drawCard = (it, showTheme) => {
+        const lines = [];
+        if (showTheme) lines.push({ kind: "theme", text: themeLabel(m, it.theme) });
+        for (const l of wrapText(it.title || `Item ${it.index + 1}`, chars(14, true))) lines.push({ kind: "title", text: l });
+        if (it.outcome) {
+          for (const l of wrapText(withSoThat(it.outcome), chars(13, false))) lines.push({ kind: "outcome", text: l });
+        } else {
+          lines.push({ kind: "missing", text: "No outcome yet" });
+        }
+        lines.push({ kind: "conf", text: `${{ high: "●●●", medium: "●●○", low: "●○○" }[it.confidence]} ${CONFIDENCE_LABEL[it.confidence]}` });
+        const lh = { theme: 20, title: 19, outcome: 18, missing: 18, conf: 20 };
+        const h = CARD_PAD * 2 + lines.reduce((s, l) => s + lh[l.kind], 0);
+        const colour = THEME_COLOURS[it.theme ? themeSlot(m, it.theme) : 0];
+        body.push(`<rect x="${cx}" y="${cy}" width="${COL_W - 24}" height="${h}" rx="4" fill="#FFFFFF" stroke="#E1E5EB"/>`);
+        body.push(`<rect x="${cx}" y="${cy}" width="${EDGE}" height="${h}" fill="${colour}"/>`);
+        const tx = cx + EDGE + CARD_PAD;
+        let ly = cy + CARD_PAD;
+        for (const l of lines) {
+          ly += lh[l.kind];
+          if (l.kind === "theme") {
+            const before = out.length;
+            badge(tx, ly - 15, it.theme);
+            body.push(...out.splice(before));
+            ct(tx + 22, ly - 3, l.text.slice(0, 40), 'font-size="12" font-weight="600" fill="#596173"');
+          } else if (l.kind === "title") ct(tx, ly - 4, l.text, 'font-size="14" font-weight="700" fill="#1D2433"');
+          else if (l.kind === "outcome") ct(tx, ly - 4, l.text, 'font-size="13" font-style="italic" fill="#1D2433"');
+          else if (l.kind === "missing") ct(tx, ly - 4, l.text, 'font-size="13" font-style="italic" fill="#9B2C24"');
+          else ct(tx, ly - 4, l.text, `font-size="12" fill="${it.confidence === "low" ? "#9B2C24" : "#596173"}"`);
+        }
+        cy += h + 8;
+      };
+
+      if (!cols[c].length) {
+        cy += 16;
+        ct(cx, cy, "Nothing here yet.", 'font-size="13" font-style="italic" fill="#596173"');
+        cy += 8;
+      } else if (m.grouped) {
+        for (const g of groupByTheme(m, cols[c])) {
+          cy += 4;
+          const before = out.length;
+          badge(cx, cy, g.theme);
+          body.push(...out.splice(before));
+          ct(cx + 22, cy + 13, g.label.slice(0, 40), 'font-size="13" font-weight="700" fill="#1D2433"');
+          cy += 24;
+          for (const it of g.cards) drawCard(it, false);
+          cy += 4;
+        }
+      } else {
+        for (const it of cols[c]) drawCard(it, true);
+      }
+      bottom = Math.max(bottom, cy + 6);
+      bodies.push({ x0, c, body });
+    });
+
+    const colH = bottom - top;
+    for (const { x0, c, body } of bodies) {
+      out.push(`<rect x="${x0}" y="${top}" width="${COL_W}" height="${colH}" rx="4" fill="#F4F6F9" stroke="#E1E5EB"/>`);
+      out.push(`<rect x="${x0}" y="${top}" width="${COL_W}" height="4" fill="${COLUMN_EDGE[c]}"/>`);
+      out.push(...body);
+    }
+    const height = Math.ceil(bottom + PAD);
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" font-family="${SVG_FONT}">` +
+      `<rect width="${width}" height="${height}" fill="#FFFFFF"/>${out.join("")}</svg>`;
+  }
+
+  // ---------------------------------------------------------------------------
   // Helpers
 
   function text(v, max) {
@@ -836,7 +1000,7 @@
     addTheme, removeTheme, moveTheme, addItem, removeItem, moveItem, setItem,
     isUsed, themeOf, themeLabel, themeSlot, itemLabel, withSoThat,
     board, groupByTheme, looksLikeFeatureList, describesOutput, check, issueTarget, summaryLine, columnCounts,
-    exportRows, toCSV, toTSV, toHTML, esc, toMarkdown,
+    exportRows, toCSV, toTSV, toHTML, esc, toMarkdown, wrapText, boardSvg,
     TOOL_ID, IMPORT_FIELDS, STATUS_WORDS, columnFromStatus, readConfidence, unguard, importRecords, importNotes, readRows, fromHandoff,
     openStorage, serializeWork, parseWork, workFrom, rawWork, loadWork, saveWork, isBlankWork, backupWork, startingPoint,
     workInfo, commentItems, pack,

@@ -9,6 +9,7 @@ List the people or roles your work affects. Give each one an influence and an in
 - **An engagement plan**: a suggested approach and how often to get in touch, for each quadrant.
 - **Watch closely**: everyone who is resistant with influence of 3 or more.
 - **Exports** you can copy or download: CSV for Excel, and Markdown with the table and the engagement plan. Copy formatted puts the table and plan on the clipboard as HTML for Word, Outlook, Confluence, Jira or Teams, with tab-separated text for Excel. Print gives a clean page with the grid, table and plan.
+- **Download PNG** saves the grid as a picture for slides, at twice its size on screen, with a key of the numbered names under it. The file is named after the stakeholder map.
 - **Paste or open rows** from a spreadsheet, Jira, Azure DevOps or a CSV file. Columns such as Name or Role, Influence, Interest, Attitude and Notes are matched for you, and you can change the match. Scores can be 1 to 5, High/Medium/Low or a percentage; attitudes such as champion or blocker become supportive or resistant. Add to my list keeps everyone already there; Replace my list can be undone. This tool's own CSV download reads back in.
 - **Next step**: send the named stakeholders, one per line, to [RACI Chart Maker](../raci-chart/) as roles or to [Interview Question Builder](../interview-questions/) as the people who will be there. The hand-off goes through this browser's storage only (see [`../shared/README.md`](../shared/README.md)).
 - **Undo** for Start over, Remove, adding a row, loading a sample, an import and each field you change, while the page is open.
@@ -42,7 +43,7 @@ The project bar at the top of the page comes from [`../shared/workspace.js`](../
 
 ## Develop
 
-No install needed. Node.js 18 or later runs the tests and a local server. The page also loads `../shared/workspace.js`, `../shared/import.js` and `../shared/handoff.js`; without them it still works, minus the project bar, the import panel and the Next step box.
+No install needed. Node.js 18 or later runs the tests and a local server. The page also loads `../shared/workspace.js`, `../shared/import.js`, `../shared/handoff.js` and `../shared/image.js`; without them it still works, minus the project bar, the import panel, the Next step box and Download PNG.
 
 ```
 node --test

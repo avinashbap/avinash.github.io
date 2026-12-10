@@ -1,8 +1,8 @@
 /*
  * Parser for Text to Diagram: a small, forgiving text format for sequence
- * diagrams and state diagrams.
+ * diagrams, state diagrams and flowcharts.
  *
- * parse(text) returns a sequence diagram or a state diagram.
+ * parse(text) returns a sequence diagram, a state diagram or a flowchart.
  *
  *   Sequence diagram
  *   {
@@ -36,6 +36,25 @@
  *     skipped: [ { line, word, text } ]
  *   }
  *
+ *   Flowchart (the text starts with "flowchart", or with a lane or a shape line)
+ *   {
+ *     type: "flowchart",
+ *     title: string | null,
+ *     direction: "TB" | "LR",   top to bottom (the default) or left to right
+ *     lanes: [ { id, label, line } ], swimlanes in the order they are named;
+ *           empty when the text has no "lane" lines
+ *     nodes: [ { id, label, shape: "start" | "step" | "decision" | "end", lane, line } ]
+ *           lane is a lane id, or null when there are no lanes
+ *     edges: [ { from, to, text, line } ]   text is a branch label, such as "yes"
+ *     errors: [ { line, message } ]
+ *     skipped: [ { line, word, text } ]
+ *   }
+ *   Each shape line joins on to the shape before it. Under a decision,
+ *   "yes -> step: text" is a branch with a label; a branch or a line that
+ *   names a shape already written goes back to it, which makes a loop. The
+ *   next shape line after a decision's branches continues from every branch
+ *   that is still open (not an end, not a loop back), so branches join up.
+ *
  * Text written for Mermaid or PlantUML mostly works as it is: comments (# and
  * %%), @startuml and @enduml, Markdown code fences and a front-matter block
  * with a title are read without a word. Lines that only style or animate a
@@ -66,7 +85,7 @@
 
   // Generous limits that keep the layout fast and the page responsive. A
   // diagram beyond them is too big to read anyway.
-  const LIMITS = { chars: 50000, participants: 40, items: 800, depth: 10, states: 120, transitions: 400 };
+  const LIMITS = { chars: 50000, participants: 40, items: 800, depth: 10, states: 120, transitions: 400, lanes: 20 };
 
   // Arrows. ->> and -->> are accepted too, so text written for other tools
   // mostly works as it is.
@@ -92,23 +111,36 @@
   // diagram. They are skipped with a note, and everything else is drawn.
   const SKIP_SEQUENCE = /^(activate|deactivate|destroy|autoactivate|links?|properties|details|skinparam|hide|show|newpage|ref)\b|^={2,}.*={2,}$|^\.{3,}|^\|{3}/i;
   const SKIP_STATE = /^(classDef|class|style|skinparam|hide|show|scale)\b/i;
+  // Flowcharts: the header (Mermaid's "flowchart TD" works too), shape
+  // lines and lanes.
+  const FLOW_HEADER = /^flowchart\b\s*(.*)$/i;
+  const SHAPE = /^(start|step|decision|end)\b\s*(?::\s*(.*))?$/i;
+  const LANE = /^lane\b\s*:?\s*(.*)$/i;
+  const FLOW_ARROW = /^(.*?)\s*-+>>?\s*(.*)$/;
+  const SKIP_FLOW = /^(classDef|class|style|linkStyle|click)\b/i;
+  const SHAPE_NAMES = { start: "Start", end: "End" };
   // Diagram kinds this tool doesn't draw, named so the message can say so.
-  const OTHER_KINDS = /^(flowchart|graph|classDiagram|erDiagram|gantt|pie|journey|gitGraph|mindmap|timeline|quadrantChart|requirementDiagram|C4\w*)\b/i;
+  const OTHER_KINDS = /^(graph|classDiagram|erDiagram|gantt|pie|journey|gitGraph|mindmap|timeline|quadrantChart|requirementDiagram|C4\w*)\b/i;
   const DIRECTIONS = {
     lr: "LR", "left to right": "LR", "left-to-right": "LR", horizontal: "LR",
     tb: "TB", td: "TB", "top to bottom": "TB", "top-to-bottom": "TB", vertical: "TB",
   };
+  // Mermaid's other directions, read as the nearest one this tool draws.
+  const FLOW_DIRECTIONS = Object.assign({ rl: "LR", bt: "TB", "": "TB" }, DIRECTIONS);
 
   function parse(input) {
     const text = String(input == null ? "" : input).replace(/^﻿/, "");
-    const prepared = prepare(text.split(/\r\n|\r|\n/));
+    const raw = text.split(/\r\n|\r|\n/);
+    const prepared = prepare(raw);
     const lines = prepared.lines;
     const type = detectType(lines);
     const errors = [];
     if (text.length > LIMITS.chars) {
       errors.push({ line: 1, message: `This text is ${text.length.toLocaleString("en-US")} characters long. The limit is ${LIMITS.chars.toLocaleString("en-US")}, so split it into smaller diagrams.` });
+      if (type === "flowchart") return flowResult(null, "TB", [], [], [], errors, []);
       return type === "state" ? stateResult(null, "LR", [], [], errors, []) : sequenceResult(null, [], [], errors, []);
     }
+    if (type === "flowchart") return parseFlow(lines, raw.map((l) => clean(l).match(/^ */)[0].length), errors, prepared.title);
     return type === "state" ? parseState(lines, errors, prepared.title) : parseSequence(lines, errors, prepared.title);
   }
 
@@ -138,12 +170,17 @@
   }
 
   // A state diagram says so on its first line, or uses [*] for the start and
-  // end dots, or declares a state. Everything else is a sequence diagram.
+  // end dots, or declares a state. A flowchart says so on its first line, or
+  // starts with a lane or a shape line (start:, step:, decision:).
+  // Everything else is a sequence diagram.
   function detectType(lines) {
     for (const t of lines) {
       if (!t || TITLE.test(t)) continue;
       const head = t.match(HEADER);
       if (head) return head[1].toLowerCase();
+      if (FLOW_HEADER.test(t)) return "flowchart";
+      if (/^lane\b\s*:?\s*\S/i.test(t) && !hasArrow(t)) return "flowchart";
+      if (/^(start|step|decision)\s*:/i.test(t)) return "flowchart";
       break;
     }
     for (const t of lines) {
@@ -314,7 +351,7 @@
         return;
       }
       if (line === firstLine(lines) && (m = t.match(OTHER_KINDS))) {
-        errors.push({ line, message: `This tool draws sequence and state diagrams, so it can't draw "${m[1]}". Start with "sequenceDiagram" or "state diagram" instead.` });
+        errors.push({ line, message: `This tool draws sequence diagrams, state diagrams and flowcharts, so it can't draw "${m[1]}". Start with "sequenceDiagram", "state diagram" or "flowchart" instead.` });
         return;
       }
 
@@ -452,6 +489,187 @@
 
   function stateResult(title, direction, states, transitions, errors, skipped) {
     return { type: "state", title, direction, states, transitions, errors, skipped };
+  }
+
+
+  // ---------------------------------------------------------------------------
+  // Flowcharts
+
+  function parseFlow(lines, indents, errors, frontTitle) {
+    let title = frontTitle || null;
+    let direction = "TB";
+    const lanes = names(LIMITS.lanes);
+    const nodes = names(LIMITS.states);
+    const edges = [];
+    const skipped = [];
+    let lane = null; // the lane new shapes go in
+    let open = []; // the shapes the next shape line continues from
+    const decisions = []; // { id, indent }, in the order they were written
+    let tooMany = false;
+    let sawHeader = false;
+
+    const shape = (kind, label, line) => {
+      const found = nodes.find(label);
+      if (found) return { node: found, created: false };
+      const n = nodes.create({ label, alias: null }, line, { shape: kind, lane: lane ? lane.id : null });
+      if (!n && !nodes.full) {
+        nodes.full = true;
+        errors.push({ line, message: `A flowchart can have up to ${LIMITS.states} shapes. Split it into smaller diagrams.` });
+      }
+      return n ? { node: n, created: true } : null;
+    };
+    const join = (from, to, label, line) => {
+      if (edges.some((e) => e.from === from && e.to === to && e.text === label)) return;
+      if (edges.length >= LIMITS.transitions) {
+        if (!tooMany) errors.push({ line, message: `A flowchart can have up to ${LIMITS.transitions} arrows. Split it into smaller diagrams.` });
+        tooMany = true;
+        return;
+      }
+      edges.push({ from, to, text: label, line });
+    };
+    // "step: text", "end", or a plain name. Returns { kind, label } or null.
+    const readShape = (s, line) => {
+      const m = s.match(SHAPE);
+      if (!m) return { kind: null, label: text(unquote(s)) };
+      const kind = m[1].toLowerCase();
+      const label = text(unquote(m[2] || "")) || SHAPE_NAMES[kind] || "";
+      if (!label) {
+        errors.push({ line, message: `Add the text after "${kind}:", for example: ${kind}: ${kind === "decision" ? "Within 30 days?" : "Check the order"}` });
+        return null;
+      }
+      return { kind, label };
+    };
+    const isOpen = (n) => n.shape !== "end";
+    const unopen = (id) => {
+      open = open.filter((x) => x !== id);
+    };
+
+    lines.forEach((t, i) => {
+      const line = i + 1;
+      if (!t) return;
+      let m;
+
+      if ((m = t.match(FLOW_HEADER))) {
+        if (sawHeader || nodes.list.length || lanes.list.length) {
+          errors.push({ line, message: '"flowchart" has to be the first line.' });
+          return;
+        }
+        sawHeader = true;
+        const value = FLOW_DIRECTIONS[m[1].trim().toLowerCase().replace(/\s+/g, " ")];
+        if (!value) errors.push({ line, message: 'After "flowchart", use top-to-bottom or left-to-right, or nothing.' });
+        else direction = value;
+        return;
+      }
+      if ((m = t.match(HEADER))) {
+        errors.push({ line, message: `"${t}" has to be the first line, and this text reads as a flowchart.` });
+        return;
+      }
+      if ((m = t.match(TITLE))) {
+        if (!m[1].trim()) errors.push({ line, message: 'Add the title text after "title", for example: title Returning an item' });
+        else title = text(m[1]);
+        return;
+      }
+      if ((m = t.match(DIRECTION)) && !hasArrow(t)) {
+        const value = DIRECTIONS[m[1].trim().toLowerCase().replace(/\s+/g, " ")];
+        if (!value) errors.push({ line, message: 'Use "direction top-to-bottom" or "direction left-to-right".' });
+        else direction = value;
+        return;
+      }
+      if ((m = t.match(LANE)) && !hasArrow(t)) {
+        const name = text(unquote(m[1]));
+        if (!name) {
+          errors.push({ line, message: 'Add the name of the lane, for example: lane Customer' });
+          return;
+        }
+        const found = lanes.find(name);
+        const l = found || lanes.create({ label: name, alias: null }, line, {});
+        if (!l) {
+          if (!lanes.full) errors.push({ line, message: `A flowchart can have up to ${LIMITS.lanes} lanes.` });
+          lanes.full = true;
+          return;
+        }
+        lane = l;
+        return;
+      }
+      if ((m = t.match(SKIP_FLOW))) {
+        skipped.push({ line, word: m[1].toLowerCase(), text: t });
+        return;
+      }
+
+      if ((m = t.match(FLOW_ARROW)) && hasArrow(t)) {
+        if (hasArrow(m[2])) {
+          errors.push({ line, message: "Put one arrow on each line. Split this into two lines." });
+          return;
+        }
+        if (/^[\w-]+[[{(]/.test(m[1].trim()) || /^(\||[\w-]+[[{(])/.test(m[2].trim())) {
+          errors.push({ line, message: `This looks like Mermaid's flowchart text, which this tool doesn't read. Write shapes as step: text and decision: text, and branches as yes -> step: text.` });
+          return;
+        }
+        const left = unquote(m[1]);
+        const right = m[2].trim();
+        if (!right) {
+          errors.push({ line, message: "Say where the arrow goes, for example: yes -> step: Print the label" });
+          return;
+        }
+        const target = readShape(right, line);
+        if (!target) return;
+        const source = left ? nodes.find(left) : null;
+        let from;
+        let label = "";
+        if (source) from = source;
+        else {
+          // A branch from a decision: the nearest one written above it with
+          // less indent, or else the last one.
+          const indent = indents[i] || 0;
+          let d = null;
+          for (let k = decisions.length - 1; k >= 0; k--) {
+            if (decisions[k].indent < indent) {
+              d = decisions[k];
+              break;
+            }
+          }
+          d = d || decisions[decisions.length - 1];
+          if (!d) {
+            errors.push({ line, message: `"${shorten(left || right)}" needs a decision above it. Write a decision first, for example: decision: Within 30 days?, then branches like: yes -> step: Print the label` });
+            return;
+          }
+          from = nodes.find(d.id);
+          label = text(left);
+        }
+        const made = shape(target.kind || "step", target.label, line);
+        if (!made) return;
+        join(from.id, made.node.id, label, line);
+        unopen(from.id);
+        if (made.created && isOpen(made.node)) open.push(made.node.id);
+        if (made.created && made.node.shape === "decision") decisions.push({ id: made.node.id, indent: indents[i] || 0 });
+        return;
+      }
+
+      // A shape on its own line: start:, step:, decision:, end:, or plain
+      // words, which make a step. It continues from every open shape.
+      const s = readShape(t, line);
+      if (!s) return;
+      const made = shape(s.kind || "step", s.label, line);
+      if (!made) return;
+      for (const from of open) join(from, made.node.id, "", line);
+      if (!made.created) {
+        // Back to a shape written before: the paths meet there.
+        open = [];
+        return;
+      }
+      open = isOpen(made.node) ? [made.node.id] : [];
+      if (made.node.shape === "decision") decisions.push({ id: made.node.id, indent: indents[i] || 0 });
+    });
+
+    // Shapes written before the first lane go in the first lane.
+    if (lanes.list.length) {
+      for (const n of nodes.list) if (!n.lane) n.lane = lanes.list[0].id;
+    }
+    return flowResult(title, direction, lanes.list, nodes.list, edges, errors, skipped);
+  }
+
+  function flowResult(title, direction, lanes, nodes, edges, errors, skipped) {
+    return { type: "flowchart", title, direction, lanes, nodes, edges, errors, skipped };
   }
 
   // ---------------------------------------------------------------------------

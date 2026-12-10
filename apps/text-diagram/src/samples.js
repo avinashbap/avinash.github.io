@@ -1,6 +1,6 @@
 /*
- * Samples for trying the tool. The shop, the leave policy, the library and
- * the expense policy are made up. Each sample has a stable id, so
+ * Samples for trying the tool. The shop, the leave policy, the library, the
+ * expense policy and Fernbrook Outdoor's returns are made up. Each sample has a stable id, so
  * #sample=<id> links keep working.
  *
  * TEMPLATES are skeletons to start from. Unlike a sample, a template becomes
@@ -111,6 +111,35 @@ end
 note right of Library: Loans last 21 days
 `,
     },
+    {
+      id: "return-request",
+      label: "Returning an item (flowchart)",
+      text: `flowchart
+title Returning an item to Fernbrook Outdoor
+
+lane Customer
+start: Customer asks to return an item
+
+lane Support team
+step: Check the order date
+decision: Within 30 days?
+  yes -> step: Email a returns label
+  no -> end: Explain the returns policy
+
+lane Customer
+step: Post the item back
+
+lane Warehouse
+step: Inspect the item
+decision: Is it unused?
+  yes -> step: Put it back in stock
+  no -> step: Offer a repair instead
+
+lane Support team
+step: Refund or repair as agreed
+end: Tell the customer it's done
+`,
+    },
   ];
 
   const TEMPLATES = [
@@ -149,6 +178,26 @@ In progress -> Done: finish
 New -> Cancelled: cancel
 Done -> [*]
 Cancelled -> [*]
+`,
+    },
+    {
+      id: "flowchart-skeleton",
+      label: "Flowchart skeleton",
+      text: `flowchart
+# A skeleton to start from: rename the lanes and change the steps.
+title Flowchart title
+
+lane First team
+start: Something starts the process
+step: Do the first step
+decision: Is everything there?
+  yes -> step: Do the next step
+  no -> step: Ask for what's missing
+Ask for what's missing -> Do the first step
+
+lane Second team
+step: Check the work
+end: Done
 `,
     },
   ];

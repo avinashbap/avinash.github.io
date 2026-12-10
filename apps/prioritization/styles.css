@@ -449,6 +449,35 @@ button.flag:hover { border-color: currentColor; text-decoration: underline; }
 .items .notes-input { min-width: 13rem; padding: 0.3rem 0.35rem; font-size: 0.875rem; }
 .go-to { margin-left: 0.5rem; padding: 0.15rem 0.5rem; font-size: 0.85rem; }
 
+/* Weighted scoring criteria */
+.criteria-box { margin: 0.75rem 0 1rem; }
+.criteria-table .crit-name { min-width: 14rem; padding: 0.3rem 0.35rem; font-size: 0.875rem; }
+.criteria-table .crit-weight { width: 6rem; padding: 0.3rem 0.35rem; font-size: 0.875rem; }
+.criteria-table .crit-weight.is-bad { border: 2px solid var(--bad); background: var(--bad-bg); }
+.criteria-table .crit-better { padding: 0.3rem 0.35rem; font-size: 0.875rem; }
+.criteria-table .crit-share { font-weight: 700; min-width: 3.5rem; }
+.criteria-table button { min-width: 1.5rem; min-height: 1.5rem; padding: 0.15rem 0.4rem; font-size: 0.8rem; line-height: 1.2; }
+.criteria-table .delete { color: var(--bad); }
+.criteria-box .check-status:empty { display: none; }
+.col-note { display: block; font-size: 0.75rem; font-weight: 400; color: var(--muted); }
+
+/* Compare methods */
+.compare-tools { margin-top: 1rem; }
+.compare-box { margin-top: 0.75rem; }
+.compare-summary p { margin: 0 0 0.5rem; max-width: 54rem; }
+.compare-table td.num, .compare-table th.num { text-align: right; }
+.compare-table tr.moves > * { background: var(--warn-bg); }
+.moves-flag { display: inline-block; margin-left: 0.5rem; }
+
+/* Bigger targets on phones */
+@media (max-width: 40rem) {
+  .criteria-table input, .criteria-table select, .criteria-table button, .compare-tools button, #add-criterion,
+  .items select.field-input { min-height: 44px; }
+  .criteria-table button { min-width: 44px; }
+  .criteria-table .crit-name { min-width: 7.5rem; }
+  .criteria-table .crit-weight { width: 4rem; }
+}
+
 /* On screen the Ranking heading reads "2 Ranking"; printed, it's the
    backlog's name when it has one. */
 .print-title { display: none; }
@@ -461,6 +490,6 @@ button.flag:hover { border-color: currentColor; text-decoration: underline; }
   .chart-row { display: block; }
   .print-title:not(:empty) { display: inline; }
   .print-title:not(:empty) + .screen-title { display: none; }
-  .go-to { display: none; }
+  .go-to, .compare-tools { display: none; }
   button.flag { border: 0; }
 }

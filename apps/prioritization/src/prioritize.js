@@ -4,11 +4,15 @@
  * functions with no DOM.
  *
  * A board is:
- *   { name: "", method: "rice" | "wsjf" | "moscow" | "value-effort",
+ *   { name: "", method: "rice" | "wsjf" | "moscow" | "value-effort" | "weighted",
+ *     criteria: [{ id, name, weight, better: "higher" | "lower" }],
  *     items: [{ ref, name, notes, reach, impact, confidence, effort,
- *               value, time, risk, size, moscow }] }
- * Every field except name and moscow holds the text the person typed, so
- * "80%" stays "80%" and a blank stays blank. Numbers are read when scoring.
+ *               value, time, risk, size, moscow, scores: { <criterion id>: "1".."5" } }] }
+ * Every field except name and moscow holds the text the person typed (or
+ * chose from a scale), so "80%" stays "80%" and a blank stays blank. Numbers
+ * are read when scoring. criteria are the weighted scoring method's own
+ * criteria; a backlog saved before that method gets the default ones, and
+ * its items no scores.
  * ref is an optional reference such as an issue key ("CP-12") or work item
  * id, kept with the item when it's pasted from a tracker export. notes is
  * optional too: a line about the item, such as why it was kept, that comes
@@ -80,8 +84,40 @@
       fields: ["value", "effort"],
       formula: "Value ÷ Effort, placed on a 2×2 chart",
     },
+    // The fields are the board's own criteria (see criteriaFields).
+    weighted: {
+      id: "weighted",
+      label: "Weighted scoring",
+      fields: [],
+      formula: "Sum of weight × score for each criterion, with lower-is-better scores turned round",
+    },
   };
   const METHOD_IDS = Object.keys(METHODS);
+
+  // Weighted scoring: criteria the person names and weighs, each item
+  // scored 1 to 5 on each. A "lower is better" criterion, such as cost, is
+  // turned round: 1 counts as 5 and 5 as 1.
+  const SCORE_MIN = 1;
+  const SCORE_MAX = 5;
+  const MAX_CRITERIA = 8;
+  const CRITERION_ID = /^[a-z][a-z0-9]{0,19}$/;
+  const DEFAULT_CRITERIA = [
+    { id: "value", name: "Value", weight: "40", better: "higher" },
+    { id: "urgency", name: "Urgency", weight: "25", better: "higher" },
+    { id: "effort", name: "Effort", weight: "20", better: "lower" },
+    { id: "risk", name: "Risk", weight: "15", better: "lower" },
+  ];
+
+  // The fixed scales a value is chosen from. A value saved or pasted before,
+  // that isn't on the scale, is kept and shown as a choice of its own.
+  const opt = (value, label) => ({ value: String(value), label: label || String(value) });
+  const SCALES = {
+    impact: [opt(3, "3 massive"), opt(2, "2 high"), opt(1, "1 medium"), opt(0.5, "0.5 low"), opt(0.25, "0.25 minimal")],
+    confidence: [opt("100%", "100% high"), opt("80%", "80% medium"), opt("50%", "50% low")],
+    fibonacci: FIBONACCI.map((n) => opt(n)),
+    ten: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => opt(n, n === 1 ? "1 lowest" : n === 10 ? "10 highest" : "")),
+    score: [opt(1, "1 very low"), opt(2, "2 low"), opt(3, "3 medium"), opt(4, "4 high"), opt(5, "5 very high")],
+  };
 
   // Column names a pasted header row may use. Jira and Azure DevOps exports
   // name items "Summary" or "Title" and give each one a key or id; Jira
@@ -123,13 +159,19 @@
   const NOTES_LENGTH = 300;
 
   function blankItem() {
-    return { ref: "", name: "", notes: "", reach: "", impact: "", confidence: "", effort: "", value: "", time: "", risk: "", size: "", moscow: "" };
+    return { ref: "", name: "", notes: "", reach: "", impact: "", confidence: "", effort: "", value: "", time: "", risk: "", size: "", moscow: "", scores: {} };
   }
 
   function blankBoard(method) {
-    return { name: "", method: METHODS[method] ? method : "rice", items: [blankItem(), blankItem(), blankItem()] };
+    return { name: "", method: METHODS[method] ? method : "rice", criteria: defaultCriteria(), items: [blankItem(), blankItem(), blankItem()] };
   }
 
+  function defaultCriteria() {
+    return DEFAULT_CRITERIA.map((c) => ({ ...c }));
+  }
+
+  // Scores keyed by criterion id. On its own an item keeps any well-formed
+  // ids; normalize then keeps only the board's criteria.
   function normalizeItem(raw) {
     const it = isObject(raw) ? raw : {};
     const out = blankItem();
@@ -138,16 +180,148 @@
     out.notes = text(it.notes, NOTES_LENGTH);
     for (const f of FIELDS) out[f] = text(it[f], 20);
     out.moscow = readMoscow(it.moscow) || "";
+    if (isObject(it.scores)) {
+      for (const [id, v] of Object.entries(it.scores).slice(0, 50)) {
+        const s = text(v, 20);
+        if (CRITERION_ID.test(id) && s) out.scores[id] = s;
+      }
+    }
     return out;
+  }
+
+  // A missing or empty list (a backlog saved before weighted scoring) gets
+  // the default criteria. Ids are kept when they're well formed and unique.
+  function normalizeCriteria(list) {
+    if (!Array.isArray(list) || !list.length) return defaultCriteria();
+    const out = [];
+    const used = new Set();
+    for (const raw of list.slice(0, MAX_CRITERIA)) {
+      const c = isObject(raw) ? raw : {};
+      let id = typeof c.id === "string" && CRITERION_ID.test(c.id) && !used.has(c.id) ? c.id : "";
+      if (!id) id = newCriterionId(used);
+      used.add(id);
+      out.push({ id, name: text(c.name, 60), weight: text(c.weight, 20), better: c.better === "lower" ? "lower" : "higher" });
+    }
+    return out;
+  }
+
+  function newCriterionId(used) {
+    let n = used.size + 1;
+    while (used.has(`c${n}`)) n++;
+    return `c${n}`;
   }
 
   function normalize(board) {
     const b = isObject(board) ? board : {};
+    const criteria = normalizeCriteria(b.criteria);
+    const ids = new Set(criteria.map((c) => c.id));
+    const items = (Array.isArray(b.items) ? b.items : []).slice(0, MAX_ITEMS).map(normalizeItem);
+    for (const it of items) {
+      for (const id of Object.keys(it.scores)) if (!ids.has(id)) delete it.scores[id];
+    }
     return {
       name: text(b.name, 200),
       method: METHODS[b.method] ? b.method : "rice",
-      items: (Array.isArray(b.items) ? b.items : []).slice(0, MAX_ITEMS).map(normalizeItem),
+      criteria,
+      items,
     };
+  }
+
+  // ---------------------------------------------------------------------------
+  // Weighted scoring criteria
+
+  function criterionLabel(c, i) {
+    return (c && c.name) || `Criterion ${i + 1}`;
+  }
+
+  // The input fields weighted scoring uses: "w-<criterion id>".
+  function criteriaFields(board) {
+    return normalizeCriteria(board && board.criteria).map((c) => `w-${c.id}`);
+  }
+
+  // The fields a method fills in: its own, or the board's criteria.
+  function methodFields(board) {
+    const b = isObject(board) ? board : {};
+    const m = METHODS[b.method] ? b.method : "rice";
+    return m === "weighted" ? criteriaFields(b) : METHODS[m].fields;
+  }
+
+  function addCriterion(board) {
+    const b = normalize(board);
+    if (b.criteria.length >= MAX_CRITERIA) return b;
+    b.criteria.push({ id: newCriterionId(new Set(b.criteria.map((c) => c.id))), name: "", weight: "10", better: "higher" });
+    return b;
+  }
+
+  // The last criterion can't be removed. Its scores go with it; Undo keeps them.
+  function removeCriterion(board, id) {
+    const b = normalize(board);
+    if (b.criteria.length <= 1) return b;
+    b.criteria = b.criteria.filter((c) => c.id !== id);
+    for (const it of b.items) delete it.scores[id];
+    return b;
+  }
+
+  function setCriterion(board, id, key, value) {
+    const b = normalize(board);
+    const c = b.criteria.find((x) => x.id === id);
+    if (!c) return b;
+    if (key === "name") c.name = text(value, 60);
+    else if (key === "weight") c.weight = text(value, 20);
+    else if (key === "better") c.better = value === "lower" ? "lower" : "higher";
+    return b;
+  }
+
+  // Each criterion's weight as a number (null when it can't be used) and as
+  // a share of all the weights (null when the weights can't be added up).
+  // problems lists what's wrong, each with the criterion id.
+  function criteriaWeights(criteria) {
+    const list = normalizeCriteria(criteria);
+    const problems = [];
+    const weights = list.map((c, i) => {
+      const n = readNumber(c.weight);
+      const label = criterionLabel(c, i);
+      if (n === null) problems.push({ id: c.id, text: `The weight for ${label} is missing.` });
+      else if (Number.isNaN(n)) problems.push({ id: c.id, text: `The weight for ${label}, “${c.weight}”, isn't a number.` });
+      else if (n < 0) problems.push({ id: c.id, text: `The weight for ${label} can't be below 0.` });
+      else return n;
+      return null;
+    });
+    const total = weights.every((w) => w !== null) ? weights.reduce((a, w) => a + w, 0) : null;
+    if (total === 0) problems.push({ id: list[0].id, text: "Every weight is 0. Give at least one criterion a weight." });
+    return {
+      total,
+      problems,
+      criteria: list.map((c, i) => ({ ...c, label: criterionLabel(c, i), weightNumber: weights[i], share: total ? weights[i] / total : null })),
+    };
+  }
+
+  // The scale a field is chosen from under a method, or null when it's
+  // typed freely.
+  function scaleFor(field, method) {
+    if (field === "impact" && method === "rice") return SCALES.impact;
+    if (field === "confidence" && method === "rice") return SCALES.confidence;
+    if (method === "wsjf" && ["value", "time", "risk", "size"].includes(field)) return SCALES.fibonacci;
+    if (method === "value-effort" && field === "value") return SCALES.ten;
+    if (method === "weighted" && /^w-/.test(String(field))) return SCALES.score;
+    return null;
+  }
+
+  // Which choice shows for a saved value: { value, custom }. value is the
+  // option to select ("" for none). A value that means the same as an
+  // option ("80", "0.8" or "80%" for 80%) selects that option, and what was
+  // saved stays as it is until another choice is made. Anything else is
+  // custom: kept, and offered as a choice of its own.
+  function scaleChoice(options, raw, field, confScale) {
+    const s = String(raw == null ? "" : raw).trim();
+    if (!s) return { value: "", custom: null };
+    const list = Array.isArray(options) ? options : [];
+    if (list.some((o) => o.value === s)) return { value: s, custom: null };
+    const conf = field === "confidence";
+    let n = conf ? readConfidence(s, confScale) : readNumber(s);
+    if (conf && n !== null && !Number.isNaN(n)) n = Math.round(n * 10000) / 100;
+    const match = n !== null && !Number.isNaN(n) ? list.find((o) => readNumber(o.value) === n) : null;
+    return match ? { value: match.value, custom: null } : { value: s, custom: s };
   }
 
   function addItem(board) {
@@ -172,6 +346,15 @@
 
   function setField(board, i, field, value) {
     const b = normalize(board);
+    const crit = /^w-(.+)$/.exec(String(field));
+    if (crit) {
+      if (b.items[i] && b.criteria.some((c) => c.id === crit[1])) {
+        const v = text(value, 20);
+        if (v) b.items[i].scores[crit[1]] = v;
+        else delete b.items[i].scores[crit[1]];
+      }
+      return b;
+    }
     if (!b.items[i] || !(field === "name" || field === "ref" || field === "notes" || field === "moscow" || FIELDS.includes(field))) return b;
     const max = { name: 200, ref: 40, notes: NOTES_LENGTH }[field] || 20;
     b.items[i][field] = field === "moscow" ? readMoscow(value) || "" : text(value, max);
@@ -179,7 +362,8 @@
   }
 
   function isUsed(item) {
-    return Boolean(item.name || item.ref || item.notes || FIELDS.some((f) => item[f] !== "") || item.moscow);
+    return Boolean(item.name || item.ref || item.notes || FIELDS.some((f) => item[f] !== "") || item.moscow ||
+      (isObject(item.scores) && Object.values(item.scores).some((v) => v !== "")));
   }
 
   function itemLabel(item, i) {
@@ -329,6 +513,32 @@
       return { score, problems, warnings, explain: `${MOSCOW_LABEL[raw]}${effort !== null && !Number.isNaN(effort) && effort >= 0 ? `, effort ${fmt(effort)}` : ""}` };
     }
 
+    if (m === "weighted") {
+      // opts.weights is criteriaWeights(board.criteria); rank passes it.
+      const w = (opts && opts.weights) || criteriaWeights(opts && opts.criteria);
+      const scores = isObject(item.scores) ? item.scores : {};
+      const parts = [];
+      let total = 0;
+      for (const c of w.criteria) {
+        const field = `w-${c.id}`;
+        const raw = scores[c.id] == null ? "" : String(scores[c.id]);
+        const n = readNumber(raw);
+        if (n === null) problems.push({ field, kind: "missing", text: `${c.label} score is missing.` });
+        else if (Number.isNaN(n)) problems.push({ field, kind: "invalid", text: `${c.label} score “${raw}” isn't a number.` });
+        else if (n < SCORE_MIN || n > SCORE_MAX) problems.push({ field, kind: "invalid", text: `${c.label} score ${fmt(n)} isn't from 1 to 5.` });
+        else {
+          if (!Number.isInteger(n)) warnings.push({ field, kind: "scale", text: `${c.label} score ${fmt(n)} isn't a whole number from 1 to 5.` });
+          const counts = c.better === "lower" ? SCORE_MIN + SCORE_MAX - n : n;
+          if (c.weightNumber !== null) total += c.weightNumber * counts;
+          parts.push(`${c.label} ${fmt(n)}${c.better === "lower" ? ` (counts as ${fmt(counts)})` : ""} × ${fmt(c.weightNumber)}`);
+        }
+      }
+      // A weight that can't be used stops every item; the flag goes to it.
+      for (const p of w.problems) problems.push({ field: "criteria", kind: "invalid", text: p.text, go: `crit-${p.id}-weight` });
+      if (problems.length) return { score: null, problems, warnings, explain: "" };
+      return { score: total, problems, warnings, explain: `${parts.join(" + ")} = ${fmt(total)}` };
+    }
+
     // value-effort
     const value = num("value");
     const effort = num("effort", { positive: true });
@@ -345,9 +555,10 @@
     const b = normalize(board);
     const rows = [];
     const confidence = confidenceScale(b.items.filter(isUsed));
+    const weights = b.method === "weighted" ? criteriaWeights(b.criteria) : null;
     b.items.forEach((item, i) => {
       if (!isUsed(item)) return;
-      const r = scoreItem(item, b.method, { confidenceScale: confidence });
+      const r = scoreItem(item, b.method, { confidenceScale: confidence, weights });
       rows.push({ index: i, label: itemLabel(item, i), item, score: r.score, problems: r.problems, warnings: r.warnings, explain: r.explain, rank: null, tiedWith: [] });
     });
     if (b.method === "value-effort") {
@@ -493,20 +704,37 @@
   function exportRows(board) {
     const b = normalize(board);
     const result = rank(b);
-    const fields = METHODS[b.method].fields;
+    const fields = methodFields(b);
     const refs = hasRefs(b);
     const notes = hasNotes(b);
-    const head = ["Rank", ...(refs ? [LABELS.ref] : []), "Item", ...(notes ? [LABELS.notes] : []), ...fields.map((f) => LABELS[f]), b.method === "moscow" ? "Group" : "Score"];
+    const crit = Object.fromEntries(b.criteria.map((c, i) => [`w-${c.id}`, { c, header: criterionHeader(c, i) }]));
+    const label = (f) => (crit[f] ? crit[f].header : LABELS[f]);
+    const cell = (item, f) => (crit[f] ? item.scores[crit[f].c.id] || "" : f === "moscow" ? (item.moscow ? MOSCOW_LABEL[item.moscow] : "") : item[f]);
+    const head = ["Rank", ...(refs ? [LABELS.ref] : []), "Item", ...(notes ? [LABELS.notes] : []), ...fields.map(label), b.method === "moscow" ? "Group" : "Score"];
     if (b.method === "value-effort") head.push("Quadrant");
     head.push("Checks");
     const rows = result.rows.map((r) => {
-      const cells = [r.rank === null ? "" : String(r.rank), ...(refs ? [r.item.ref] : []), r.label, ...(notes ? [r.item.notes] : []), ...fields.map((f) => f === "moscow" ? (r.item.moscow ? MOSCOW_LABEL[r.item.moscow] : "") : r.item[f])];
+      const cells = [r.rank === null ? "" : String(r.rank), ...(refs ? [r.item.ref] : []), r.label, ...(notes ? [r.item.notes] : []), ...fields.map((f) => cell(r.item, f))];
       cells.push(r.score === null ? "" : b.method === "moscow" ? MOSCOW_LABEL[r.item.moscow] : fmt(r.score));
       if (b.method === "value-effort") cells.push(r.quadrant ? QUADRANTS[r.quadrant].label : "");
       cells.push(rowNotes(r).join(" "));
       return cells;
     });
     return { head, rows, result };
+  }
+
+  // A criterion's column name carries its weight and direction, so this
+  // tool's CSV reads back with the same criteria: "Value (weight 40)",
+  // "Cost (weight 20, lower is better)".
+  function criterionHeader(c, i) {
+    return `${criterionLabel(c, i)} (weight ${c.weight || "?"}${c.better === "lower" ? ", lower is better" : ""})`;
+  }
+
+  // "Value 40%, Urgency 25%, Effort 20% (lower is better)" for the exports.
+  function criteriaLine(board) {
+    const w = criteriaWeights(normalize(board).criteria);
+    const parts = w.criteria.map((c) => `${c.label} ${c.share === null ? `weight ${c.weight || "?"}` : pct(c.share)}${c.better === "lower" ? " (lower is better)" : ""}`);
+    return `Criteria and their share of the weight: ${parts.join(", ")}. Scores are 1 to 5.`;
   }
 
   function rowNotes(r) {
@@ -550,6 +778,7 @@
     const out = [];
     if (b.name) out.push(`<h2>${esc(b.name)}</h2>`);
     out.push(`<p>Method: <strong>${esc(METHODS[b.method].label)}</strong>. ${esc(METHODS[b.method].formula)}.</p>`);
+    if (b.method === "weighted") out.push(`<p>${esc(criteriaLine(b))}</p>`);
     out.push('<table style="border-collapse:collapse">');
     out.push(`<thead><tr>${head.map((x) => `<th style="${cell};background:#eef2f7">${esc(x)}</th>`).join("")}</tr></thead>`);
     out.push(`<tbody>${rows.map((r) => `<tr>${r.map((x) => `<td style="${cell}">${esc(x)}</td>`).join("")}</tr>`).join("")}</tbody>`);
@@ -573,6 +802,7 @@
     const lines = [];
     if (b.name) lines.push(`## ${md(b.name)}`, "");
     lines.push(`Method: ${METHODS[b.method].label}. ${METHODS[b.method].formula}.`, "");
+    if (b.method === "weighted") lines.push(md(criteriaLine(b)), "");
     lines.push(`| ${head.map(md).join(" | ")} |`);
     lines.push(`| ${head.map((h, i) => (i === 0 ? "--:" : "---")).join(" | ")} |`);
     for (const r of rows) lines.push(`| ${r.map(md).join(" | ")} |`);
@@ -638,13 +868,52 @@
   // Reads pasted rows. With a header row the columns are matched by name;
   // without one, the columns are taken as the item name followed by the
   // current method's fields in order.
-  function importItems(input, method) {
+  // A column for a weighted scoring criterion, as this tool's export names
+  // it: "Cost (weight 20, lower is better)". null for any other column.
+  function readCriterionHeader(cell) {
+    const m = /^(.*?)\s*\(\s*weight\b\s*([^,)]*?)\s*(,\s*lower is better\s*)?\)\s*$/i.exec(String(cell == null ? "" : cell).replace(/^\uFEFF/, "").trim());
+    if (!m) return null;
+    const weight = text(m[2], 20);
+    return { name: text(m[1], 60), weight: weight === "?" ? "" : weight, better: m[3] ? "lower" : "higher" };
+  }
+
+  // The criteria after an import that brought some (see importItems):
+  // Replace takes the file's criteria; Add keeps the current ones and adds
+  // the file's new ones. Without imported criteria, the current ones stay.
+  function importedCriteria(current, imported, add) {
+    const now = normalizeCriteria(current);
+    if (!Array.isArray(imported) || !imported.length) return now;
+    if (!add) return normalizeCriteria(imported);
+    return normalizeCriteria(now.concat(imported.filter((c) => !now.some((x) => x.id === c.id))));
+  }
+
+  function importItems(input, method, criteria) {
     const m = METHODS[method] ? method : "rice";
+    const current = normalizeCriteria(criteria);
     const rows = parseDelimited(input).map((r) => r.map(unguard));
     const notes = [];
-    if (!rows.length) return { items: null, notes: ["There's nothing to import. Paste rows copied from a spreadsheet."] };
+    if (!rows.length) return { items: null, notes: ["There's nothing to import. Paste rows copied from a spreadsheet."], criteria: null };
     const keys = rows[0].map(headerKey);
     const mapped = rows[0].map(headerField);
+    // Criterion columns match the current criteria by name; others are new.
+    const found = [];
+    const ids = new Set(current.map((c) => c.id));
+    let extra = 0;
+    rows[0].forEach((cell, i) => {
+      const c = readCriterionHeader(cell);
+      if (!c) return;
+      if (found.length >= MAX_CRITERIA) {
+        extra++;
+        mapped[i] = "skip";
+        return;
+      }
+      const same = current.find((x) => c.name && x.name.toLowerCase() === c.name.toLowerCase() && !found.some((f) => f.id === x.id));
+      const id = same ? same.id : newCriterionId(ids);
+      ids.add(id);
+      found.push({ ...c, id });
+      mapped[i] = `w-${id}`;
+    });
+    if (extra) notes.push(`Only the first ${MAX_CRITERIA} criteria were kept.`);
     // This tool's own export starts with Rank.
     const own = keys[0] === "rank" && (keys.includes("score") || keys.includes("group"));
     const worked = keys.map((k) => own && WORKED_OUT.includes(k));
@@ -684,24 +953,32 @@
       });
       if (workedOut.length) notes.push(`${joinList(workedOut)} ${workedOut.length === 1 ? "is" : "are"} worked out again here, so ${workedOut.length === 1 ? "that column was" : "those columns were"} left out.`);
     } else {
-      columns = ["name", ...METHODS[m].fields];
+      const fields = m === "weighted" ? current.map((c) => `w-${c.id}`) : METHODS[m].fields;
+      const names = m === "weighted" ? current.map(criterionLabel) : fields.map((f) => LABELS[f]);
+      columns = ["name", ...fields];
       body = rows;
-      notes.push(`No header row was found, so the columns were read as Item, then ${joinList(METHODS[m].fields.map((f) => LABELS[f]))}.`);
+      found.length = 0;
+      notes.push(`No header row was found, so the columns were read as Item, then ${joinList(names)}.`);
     }
     const items = [];
     body.forEach((r, n) => {
-      const raw = {};
+      const raw = { scores: {} };
       columns.forEach((f, i) => {
-        if (f && raw[f] === undefined) raw[f] = r[i] === undefined ? "" : r[i];
+        if (!f || f === "skip") return;
+        const v = r[i] === undefined ? "" : r[i];
+        if (f.startsWith("w-")) {
+          if (raw.scores[f.slice(2)] === undefined) raw.scores[f.slice(2)] = v;
+        } else if (raw[f] === undefined) raw[f] = v;
       });
       if (raw.moscow && readMoscow(raw.moscow) === null) notes.push(`Row ${n + (hasHeader ? 2 : 1)}: “${String(raw.moscow).trim()}” isn't Must, Should, Could or Won't, so it was left blank.`);
       const item = normalizeItem(raw);
       if (isUsed(item)) items.push(item);
     });
-    if (!items.length) return { items: null, notes: notes.concat("No items were found under the header row.") };
+    if (!items.length) return { items: null, notes: notes.concat("No items were found under the header row."), criteria: null };
     if (items.some((it) => it.ref)) notes.push("Issue keys and ids are kept as each item's Ref.");
+    if (found.length) notes.push(`${found.length} weighted scoring ${found.length === 1 ? "criterion" : "criteria"} came with the rows: ${joinList(found.map(criterionLabel))}.`);
     if (items.length > MAX_ITEMS) notes.push(`Only the first ${MAX_ITEMS} items were kept.`);
-    return { items: items.slice(0, MAX_ITEMS), notes };
+    return { items: items.slice(0, MAX_ITEMS), notes, criteria: found.length ? found.map((c) => ({ ...c })) : null };
   }
 
   function firstValue(body, i) {
@@ -795,7 +1072,7 @@
     if (!isObject(payload) || payload.format !== "csv") return null;
     const fresh = !saved || isBlankWork(saved);
     const base = normalize(saved || blankBoard());
-    const out = importItems(payload.text, base.method);
+    const out = importItems(payload.text, base.method, base.criteria);
     if (!out.items) return { board: base, added: 0, dropped: 0, fresh };
     if (fresh) {
       const title = isObject(payload.data) && typeof payload.data.title === "string" ? payload.data.title : "";
@@ -804,6 +1081,75 @@
     }
     const next = appendItems(base, out.items);
     return { board: next.board, added: next.added, dropped: next.dropped, fresh };
+  }
+
+  // ---------------------------------------------------------------------------
+  // Compare methods
+
+  // Ranks the items under every method that can rank at least two of them,
+  // side by side. Returns:
+  //   methods  [{ id, label, scored }] the methods compared, the board's own first
+  //   skipped  [{ id, label, scored }] methods with too few values to compare
+  //   rows     [{ index, label, ranks: { <method>: rank | null }, spread, moves }]
+  //            in the order of the board's method (or the average rank), with
+  //            spread the most places an item moves between methods and moves
+  //            true for the items that move most (2 places or more)
+  //   tops     { <method>: [labels ranked first] }
+  //   agree    true when one item is ranked first by every method compared
+  //   maxSpread
+  function compareMethods(board) {
+    const b = normalize(board);
+    const all = METHOD_IDS.map((id) => {
+      const r = rank({ ...b, method: id });
+      return { id, label: METHODS[id].label, scored: r.scored, rows: r.rows };
+    });
+    const order = (m) => (m.id === b.method ? -1 : METHOD_IDS.indexOf(m.id));
+    const methods = all.filter((m) => m.scored >= 2).sort((x, y) => order(x) - order(y));
+    const skipped = all.filter((m) => m.scored < 2).map(({ id, label, scored }) => ({ id, label, scored }));
+    const rows = [];
+    b.items.forEach((item, i) => {
+      if (!isUsed(item)) return;
+      const ranks = {};
+      for (const m of methods) {
+        const r = m.rows.find((x) => x.index === i);
+        ranks[m.id] = r && r.rank !== null ? r.rank : null;
+      }
+      const got = Object.values(ranks).filter((x) => x !== null);
+      rows.push({ index: i, label: itemLabel(item, i), ranks, spread: got.length >= 2 ? Math.max(...got) - Math.min(...got) : null, moves: false });
+    });
+    const maxSpread = rows.reduce((a, r) => Math.max(a, r.spread || 0), 0);
+    for (const r of rows) r.moves = maxSpread >= 2 && r.spread === maxSpread;
+    const own = methods.some((m) => m.id === b.method) ? b.method : null;
+    const avg = (r) => {
+      const got = Object.values(r.ranks).filter((x) => x !== null);
+      return got.length ? got.reduce((a, x) => a + x, 0) / got.length : Infinity;
+    };
+    const sortKey = (r) => (own ? (r.ranks[own] !== null ? r.ranks[own] : Infinity) : avg(r));
+    rows.sort((x, y) => cmpNum(sortKey(x), sortKey(y)) || cmpNum(avg(x), avg(y)) || x.index - y.index);
+    const tops = {};
+    for (const m of methods) tops[m.id] = rows.filter((r) => r.ranks[m.id] === 1).map((r) => r.label);
+    const agree = methods.length >= 2 && rows.some((r) => methods.every((m) => r.ranks[m.id] === 1));
+    return { methods: methods.map(({ id, label, scored }) => ({ id, label, scored })), skipped, rows, tops, agree, maxSpread };
+  }
+
+  // Infinity - Infinity is NaN, so compare without subtracting.
+  function cmpNum(a, b) {
+    return a < b ? -1 : a > b ? 1 : 0;
+  }
+
+  // Plain sentences about where the methods agree and disagree.
+  function compareSummary(cmp) {
+    if (cmp.methods.length < 2) return ["Fill in the values for at least two methods to compare them. A method needs at least two items it can rank."];
+    const out = [];
+    const firsts = cmp.methods.map((m) => `${m.label} puts ${joinList(cmp.tops[m.id].length ? cmp.tops[m.id] : ["nothing"])} first`);
+    if (cmp.agree) {
+      const both = cmp.rows.filter((r) => cmp.methods.every((m) => r.ranks[m.id] === 1)).map((r) => r.label);
+      out.push(`Every method puts ${joinList(both)} first.`);
+    } else out.push(`The methods don't agree on what comes first: ${firsts.join(", ")}.`);
+    const movers = cmp.rows.filter((r) => r.moves);
+    if (movers.length) out.push(`${joinList(movers.map((r) => r.label))} ${movers.length === 1 ? "moves" : "move"} most, ${cmp.maxSpread} places between methods. Worth a conversation.`);
+    else out.push("No item moves more than one place between methods, so the methods mostly agree.");
+    return out;
   }
 
   // ---------------------------------------------------------------------------
@@ -900,22 +1246,36 @@
     return saved;
   }
 
+  // The method a #method=<id> link names (rice, wsjf, moscow, value-effort,
+  // weighted), or null.
+  function linkedMethod(hash) {
+    const id = (String(hash || "").match(/^#method=([\w-]+)$/) || [])[1];
+    return id && METHODS[id] ? id : null;
+  }
+
   // A #sample=<id> link wins over saved work; then saved work; then the
   // default sample as a worked example. Saved work that can't be read opens
   // as an empty backlog ("damaged"), so the page can say so, not as the
   // example.
+  //
+  // A #method=<id> link opens on that method: saved work (all of it) switched
+  // to it, or on a first visit the method's own example (the first sample
+  // ranked with it, or the default sample switched to it). method says which
+  // method the link named, or is null.
   function startingPoint(hash, storage, samples, defaultId) {
     const list = Array.isArray(samples) ? samples : [];
     const linked = (String(hash || "").match(/^#sample=([\w-]+)$/) || [])[1];
     const sample = linked && list.find((s) => s.id === linked);
-    if (sample) return { from: "link", board: normalize(sample.board), sampleId: sample.id };
+    if (sample) return { from: "link", board: normalize(sample.board), sampleId: sample.id, method: null };
+    const method = linkedMethod(hash);
+    const as = (board) => (method ? { ...board, method } : board);
     const raw = rawWork(storage);
     const saved = loadWork(storage);
-    if (saved) return { from: isBlankWork(saved) ? "empty" : "saved", board: saved, sampleId: null };
-    if (raw !== null && raw.trim() !== "") return { from: "damaged", board: blankBoard(), sampleId: null };
-    const example = list.find((s) => s.id === defaultId);
-    if (example) return { from: "example", board: normalize(example.board), sampleId: example.id };
-    return { from: "empty", board: blankBoard(), sampleId: null };
+    if (saved) return { from: isBlankWork(saved) ? "empty" : "saved", board: as(saved), sampleId: null, method };
+    if (raw !== null && raw.trim() !== "") return { from: "damaged", board: blankBoard(method), sampleId: null, method };
+    const example = (method && list.find((s) => isObject(s.board) && s.board.method === method)) || list.find((s) => s.id === defaultId);
+    if (example) return { from: "example", board: as(normalize(example.board)), sampleId: example.id, method };
+    return { from: "empty", board: blankBoard(method), sampleId: null, method };
   }
 
   // ---------------------------------------------------------------------------
@@ -950,6 +1310,10 @@
       if (n > 1) id = `${id}~${n}`;
       out.push({ id, label: item.ref && item.name ? `${item.ref}: ${item.name}` : itemLabel(item, i), index: i });
     });
+    // With weighted scoring, each criterion can have comments too.
+    if (b.method === "weighted") {
+      b.criteria.forEach((c, i) => out.push({ id: `criterion:${c.id}`, label: `Criterion: ${criterionLabel(c, i)}`, index: null, criterion: c.id }));
+    }
     return out;
   }
 
@@ -1012,8 +1376,10 @@
 
   return {
     FIELDS, IMPACTS, FIBONACCI, MOSCOW, MOSCOW_LABEL, MUST_LIMIT, MAX_ITEMS, LABELS, METHODS, METHOD_IDS, QUADRANTS, TOOL_ID,
-    STORAGE_KEY, BACKUP_KEY, STORAGE_VERSION,
+    STORAGE_KEY, BACKUP_KEY, STORAGE_VERSION, SCALES, MAX_CRITERIA, DEFAULT_CRITERIA,
     blankItem, blankBoard, normalize, normalizeItem, addItem, removeItem, moveItem, setField, isUsed, itemLabel, hasRefs, hasNotes, appendItems,
+    defaultCriteria, normalizeCriteria, criterionLabel, criteriaFields, methodFields, addCriterion, removeCriterion, setCriterion, criteriaWeights,
+    scaleFor, scaleChoice, criterionHeader, criteriaLine, readCriterionHeader, importedCriteria, compareMethods, compareSummary, linkedMethod,
     readNumber, readConfidence, confidenceScale, readMoscow,
     scoreItem, rank, moscowCheck, quadrants, quadrantFor, chartLayout, summaryLine,
     exportRows, toCSV, toTSV, toHTML, esc, toMarkdown, parseDelimited, headerKey, headerField, unguard, importItems,

@@ -10,6 +10,11 @@
  * An item with qid "" is a question the person wrote themselves. A bank
  * question that has been reworded keeps its qid and topic and carries
  * edited: true; without that flag its text always comes from the bank.
+ * An item can also carry audience: "S"/"U"/"E"/"T" (who the question is
+ * for; without it the question is for everyone in the room) and status:
+ * "asked", "skipped" or "later" (set in meeting mode; without it the
+ * question hasn't been asked yet). Work saved before these existed has
+ * neither, and reads as for everyone and not asked yet.
  *
  * Load src/questions.js first in the browser. Runs in Node (require) too.
  */
@@ -46,6 +51,14 @@
     { id: "T", label: "IT or support" },
   ];
   const AUDIENCE_IDS = AUDIENCES.map((a) => a.id);
+
+  // What happened to a question in the meeting. "" is not asked yet.
+  const STATUSES = [
+    { id: "asked", label: "Asked" },
+    { id: "skipped", label: "Skipped" },
+    { id: "later", label: "Follow up later" },
+  ];
+  const STATUS_IDS = STATUSES.map((s) => s.id);
 
   const MEETINGS = [
     { id: "kickoff", label: "Kickoff", topics: ["goals", "users", "pain", "compliance", "change", "acceptance"] },
@@ -107,16 +120,113 @@
     if (!isObject(item)) return null;
     const q = BY_ID.get(String(item.qid || ""));
     const notes = String(item.notes == null ? "" : item.notes).replace(/\r\n?/g, "\n").slice(0, MAX_NOTES);
+    let out;
     if (q) {
       // A reworded bank question keeps your wording; otherwise the bank's.
       const own = item.edited === true ? line(item.text, MAX_TEXT) : "";
-      return own && own !== q.text
+      out = own && own !== q.text
         ? { qid: q.id, topic: q.topic, text: own, notes, edited: true }
         : { qid: q.id, topic: q.topic, text: q.text, notes };
+    } else {
+      const text = line(item.text, MAX_TEXT);
+      const topic = TOPIC_IDS.includes(item.topic) ? item.topic : "";
+      out = { qid: "", topic, text, notes };
     }
-    const text = line(item.text, MAX_TEXT);
-    const topic = TOPIC_IDS.includes(item.topic) ? item.topic : "";
-    return { qid: "", topic, text, notes };
+    // Only set when there is one, so older work reads exactly as before.
+    if (AUDIENCE_IDS.includes(item.audience)) out.audience = item.audience;
+    if (STATUS_IDS.includes(item.status)) out.status = item.status;
+    return out;
+  }
+
+  function statusLabel(id) {
+    const s = STATUSES.find((x) => x.id === id);
+    return s ? s.label : "Not asked yet";
+  }
+
+  // Who a question is for, as shown next to it: "Everyone" when it isn't
+  // tagged.
+  function itemAudienceLabel(item) {
+    return item && AUDIENCE_IDS.includes(item.audience) ? audienceLabel(item.audience) : "Everyone";
+  }
+
+  function setStatus(agenda, i, status) {
+    const next = clone(agenda);
+    const item = next.items[i];
+    if (!item) return next;
+    if (STATUS_IDS.includes(status)) item.status = status;
+    else delete item.status;
+    return next;
+  }
+
+  function setItemAudience(agenda, i, audience) {
+    const next = clone(agenda);
+    const item = next.items[i];
+    if (!item) return next;
+    if (AUDIENCE_IDS.includes(audience)) item.audience = audience;
+    else delete item.audience;
+    return next;
+  }
+
+  // The questions that show when the agenda is filtered to one audience:
+  // the ones for those people and the ones for everyone. "" shows them all.
+  // Returns the items' indexes, in agenda order.
+  function forAudience(agenda, audience) {
+    const a = normalize(agenda);
+    const out = [];
+    a.items.forEach((x, i) => {
+      if (!audience || !x.audience || x.audience === audience) out.push(i);
+    });
+    return out;
+  }
+
+  // The audiences the agenda's questions are tagged for, in the usual order.
+  function itemAudiences(agenda) {
+    const a = normalize(agenda);
+    return AUDIENCE_IDS.filter((id) => a.items.some((x) => x.audience === id));
+  }
+
+  function statusCounts(items) {
+    const out = { asked: 0, skipped: 0, later: 0, open: 0 };
+    for (const x of items) {
+      if (STATUS_IDS.includes(x.status)) out[x.status] += 1;
+      else out.open += 1;
+    }
+    return out;
+  }
+
+  // "3 asked, 1 skipped, 2 to follow up", leaving out what's 0 (but always
+  // saying how many were asked).
+  function statusText(counts) {
+    const parts = [`${counts.asked} asked`];
+    if (counts.skipped) parts.push(`${counts.skipped} skipped`);
+    if (counts.later) parts.push(`${counts.later} to follow up`);
+    return parts.join(", ");
+  }
+
+  // Meeting mode's progress line for position pos (0-based) in the list of
+  // item indexes being run: "Question 4 of 12, 3 asked, 1 skipped".
+  function meetingProgress(agenda, indexes, pos) {
+    const a = normalize(agenda);
+    const list = (Array.isArray(indexes) ? indexes : a.items.map((_, i) => i)).filter((i) => a.items[i]);
+    const total = list.length;
+    if (!total) return { number: 0, total: 0, counts: statusCounts([]), line: "No questions to ask." };
+    const at = Math.min(Math.max(0, Math.floor(Number(pos)) || 0), total - 1);
+    const counts = statusCounts(list.map((i) => a.items[i]));
+    return { number: at + 1, total, counts, line: `Question ${at + 1} of ${total}, ${statusText(counts)}` };
+  }
+
+  // A new agenda from this one for the next interview: the same questions,
+  // meeting, audiences and length, with notes, statuses, the date and the
+  // people cleared.
+  function duplicateAgenda(agenda) {
+    const next = clone(agenda);
+    next.date = "";
+    next.attendees = "";
+    for (const x of next.items) {
+      x.notes = "";
+      delete x.status;
+    }
+    return next;
   }
 
   function normalize(agenda) {
@@ -142,25 +252,30 @@
     return agenda.items.some((x) => x.qid === qid);
   }
 
-  function addQuestion(agenda, qid) {
+  // audience (optional): who the new question is for; "" or none is everyone.
+  function addQuestion(agenda, qid, audience) {
     const next = clone(agenda);
     const q = BY_ID.get(qid);
     if (!q || hasQuestion(next, qid) || next.items.length >= MAX_ITEMS) return next;
-    next.items.push({ qid: q.id, topic: q.topic, text: q.text, notes: "" });
+    const item = { qid: q.id, topic: q.topic, text: q.text, notes: "" };
+    if (AUDIENCE_IDS.includes(audience)) item.audience = audience;
+    next.items.push(item);
     return next;
   }
 
-  function addCustom(agenda, text, topic) {
+  function addCustom(agenda, text, topic, audience) {
     const next = clone(agenda);
     const t = line(text, MAX_TEXT);
     if (!t || next.items.length >= MAX_ITEMS) return next;
-    next.items.push({ qid: "", topic: TOPIC_IDS.includes(topic) ? topic : "", text: t, notes: "" });
+    const item = { qid: "", topic: TOPIC_IDS.includes(topic) ? topic : "", text: t, notes: "" };
+    if (AUDIENCE_IDS.includes(audience)) item.audience = audience;
+    next.items.push(item);
     return next;
   }
 
-  function addMany(agenda, qids) {
+  function addMany(agenda, qids, audience) {
     let next = clone(agenda);
-    for (const id of qids) next = addQuestion(next, id);
+    for (const id of qids) next = addQuestion(next, id, audience);
     return next;
   }
 
@@ -215,6 +330,15 @@
   function itemTag(item) {
     if (item.qid) return `${topicLabel(item.topic)}${item.edited ? " (edited)" : ""}`;
     return `Your own question${item.topic ? `, ${topicLabel(item.topic)}` : ""}`;
+  }
+
+  // The tag with who the question is for and what happened to it, for the
+  // exports: "Business rules · For: Sponsor · Asked".
+  function itemMeta(item) {
+    const parts = [itemTag(item)];
+    if (AUDIENCE_IDS.includes(item.audience)) parts.push(`For: ${audienceLabel(item.audience)}`);
+    if (STATUS_IDS.includes(item.status)) parts.push(statusLabel(item.status));
+    return parts.join(" · ");
   }
 
   function itemSource(item) {
@@ -320,8 +444,17 @@
     return a.title || `${meetingLabel(a.meeting)} questions`;
   }
 
+  // The people the agenda is for: the audiences its questions are tagged
+  // for, or the one chosen in step 1 when none are tagged.
   function audienceText(a) {
+    const tagged = AUDIENCE_IDS.filter((id) => a.items.some((x) => x.audience === id));
+    if (tagged.length) return tagged.map(audienceLabel).join(", ");
     return a.audience ? audienceLabel(a.audience) : "Anyone";
+  }
+
+  // The questions marked Follow up later, for the exports' follow-ups.
+  function followUps(a) {
+    return a.items.map((x, i) => ({ x, i })).filter(({ x }) => x.status === "later");
   }
 
   function toMarkdown(agenda) {
@@ -342,7 +475,7 @@
     out.push(`${plural(s.count, "question")}, about ${plural(s.perQuestion, "minute")} each, leaving 10 minutes to open and close.`, "");
     a.items.forEach((x, i) => {
       out.push(`### ${i + 1}. ${mdText(x.text)}`, "");
-      out.push(`_${itemTag(x)}_`, "");
+      out.push(`_${mdText(itemMeta(x))}_`, "");
       if (x.notes.trim()) {
         out.push("**Answer:**", "");
         for (const l of x.notes.trim().split("\n")) out.push(`> ${l}`);
@@ -351,14 +484,17 @@
         out.push("**Answer:**", "", "", "");
       }
     });
-    out.push("## Actions and follow-ups", "", "- ", "", "## Open questions", "", "- ", "");
+    const later = followUps(a);
+    out.push("## Actions and follow-ups", "", ...later.map(({ x, i }) => `- Follow up question ${i + 1}: ${mdText(x.text)}`), "- ", "", "## Open questions", "", "- ", "");
     return out.join("\n");
   }
 
+  const TABLE_HEAD = ["No", "Topic", "Question", "Source", "For", "Status", "Notes or answer"];
+
   function toCSV(agenda) {
     const a = normalize(agenda);
-    const rows = [["No", "Topic", "Question", "Source", "Notes or answer"]];
-    a.items.forEach((x, i) => rows.push([String(i + 1), x.topic ? topicLabel(x.topic) : "", x.text, itemSource(x), x.notes]));
+    const rows = [TABLE_HEAD];
+    a.items.forEach((x, i) => rows.push([...rowStart(x, i), x.notes]));
     return rows.map((r) => r.map(csvCell).join(",")).join("\r\n") + "\r\n";
   }
 
@@ -408,9 +544,10 @@
     out.push("<h3>Questions</h3>", `<p>${escapeHTML(timingLine(a))}</p>`, "<ol>");
     for (const x of a.items) {
       const answer = x.notes.trim() ? `<br><strong>Answer:</strong> ${linesHTML(x.notes)}` : "<br><strong>Answer:</strong> ";
-      out.push(`<li><strong>${escapeHTML(x.text)}</strong><br><em>${escapeHTML(itemTag(x))}</em>${answer}</li>`);
+      out.push(`<li><strong>${escapeHTML(x.text)}</strong><br><em>${escapeHTML(itemMeta(x))}</em>${answer}</li>`);
     }
-    out.push("</ol>", "<h3>Actions and follow-ups</h3>", "<ul><li></li></ul>", "<h3>Open questions</h3>", "<ul><li></li></ul>");
+    const later = followUps(a).map(({ x, i }) => `<li>Follow up question ${i + 1}: ${escapeHTML(x.text)}</li>`).join("");
+    out.push("</ol>", "<h3>Actions and follow-ups</h3>", `<ul>${later}<li></li></ul>`, "<h3>Open questions</h3>", "<ul><li></li></ul>");
     return out.join("\n");
   }
 
@@ -424,18 +561,20 @@
     }
     out.push("Questions", timingLine(a), "");
     a.items.forEach((x, i) => {
-      out.push(`${i + 1}. ${x.text}`, `   ${itemTag(x)}`);
+      out.push(`${i + 1}. ${x.text}`, `   ${itemMeta(x)}`);
       const notes = x.notes.trim().split("\n");
       out.push(`   Answer: ${notes[0]}`.trimEnd(), ...notes.slice(1).map((l) => `   ${l}`.trimEnd()), "");
     });
-    out.push("Actions and follow-ups", "- ", "", "Open questions", "- ", "");
+    out.push("Actions and follow-ups", ...followUps(a).map(({ x, i }) => `- Follow up question ${i + 1}: ${x.text}`), "- ", "", "Open questions", "- ", "");
     return out.join("\n");
   }
 
-  const TABLE_HEAD = ["No", "Topic", "Question", "Source", "Notes or answer"];
+  function rowStart(x, i) {
+    return [String(i + 1), x.topic ? topicLabel(x.topic) : "", x.text, itemSource(x), itemAudienceLabel(x), STATUS_IDS.includes(x.status) ? statusLabel(x.status) : ""];
+  }
 
   function tableRows(a) {
-    return a.items.map((x, i) => [String(i + 1), x.topic ? topicLabel(x.topic) : "", x.text, itemSource(x), x.notes.trim()]);
+    return a.items.map((x, i) => [...rowStart(x, i), x.notes.trim()]);
   }
 
   // One row per question, as a table with borders and a header row.
@@ -471,6 +610,67 @@
   // Stops pasted text from turning into Markdown headings or links by accident.
   function mdText(s) {
     return String(s).replace(/([\\`*_[\]<>#|])/g, "\\$1");
+  }
+
+  // ---------------------------------------------------------------------------
+  // Copy invite: a plain-text meeting invite to paste into an email or a
+  // calendar. No notes or statuses go in it.
+
+  const AUDIENCE_PHRASE = { S: "the sponsor", U: "end users", E: "subject matter experts", T: "IT and support" };
+
+  // The people in a sentence: "the sponsor", "IT and support"; "everyone"
+  // for none.
+  function audiencePeople(id) {
+    return AUDIENCE_PHRASE[id] || "everyone";
+  }
+
+  function andList(words) {
+    if (words.length < 2) return words.join("");
+    return `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`;
+  }
+
+  // The agenda's sections: one per topic, in the order the topics first
+  // come up, with how many questions each has.
+  function inviteSections(agenda) {
+    const a = normalize(agenda);
+    const out = [];
+    for (const x of a.items) {
+      const label = x.topic ? topicLabel(x.topic) : "Other questions";
+      const s = out.find((y) => y.label === label);
+      if (s) s.count += 1;
+      else out.push({ topic: x.topic, label, count: 1 });
+    }
+    return out;
+  }
+
+  function invitePurpose(a) {
+    const tagged = AUDIENCE_IDS.filter((id) => a.items.some((x) => x.audience === id));
+    const who = tagged.length ? tagged : a.audience ? [a.audience] : [];
+    const topics = inviteSections(a).filter((s) => s.topic).map((s) => s.label.toLowerCase());
+    let text = `A ${meetingLabel(a.meeting).toLowerCase()}`;
+    if (who.length) text += ` with ${andList(who.map((id) => AUDIENCE_PHRASE[id]))}`;
+    if (topics.length) text += `${who.length ? "," : ""} to talk about ${andList(topics)}`;
+    return `${text}.`;
+  }
+
+  function inviteText(agenda) {
+    const a = normalize(agenda);
+    const s = stats(a);
+    const out = [`Subject: ${heading(a)}`, ""];
+    if (a.date) out.push(`Date: ${formatDate(a.date)}`);
+    out.push(`Length: ${a.minutes} minutes`);
+    if (a.attendees) out.push(`Attendees: ${a.attendees}`);
+    out.push("", `Purpose: ${invitePurpose(a)}`, "");
+    if (s.count) {
+      out.push("Agenda");
+      out.push("- Welcome and introductions (5 minutes)");
+      for (const sec of inviteSections(a)) {
+        out.push(`- ${sec.label}: ${plural(sec.count, "question")} (about ${plural(sec.count * s.perQuestion, "minute")})`);
+      }
+      out.push("- Wrap up and next steps (5 minutes)", "");
+    }
+    out.push("If you have examples, documents or screens that show how the work is done today, please bring them.", "");
+    return out.join("\n");
   }
 
   // ---------------------------------------------------------------------------
@@ -685,7 +885,8 @@
     a.items.forEach((x, i) => {
       if (out.length >= MAX_COMMENT_ITEMS) return;
       const qid = unique(x.qid ? `q:${x.qid}` : `q:own:${line(x.text, 120).toLowerCase()}`);
-      out.push({ id: qid, label: `Question ${i + 1}: ${line(x.text, 150)}`, index: i, line: -1 });
+      const status = STATUS_IDS.includes(x.status) ? ` (${statusLabel(x.status).toLowerCase()})` : "";
+      out.push({ id: qid, label: `Question ${i + 1}${status}: ${line(x.text, 150)}`, index: i, line: -1 });
       x.notes.split("\n").forEach((l, n) => {
         const t = line(l, 150);
         if (!t || out.length >= MAX_COMMENT_ITEMS) return;
@@ -713,8 +914,14 @@
       return out.join("\n") + "\n";
     }
     const s = stats(a);
-    out.push(`${plural(s.count, "question")}, ${s.answered} with notes, about ${plural(s.perQuestion, "minute")} each.`, "");
-    a.items.forEach((x, i) => out.push(`${i + 1}. ${mdSafe(x.text)} _(${mdSafe(itemTag(x))})_`));
+    const done = statusCounts(a.items);
+    out.push(`${plural(s.count, "question")}, ${s.answered} with notes, ${statusText(done)}, about ${plural(s.perQuestion, "minute")} each.`, "");
+    a.items.forEach((x, i) => out.push(`${i + 1}. ${mdSafe(x.text)} _(${mdSafe(itemMeta(x))})_`));
+    const later = followUps(a);
+    if (later.length) {
+      out.push("", "### To follow up", "");
+      for (const { x, i } of later) out.push(`- Question ${i + 1}: ${mdSafe(x.text)}`);
+    }
     const answered = a.items.map((x, i) => ({ x, i })).filter(({ x }) => x.notes.trim());
     if (answered.length) {
       out.push("", "### Notes and answers");
@@ -755,10 +962,11 @@
   }
 
   return {
-    QUESTIONS, TOPICS, TOPIC_IDS, AUDIENCES, MEETINGS, MAX_ITEMS, STORAGE_KEY, STORAGE_VERSION, BACKUP_KEY,
+    QUESTIONS, TOPICS, TOPIC_IDS, AUDIENCES, MEETINGS, STATUSES, MAX_ITEMS, STORAGE_KEY, STORAGE_VERSION, BACKUP_KEY,
     blankAgenda, topicLabel, audienceLabel, meetingLabel, meetingTopics, normalize,
     hasQuestion, addQuestion, addCustom, addMany, removeItem, moveItem, setNotes, setText, clearNotes,
-    isEdited, itemTag, itemSource, normalizeDate, formatDate, printMeta,
+    isEdited, itemTag, itemMeta, itemSource, statusLabel, itemAudienceLabel, setStatus, setItemAudience,
+    forAudience, itemAudiences, statusCounts, statusText, meetingProgress, duplicateAgenda, inviteSections, inviteText, audiencePeople, normalizeDate, formatDate, printMeta,
     filterQuestions, groupByTopic, suggested, stats, summaryLine,
     toMarkdown, toCSV, csvCell, mdText,
     escapeHTML, toHTML, toPlainText, toTableHTML, toTSV, tsvCell,

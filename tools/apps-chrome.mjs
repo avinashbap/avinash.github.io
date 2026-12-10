@@ -210,6 +210,23 @@ function siteBar(tool) {
 
 function moreTools(tool) {
   const issue = `${repo}/issues/new?title=${encodeURIComponent(`${tool.name}: `)}`;
+  // "Was this useful?": each answer opens a pre-filled GitHub issue. The page
+  // itself sends nothing; the visitor sees the issue and decides to post it.
+  const vote = (verdict, question) => `${repo}/issues/new?${new URLSearchParams({
+    title: `${tool.name}: ${verdict}`,
+    labels: "tool feedback",
+    body: [
+      `Tool: ${tool.name}`,
+      `Verdict: ${verdict}`,
+      "",
+      question,
+      "",
+      "",
+      "(Please don't include real company or customer data.)",
+    ].join("\n"),
+  }).toString()}`;
+  const yes = vote("useful", "What did you use it for? (one line is plenty)");
+  const no = vote("not useful", "What were you trying to do, and where did it get in the way?");
   const others = tools.filter((t) => t.id !== tool.id).map((t) => [
     `      <li><a href="${esc(abs(t.demo))}">`,
     `        <span class="more-tools__name">${esc(t.name)}</span>`,
@@ -223,6 +240,9 @@ function moreTools(tool) {
     `    <p>Tell me what worked, what didn't, or what you'd like ${esc(tool.name)} to do next.`,
     `      <a href="${linkedin}">Message me on LinkedIn</a>, or <a href="${esc(issue)}">open an issue on GitHub</a>.`,
     `      Please don't include real company data.</p>`,
+    `    <p class="feedback__vote"><span id="feedback-vote">Was ${esc(tool.name)} useful?</span>`,
+    `      <a class="feedback__answer" href="${esc(yes)}" aria-describedby="feedback-vote">Yes, it helped</a>`,
+    `      <a class="feedback__answer" href="${esc(no)}" aria-describedby="feedback-vote">Not really</a></p>`,
     `  </section>`,
     ``,
     `  <nav class="more-tools" aria-labelledby="more-tools-title">`,

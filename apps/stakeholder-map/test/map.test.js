@@ -527,3 +527,24 @@ test("the source never uses innerHTML", () => {
   const app = fs.readFileSync(path.join(__dirname, "..", "src", "app.js"), "utf8");
   assert.doesNotMatch(app, /\.innerHTML|insertAdjacentHTML|fetch\(|XMLHttpRequest/);
 });
+
+// Download PNG
+
+test("gridKey lists the dots in order with attitude and watch notes", () => {
+  const key = M.gridKey(mapOf(person("Ana", 5, 5, "resistant"), person("", 3, 3), person("Ben", 1, 2, "supportive"), person("Cy", null, 4)));
+  assert.deepEqual(key.map((k) => k.text), ["1. Ana, resistant, watch closely", "3. Ben, supportive"]);
+  assert.deepEqual(key.map((k) => [k.number, k.attitude, k.risk]), [[1, "resistant", true], [3, "supportive", false]]);
+});
+
+test("gridKey cuts long lines with an ellipsis and keeps the raw text for the DOM to escape", () => {
+  const [k] = M.gridKey(mapOf(person(`<b>${"Very long name ".repeat(10)}`, 4, 4)), 30);
+  assert.equal(k.text.length, 30);
+  assert.ok(k.text.endsWith("…"));
+  assert.ok(k.text.startsWith("1. <b>Very long"));
+  assert.deepEqual(M.gridKey(mapOf()), []);
+});
+
+test("the page has a Download PNG button by the other downloads and loads image.js", () => {
+  assert.match(html, /<button type="button" id="download">Download<\/button>\s*<button type="button" id="download-png">Download PNG<\/button>/);
+  assert.match(html, /<script src="\.\.\/shared\/handoff\.js"><\/script>\s*<script src="\.\.\/shared\/image\.js"><\/script>/);
+});

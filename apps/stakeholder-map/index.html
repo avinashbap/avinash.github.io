@@ -60,7 +60,7 @@
     <ol class="how-to" aria-label="How to use it">
       <li><strong>Add your stakeholders.</strong> Under Stakeholders, use Add a stakeholder and give each a role or name.</li>
       <li><strong>Rate each one.</strong> New people start as not rated. Pick influence and interest from 1 to 5 (3 or more is high), and whether they are supportive, neutral or resistant.</li>
-      <li><strong>Read the grid and the plan.</strong> Select a dot on the grid to go to that person's row. Then use Copy, Copy formatted, Download or Print to share the table and engagement plan.</li>
+      <li><strong>Read the grid and the plan.</strong> Select a dot on the grid to go to that person's row. Then use Copy, Copy formatted, Download or Print to share the table and engagement plan, or Download PNG for a picture of the grid.</li>
     </ol>
     <p class="privacy" id="privacy">
       <strong>Your data stays on your computer.</strong>
@@ -150,6 +150,7 @@
       <button type="button" id="copy">Copy</button>
       <button type="button" id="copy-formatted">Copy formatted</button>
       <button type="button" id="download">Download</button>
+      <button type="button" id="download-png">Download PNG</button>
       <button type="button" id="print">Print</button>
     </div>
     <label for="export" class="visually-hidden">Export preview</label>
@@ -193,6 +194,9 @@
     <p>Tell me what worked, what didn't, or what you'd like Stakeholder Map to do next.
       <a href="https://www.linkedin.com/in/avinash-palakurthy/">Message me on LinkedIn</a>, or <a href="https://github.com/avinashbap/avinash.github.io/issues/new?title=Stakeholder%20Map%3A%20">open an issue on GitHub</a>.
       Please don't include real company data.</p>
+    <p class="feedback__vote"><span id="feedback-vote">Was Stakeholder Map useful?</span>
+      <a class="feedback__answer" href="https://github.com/avinashbap/avinash.github.io/issues/new?title=Stakeholder+Map%3A+useful&amp;labels=tool+feedback&amp;body=Tool%3A+Stakeholder+Map%0AVerdict%3A+useful%0A%0AWhat+did+you+use+it+for%3F+%28one+line+is+plenty%29%0A%0A%0A%28Please+don%27t+include+real+company+or+customer+data.%29" aria-describedby="feedback-vote">Yes, it helped</a>
+      <a class="feedback__answer" href="https://github.com/avinashbap/avinash.github.io/issues/new?title=Stakeholder+Map%3A+not+useful&amp;labels=tool+feedback&amp;body=Tool%3A+Stakeholder+Map%0AVerdict%3A+not+useful%0A%0AWhat+were+you+trying+to+do%2C+and+where+did+it+get+in+the+way%3F%0A%0A%0A%28Please+don%27t+include+real+company+or+customer+data.%29" aria-describedby="feedback-vote">Not really</a></p>
   </section>
 
   <nav class="more-tools" aria-labelledby="more-tools-title">
@@ -303,6 +307,7 @@
 <!-- workspace-script:end -->
 <script src="../shared/import.js"></script>
 <script src="../shared/handoff.js"></script>
+<script src="../shared/image.js"></script>
 <script src="src/map.js"></script>
 <script src="src/samples.js"></script>
 <script src="src/storage.js"></script>

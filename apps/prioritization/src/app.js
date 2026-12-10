@@ -8,6 +8,18 @@
  * moved or removed, the method changed, an import). Typing updates the
  * backlog in place, so focus is never lost.
  *
+ * Values with a fixed scale (RICE impact and confidence, WSJF's Fibonacci
+ * numbers, Value vs Effort's value, weighted scoring's 1 to 5) are chosen
+ * from a list. A value saved or pasted before that isn't on the scale stays
+ * as it is and shows as a choice of its own.
+ *
+ * Weighted scoring has its own criteria, edited above the items. Typing in
+ * a criterion's name or weight is one Undo step each time the box is
+ * entered; adding, removing and turning a criterion round are one each.
+ *
+ * Compare methods ranks the same items under every method that has enough
+ * values, side by side. A #method=<id> link opens on that method.
+ *
  * Every change is saved in this browser's own storage shortly after it's
  * made. A first visit opens a sample as a worked example, which isn't saved
  * until it's changed. Opening a sample never saves; the first change to one
@@ -37,6 +49,7 @@
     wsjf: "Score business value, time criticality and risk reduction or opportunity against each other, and job size for how big the work is. Use 1, 2, 3, 5, 8, 13 or 20: give the smallest item 1 in each column and size the rest against it.",
     moscow: "Choose Must, Should, Could or Won't for each item, and add the effort in any unit. Musts should stay under about 60% of the planned effort, so there's room when things take longer.",
     "value-effort": "Value: 1 to 10, where 10 matters most. Effort: person-weeks or any unit, the same for every item. Items above 5 value are high value; effort is split at the middle of your items' efforts.",
+    weighted: "Name your criteria and weigh them below, then score each item 1 to 5 on each one: 1 very low, 5 very high. For a lower-is-better criterion, such as cost or effort, score the amount itself (5 is a lot); it counts the other way round.",
   };
   const PLACEHOLDER = { reach: "e.g. 2000", impact: "0.25–3", confidence: "e.g. 80%", effort: "e.g. 3", value: "e.g. 5", time: "e.g. 3", risk: "e.g. 2", size: "e.g. 5" };
 
@@ -126,6 +139,14 @@
   $("paste-toggle").addEventListener("click", () => togglePaste(true));
   $("paste-cancel").addEventListener("click", () => togglePaste(false));
 
+  // Escape closes the paste panel and puts focus back on its button.
+  $("paste-panel").addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || e.defaultPrevented) return;
+    e.preventDefault();
+    togglePaste(false);
+    $("paste-toggle").focus();
+  });
+
   function togglePaste(open) {
     $("paste-panel").hidden = !open;
     $("paste-toggle").setAttribute("aria-expanded", String(open));
@@ -141,7 +162,7 @@
   // the person's list, so the rows start a list of their own instead of
   // joining it. Either way Undo brings back what was there.
   function importPasted(add) {
-    const out = P.importItems($("paste").value, board.method);
+    const out = P.importItems($("paste").value, board.method, board.criteria);
     if (!out.items) {
       showNotes(out.notes);
       say(out.notes[out.notes.length - 1] || "Nothing to import.", "warn");
@@ -152,16 +173,21 @@
     if (had) record(add ? "adding the pasted rows" : "replacing the list");
     const kept = adoptSample(true);
     const base = wasSample ? P.blankBoard(board.method) : board;
+    // Rows that carry weighted scoring criteria (this tool's own CSV) bring
+    // them along, and are ranked with weighted scoring.
+    const method = out.criteria ? "weighted" : board.method;
+    const criteria = P.importedCriteria(base.criteria, out.criteria, add);
     let message;
     if (add) {
-      const next = P.appendItems(base, out.items);
+      const next = P.appendItems({ ...base, method, criteria }, out.items);
       load(next.board);
       if (next.dropped) out.notes.push(`${count(next.dropped, "row")} didn't fit: a backlog can have up to ${P.MAX_ITEMS} items.`);
       message = `Added ${count(next.added, "item")}.`;
     } else {
-      load({ name: base.name, method: board.method, items: out.items });
+      load({ name: base.name, method, criteria, items: out.items });
       message = `Replaced the list with ${count(out.items.length, "item")}.`;
     }
+    if (out.criteria && method !== base.method) message += " Now ranking with weighted scoring, because the rows came with its criteria.";
     if (kept) message += " Your earlier work is kept: Undo brings it back.";
     else if (had) message += add && !wasSample ? " Undo takes them out again." : " Undo brings back what you had.";
     showNotes(out.notes);
@@ -190,11 +216,16 @@
   for (const radio of document.querySelectorAll('input[name="method"]')) {
     radio.addEventListener("change", () => {
       if (!radio.checked) return;
-      board.method = radio.value;
-      renderTable();
-      changed();
-      say(`Now ranking with ${P.METHODS[board.method].label}. Your values for the other methods are kept.`);
+      useMethod(radio.value, `Now ranking with ${P.METHODS[radio.value].label}. Your values for the other methods are kept.`);
     });
+  }
+
+  function useMethod(method, message) {
+    if (!P.METHODS[method]) return;
+    board.method = method;
+    renderTable();
+    changed();
+    say(message);
   }
 
   $("add-item").addEventListener("click", () => {
@@ -207,12 +238,42 @@
   });
 
   function colLabel(f) {
+    if (f === "criteria") return "the criteria weights";
+    const crit = critFor(f);
+    if (crit) return crit.label;
     if (f === "value") return board.method === "wsjf" ? "Business value" : "Value (1–10)";
     return P.LABELS[f];
   }
 
+  // The criterion behind a "w-<id>" field, with its label, or null.
+  function critFor(f) {
+    const m = /^w-(.+)$/.exec(String(f));
+    if (!m) return null;
+    const i = board.criteria.findIndex((c) => c.id === m[1]);
+    return i < 0 ? null : { c: board.criteria[i], label: P.criterionLabel(board.criteria[i], i) };
+  }
+
+  function fieldValue(item, f) {
+    const crit = critFor(f);
+    return crit ? item.scores[crit.c.id] || "" : item[f];
+  }
+
+  function setValue(i, f, value) {
+    const crit = critFor(f);
+    if (!crit) board.items[i][f] = value;
+    else if (value) board.items[i].scores[crit.c.id] = value;
+    else delete board.items[i].scores[crit.c.id];
+  }
+
+  // A criterion's column heading: its name, and "lower is better" under it.
+  function critHead(f) {
+    const crit = critFor(f);
+    return [crit.label, crit.c.better === "lower" ? h("span", { class: "col-note" }, "lower is better") : null].filter(Boolean);
+  }
+
   function renderTable() {
-    const fields = P.METHODS[board.method].fields;
+    const fields = P.methodFields(board);
+    const confScale = P.confidenceScale(board.items.filter(P.isUsed));
     const refs = P.hasRefs(board);
     const notes = P.hasNotes(board);
     for (const radio of document.querySelectorAll('input[name="method"]')) radio.checked = radio.value === board.method;
@@ -223,7 +284,7 @@
       refs ? h("th", { scope: "col" }, "Ref") : null,
       h("th", { scope: "col", class: "item-col" }, "Item"),
       notes ? h("th", { scope: "col", class: "notes-col" }, "Notes") : null,
-      ...fields.map((f) => h("th", { scope: "col", class: "field-col" }, colLabel(f))),
+      ...fields.map((f) => critFor(f) ? h("th", { scope: "col", class: "field-col", id: `col-${f}` }, ...critHead(f)) : h("th", { scope: "col", class: "field-col" }, colLabel(f))),
       h("th", { scope: "col" }, h("span", { class: "visually-hidden" }, "Row actions"))));
     const body = h("tbody", null);
     board.items.forEach((item, i) => {
@@ -266,11 +327,24 @@
             board.items[i].moscow = input.value;
             edited();
           });
+        } else if (P.scaleFor(f, board.method)) {
+          // A value on the scale is chosen; one that isn't stays as its own choice.
+          const scale = P.scaleFor(f, board.method);
+          const choice = P.scaleChoice(scale, fieldValue(item, f), f, confScale);
+          input = h("select", { class: "field-input", id: `item-${i}-${f}`, "aria-label": `${colLabel(f)} for item ${i + 1}`, "data-f": f },
+            h("option", { value: "" }, "Choose…"),
+            ...scale.map((o) => h("option", { value: o.value }, o.label)),
+            choice.custom !== null ? h("option", { value: choice.custom }, `${choice.custom} (not on the scale)`) : null);
+          input.value = choice.value;
+          input.addEventListener("change", () => {
+            setValue(i, f, input.value);
+            edited();
+          });
         } else {
           input = h("input", { type: "text", inputmode: "decimal", class: "field-input", id: `item-${i}-${f}`, autocomplete: "off", "aria-label": `${colLabel(f)} for item ${i + 1}`, placeholder: PLACEHOLDER[f], "data-f": f });
           input.value = item[f];
           input.addEventListener("input", () => {
-            board.items[i][f] = input.value;
+            setValue(i, f, input.value);
             edited();
           });
         }
@@ -283,8 +357,147 @@
       body.append(row);
     });
     table.replaceChildren(caption, head, body);
+    renderCriteria();
     refresh();
   }
+
+  // ---------------------------------------------------------------------------
+  // Weighted scoring criteria
+
+  let armed = null; // the criterion box last entered; its first change is an Undo step
+
+  function renderCriteria() {
+    const box = $("criteria-box");
+    box.hidden = board.method !== "weighted";
+    const table = $("criteria");
+    if (box.hidden) return table.replaceChildren();
+    const one = board.criteria.length <= 1;
+    const rows = board.criteria.map((c, i) => {
+      const label = P.criterionLabel(c, i);
+      const name = h("input", { type: "text", class: "crit-name", id: `crit-${c.id}-name`, autocomplete: "off", "aria-label": `Name of criterion ${i + 1}`, placeholder: "Name this criterion", "data-id": c.id, "data-k": "name" });
+      name.value = c.name;
+      const weight = h("input", { type: "text", inputmode: "decimal", class: "crit-weight", id: `crit-${c.id}-weight`, autocomplete: "off", "aria-label": `Weight for ${label}`, placeholder: "e.g. 20", "data-id": c.id, "data-k": "weight" });
+      weight.value = c.weight;
+      const better = h("select", { class: "crit-better", id: `crit-${c.id}-better`, "aria-label": `Better when, for ${label}`, "data-id": c.id, "data-k": "better" },
+        h("option", { value: "higher" }, "Higher is better"),
+        h("option", { value: "lower" }, "Lower is better"));
+      better.value = c.better;
+      return h("tr", null,
+        h("th", { scope: "row" }, name),
+        h("td", null, weight),
+        h("td", null, better),
+        h("td", { class: "num crit-share", id: `crit-${c.id}-share` }),
+        h("td", null, button("×", { "aria-label": `× Remove the criterion ${label}`, title: "Remove this criterion", class: "delete", "data-crit-del": c.id }, one)));
+    });
+    table.replaceChildren(
+      h("caption", { class: "visually-hidden" }, "Weighted scoring criteria"),
+      h("thead", null, h("tr", null,
+        h("th", { scope: "col" }, "Criterion"),
+        h("th", { scope: "col" }, "Weight"),
+        h("th", { scope: "col" }, "Better when"),
+        h("th", { scope: "col", class: "num" }, "Share"),
+        h("th", { scope: "col" }, h("span", { class: "visually-hidden" }, "Remove")))),
+      h("tbody", null, ...rows));
+    $("add-criterion").disabled = board.criteria.length >= P.MAX_CRITERIA;
+    updateCriteria();
+  }
+
+  // Each weight as a share of all the weights, and what's wrong with them.
+  function updateCriteria() {
+    if (board.method !== "weighted") return;
+    const w = P.criteriaWeights(board.criteria);
+    const bad = new Set(w.problems.map((p) => p.id));
+    for (const c of w.criteria) {
+      const share = $(`crit-${c.id}-share`);
+      if (share) share.textContent = c.share === null ? "–" : P.pct(c.share);
+      const input = $(`crit-${c.id}-weight`);
+      if (input) {
+        input.classList.toggle("is-bad", bad.has(c.id));
+        if (bad.has(c.id)) input.setAttribute("aria-invalid", "true");
+        else input.removeAttribute("aria-invalid");
+      }
+    }
+    const status = $("criteria-status");
+    status.textContent = w.problems.length ? w.problems[0].text : `${P.joinList(w.criteria.map((c) => `${c.label} ${P.pct(c.share)}`))} of the total weight.`;
+    status.className = `check-status ${w.problems.length ? "check-status--warn" : "check-status--ok"}`;
+  }
+
+  $("criteria").addEventListener("focusin", (e) => {
+    if (e.target.dataset && e.target.dataset.k) armed = e.target;
+  });
+
+  $("criteria").addEventListener("input", (e) => {
+    const el = e.target;
+    const c = board.criteria.find((x) => x.id === el.dataset.id);
+    if (!c || (el.dataset.k !== "name" && el.dataset.k !== "weight")) return;
+    if (armed === el) {
+      record(`changing the criteria`);
+      armed = null;
+    }
+    c[el.dataset.k] = el.value;
+    if (el.dataset.k === "name") renameCriterion(c);
+    updateCriteria();
+    edited();
+  });
+
+  // The new name shows in the column heading and the score boxes at once.
+  function renameCriterion(c) {
+    const f = `w-${c.id}`;
+    const head = $(`col-${f}`);
+    if (head) head.replaceChildren(...critHead(f));
+    const label = critFor(f).label;
+    document.querySelectorAll(`#items [data-f="${f}"]`).forEach((input) => {
+      const i = Number(input.closest("tr").dataset.i);
+      input.setAttribute("aria-label", `${label} for item ${i + 1}`);
+    });
+    const weight = $(`crit-${c.id}-weight`);
+    if (weight) weight.setAttribute("aria-label", `Weight for ${label}`);
+    const better = $(`crit-${c.id}-better`);
+    if (better) better.setAttribute("aria-label", `Better when, for ${label}`);
+  }
+
+  $("criteria").addEventListener("change", (e) => {
+    const el = e.target;
+    if (el.dataset.k !== "better") return;
+    const i = board.criteria.findIndex((x) => x.id === el.dataset.id);
+    if (i < 0) return;
+    const label = P.criterionLabel(board.criteria[i], i);
+    record(`changing ${label} to ${el.value} is better`);
+    board = P.setCriterion(board, el.dataset.id, "better", el.value);
+    renderTable();
+    edited();
+    const again = $(`crit-${el.dataset.id}-better`);
+    if (again) again.focus();
+    say(`${label}: ${el.value} is better now${el.value === "lower" ? ", so a score of 1 counts as 5" : ""}. Undo changes it back.`);
+  });
+
+  $("criteria").addEventListener("click", (e) => {
+    const del = e.target.closest("button[data-crit-del]");
+    if (!del || del.disabled) return;
+    const id = del.dataset.critDel;
+    const i = board.criteria.findIndex((x) => x.id === id);
+    if (i < 0) return;
+    const label = P.criterionLabel(board.criteria[i], i);
+    record(`removing the criterion ${label}`);
+    board = P.removeCriterion(board, id);
+    renderTable();
+    edited();
+    const next = board.criteria[Math.min(i, board.criteria.length - 1)];
+    const focus = next && $(`crit-${next.id}-name`);
+    (focus || $("add-criterion")).focus();
+    say(`Removed the criterion ${label}. Undo brings it back with its scores.`);
+  });
+
+  $("add-criterion").addEventListener("click", () => {
+    if (board.criteria.length >= P.MAX_CRITERIA) return say(`Weighted scoring can have up to ${P.MAX_CRITERIA} criteria.`, "warn");
+    record("adding a criterion");
+    board = P.addCriterion(board);
+    renderTable();
+    edited();
+    const last = board.criteria[board.criteria.length - 1];
+    $(`crit-${last.id}-name`).focus();
+    say("Added a criterion with a weight of 10. Name it, then score each item on it.");
+  });
 
   $("items").addEventListener("click", (e) => {
     const act = e.target.closest("button[data-act]");
@@ -335,6 +548,7 @@
     renderRanking();
     renderMoscow();
     renderChart();
+    renderCompare();
     renderExport();
     const status = $("rank-status");
     status.textContent = P.summaryLine(result);
@@ -365,7 +579,7 @@
     const refs = P.hasRefs(board);
     // Each problem or warning is a button to the value at fault.
     const flag = (r, f, kind) => h("button", {
-      type: "button", class: `flag flag--${kind}`, "data-go": `item-${r.index}-${f.field}`,
+      type: "button", class: `flag flag--${kind}`, "data-go": f.go || `item-${r.index}-${f.field}`,
       "aria-label": `${f.text} Go to ${colLabel(f.field)} for ${r.label}`,
     }, f.text);
     const table = h("table", { class: "rank-table" },
@@ -389,7 +603,8 @@
           ve ? h("td", null, r.quadrant ? P.QUADRANTS[r.quadrant].label : "") : null,
           h("td", null, r.explain ? h("span", { class: "explain" }, r.explain) : null, notes.length ? h("div", { class: "flags" }, ...notes) : null));
       })));
-    box.replaceChildren(h("p", { class: "hint" }, `${P.METHODS[board.method].label}: ${P.METHODS[board.method].formula}. Equal scores share a rank. Items with missing values go to the bottom.`), h("div", { class: "table-wrap" }, table));
+    const extra = board.method === "weighted" ? " A lower-is-better score counts the other way round: 1 counts as 5, 2 as 4." : "";
+    box.replaceChildren(h("p", { class: "hint" }, `${P.METHODS[board.method].label}: ${P.METHODS[board.method].formula}. Equal scores share a rank. Items with missing values go to the bottom.${extra}`), h("div", { class: "table-wrap" }, table));
   }
 
   function renderMoscow() {
@@ -468,6 +683,45 @@
       h("h3", { class: "section-title" }, "Value vs Effort chart"),
       h("p", { class: "hint" }, L.effortSplit === null ? "Add value and effort to place items on the chart." : `High value is above 5. High effort is above ${P.fmt(L.effortSplit)}, the middle of your items' efforts. ${Object.values(P.QUADRANTS).map((q) => `${q.label}: ${q.text}`).join(" ")}`),
       h("div", { class: "chart-row" }, h("div", { class: "chart-wrap" }, svg), h("div", { class: "table-wrap" }, key)));
+  }
+
+  // ---------------------------------------------------------------------------
+  // Compare methods: the same items ranked by every method with enough values
+
+  $("compare-toggle").addEventListener("click", () => {
+    const open = $("compare-box").hidden;
+    $("compare-box").hidden = !open;
+    $("compare-toggle").setAttribute("aria-expanded", String(open));
+    $("compare-toggle").textContent = open ? "Hide the comparison" : "Compare methods";
+    renderCompare();
+  });
+
+  function renderCompare() {
+    const box = $("compare-box");
+    if (box.hidden) return box.replaceChildren();
+    const cmp = P.compareMethods(board);
+    const summary = P.compareSummary(cmp);
+    const parts = [
+      h("h3", { class: "section-title", id: "compare-title" }, "Compare methods"),
+      h("p", { class: "hint" }, "Each column ranks the same items with another method, using the values you've filled in. Equal scores share a rank, and MoSCoW ranks by group, so items in the same group share one. A dash means the method can't rank that item yet."),
+      h("div", { class: "compare-summary", role: "status" }, ...summary.map((line) => h("p", null, line))),
+    ];
+    if (cmp.skipped.length) {
+      parts.push(h("p", { class: "hint" }, `Not compared: ${P.joinList(cmp.skipped.map((m) => `${m.label} (${m.scored ? "only 1 item has its values" : "no item has its values yet"})`))}.`));
+    }
+    if (cmp.methods.length >= 2) {
+      const table = h("table", { class: "rank-table compare-table", "aria-labelledby": "compare-title" },
+        h("thead", null, h("tr", null,
+          h("th", { scope: "col" }, "Item"),
+          ...cmp.methods.map((m) => h("th", { scope: "col", class: "num" }, m.label, m.id === board.method ? h("span", { class: "col-note" }, "current") : null)),
+          h("th", { scope: "col", class: "num" }, "Moves"))),
+        h("tbody", null, ...cmp.rows.map((r) => h("tr", { class: r.moves ? "moves" : "" },
+          h("th", { scope: "row" }, r.label, r.moves ? h("span", { class: "flag flag--warning moves-flag" }, "Moves most") : null),
+          ...cmp.methods.map((m) => h("td", { class: "num" }, r.ranks[m.id] === null ? "–" : String(r.ranks[m.id]))),
+          h("td", { class: "num" }, r.spread === null ? "–" : r.spread === 0 ? "Same place" : count(r.spread, "place"))))));
+      parts.push(h("div", { class: "table-wrap", tabindex: "0", role: "region", "aria-label": "Compare methods, scrolls sideways" }, table));
+    }
+    box.replaceChildren(...parts);
   }
 
   function renderExport() {
@@ -596,7 +850,7 @@
   function changed() {
     adoptSample();
     hideNote();
-    if (/^#sample=/.test(location.hash)) history.replaceState(null, "", location.pathname + location.search);
+    if (/^#(sample|method)=/.test(location.hash)) history.replaceState(null, "", location.pathname + location.search);
     clearTimeout(saveTimer);
     saveTimer = setTimeout(saveNow, SAVE_DELAY);
   }
@@ -615,7 +869,11 @@
 
   // A share link pasted into this tab (only the part after # changes, so the
   // page doesn't reload by itself) opens the way it would in a new tab.
+  // A #method=<id> link opened in this tab switches the method; nothing else
+  // changes.
   window.addEventListener("hashchange", () => {
+    const m = P.linkedMethod(location.hash);
+    if (m) return useMethod(m, `Now ranking with ${P.METHODS[m].label}, as the link asked. Your values for the other methods are kept.`);
     if (!W || !W.hasShare()) return;
     flushSave();
     location.reload();
@@ -739,7 +997,7 @@
     items: () => P.commentItems(board).map(({ id, label }) => ({ id, label })),
     focusItem(id) {
       const it = P.commentItems(board).find((x) => x.id === id);
-      if (it) goTo(`item-${it.index}`);
+      if (it) goTo(it.criterion ? `crit-${it.criterion}-name` : `item-${it.index}`);
     },
     isSample: () => showingSample,
     flush: flushSave,
@@ -785,6 +1043,14 @@
         showSampleNote(NOTE.example);
       } else if (start.from === "saved") showNote(NOTE.saved);
       else if (start.from === "damaged") showNote(NOTE.damaged);
+      // A #method= link on saved work switches it and saves; the address
+      // drops the link so a reload doesn't switch it back. On an example the
+      // link stays, like #sample=, until the example is changed.
+      if (start.method && !showingSample) {
+        if (start.from !== "damaged") saveNow();
+        history.replaceState(null, "", location.pathname + location.search);
+        say(`Ranking with ${P.METHODS[start.method].label}, as the link asked. Your values for the other methods are kept.`);
+      }
       if (incoming) say(`Nothing came in from ${toolName(incoming.from)}: it sent no items this tool can read.`, "warn");
     }
     refreshBar();
