@@ -16,6 +16,9 @@
   "use strict";
 
   const C = window.AcGen;
+  // Shared with the other tools (../shared/). A copy of this folder on its
+  // own works without it: there's just no Next step box.
+  const H = window.AvinashHandoff || null;
   const $ = (id) => document.getElementById(id);
   const DEFAULT_SAMPLE = "online-order";
   const SAVE_DELAY = 400;
@@ -29,6 +32,7 @@
     feature: { ext: "feature", type: "text/plain", make: C.toGherkin },
     // Excel reads a CSV as UTF-8 only when it starts with a byte order mark.
     csv: { ext: "csv", type: "text/csv", make: C.toCSV, bom: "\uFEFF" },
+    backlog: { ext: "csv", type: "text/csv", make: (w) => C.toBacklogCSV(w, w.backlog), bom: "\uFEFF" },
   };
   const FIELD_LABEL = { asA: "As a", iWant: "I want", soThat: "So that" };
 
@@ -46,6 +50,8 @@
   // Toolbar
 
   for (const s of C.SAMPLES) $("sample").append(h("option", { value: s.id }, s.label));
+  if (!C.hasBacklog) $("format").querySelector('option[value="backlog"]').remove();
+  $("next-step").hidden = !H;
 
   // A sample is named in the address (#sample=<id>) and isn't saved, so the
   // work saved in this browser stays as it was until the sample is changed.
@@ -333,7 +339,37 @@
 
   function updateExport() {
     $("export").value = work.scenarios.length ? FORMATS[$("format").value].make(work) : "";
+    $("backlog-for").hidden = $("format").value !== "backlog";
+    renderNext();
   }
+
+  // The backlog CSV's target is remembered with the work. On an example
+  // it's only saved once the example becomes your work.
+  $("backlog-target").addEventListener("change", () => {
+    work.backlog = $("backlog-target").value;
+    updateExport();
+    if (!sampleShowing) {
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(saveNow, SAVE_DELAY);
+    }
+  });
+
+  // Next step: the story and its scenarios go to Story Checker. It needs at
+  // least the I want part.
+  function renderNext() {
+    const ready = Boolean(C.storySentence(work.story));
+    $("send-story-checker").disabled = !ready;
+    $("next-step-hint").textContent = ready
+      ? `Sends the story with ${count(work.scenarios.length, "scenario")}. Story Checker adds it after the stories it already has.`
+      : "There's no story to send yet. Fill in I want first.";
+  }
+
+  $("send-story-checker").addEventListener("click", () => {
+    const payload = C.storyCheckerPayload(work);
+    if (!payload) return;
+    flushSave();
+    if (!H.send(payload)) say("Story Checker couldn't be opened from here: this browser is blocking the storage a hand-off needs. Copy the Markdown instead.", "warn");
+  });
 
   $("copy").addEventListener("click", () => {
     const text = $("export").value;
@@ -380,7 +416,8 @@
     const text = $("export").value;
     if (!text) return say("Nothing to download yet. Generate some scenarios first.", "warn");
     const f = FORMATS[$("format").value];
-    const name = `${slug(C.featureName(work.story)) || "acceptance-criteria"}.${f.ext}`;
+    const base = slug(C.featureName(work.story)) || "acceptance-criteria";
+    const name = `${$("format").value === "backlog" ? `${base}-${work.backlog}` : base}.${f.ext}`;
     const url = URL.createObjectURL(new Blob([(f.bom || "") + text], { type: `${f.type};charset=utf-8` }));
     const a = h("a", { href: url, download: name });
     document.body.append(a);
@@ -398,6 +435,7 @@
     generatedJson = JSON.stringify(work.scenarios);
     for (const [id, key] of storyFields) $(id).value = work.story[key];
     $("rules").value = work.rules;
+    $("backlog-target").value = work.backlog;
     renderScenarios();
     refresh();
   }
@@ -529,8 +567,25 @@
   // tool down after the first paint. Hide it first; the lines below show it
   // again when there is something to say.
   hideNote();
-  const start = C.startingPoint(location.hash, storage, C.SAMPLES, DEFAULT_SAMPLE);
-  load(start.work);
-  if (start.from === "example" || start.from === "link") showSample();
-  else if (start.from === "saved") showNote(NOTE.saved);
+  // A story sent from another tool (#from=… in the address) takes the place
+  // of the story here. Saved work with anything in it is copied to the
+  // backup key first, and Undo brings it back. It's read once, so a reload
+  // doesn't bring it in again.
+  const incoming = H ? H.receive("acceptance-criteria-generator") : null;
+  const saved = C.loadWork(storage) || C.blankWork();
+  const received = incoming && incoming.format === "story" ? C.workFromStory(incoming.text, saved.backlog) : null;
+  if (received) {
+    const from = H.TOOL_NAMES[incoming.from] || "another tool";
+    const own = C.keepBackup(storage);
+    pushUndo(`bringing in a story from ${from}`, JSON.stringify(own || saved), false);
+    load(received.work);
+    saveNow();
+    const what = received.generated ? `and generated ${count(received.scenarios, "scenario")} from it` : `with ${count(received.scenarios, "scenario")}`;
+    say(`Brought in a story from ${from} ${what}. ${own ? "Undo brings back what you had." : "Undo takes it out again."}`, "ok");
+  } else {
+    const start = C.startingPoint(location.hash, storage, C.SAMPLES, DEFAULT_SAMPLE);
+    load(start.work);
+    if (start.from === "example" || start.from === "link") showSample();
+    else if (start.from === "saved") showNote(NOTE.saved);
+  }
 })();

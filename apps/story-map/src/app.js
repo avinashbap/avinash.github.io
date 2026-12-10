@@ -15,6 +15,12 @@
  * Undo keeps up to 100 steps: every button-made change, and each field
  * edit as one step when the field is left. Ctrl+Z in a field is left to the
  * browser.
+ *
+ * Rows come in two more ways: pasted or opened in the "Paste or open rows"
+ * panel (../shared/import.js), and handed over by another tool, such as
+ * Notes to Stories or Story Splitter (../shared/handoff.js). Both add to
+ * the user's own map, never to a sample, and Undo takes them out again. A
+ * template loads as the user's own work, saved straight away.
  */
 (function () {
   "use strict";
@@ -46,12 +52,18 @@
   // Toolbar
 
   for (const s of M.SAMPLES) $("sample").append(h("option", { value: s.id }, s.label));
+  $("sample").append(h("optgroup", { label: "Start from a template" },
+    ...M.TEMPLATES.map((t) => h("option", { value: `template:${t.id}` }, t.label))));
 
   // A sample is shown, not saved: the map saved in this browser stays as it
   // was until the sample is changed, and "Back to my work" brings it back.
+  // A template is different: it becomes the user's own map at once.
   $("sample").addEventListener("change", (e) => {
-    const s = M.SAMPLES.find((x) => x.id === e.target.value);
+    const value = e.target.value;
     e.target.value = "";
+    const template = M.TEMPLATES.find((x) => `template:${x.id}` === value);
+    if (template) return useTemplate(template);
+    const s = M.SAMPLES.find((x) => x.id === value);
     if (!s) return;
     flushSave();
     const had = hasWork();
@@ -79,6 +91,69 @@
     focusId("act-0");
   }
 
+  // A template replaces what's on screen and is saved as the user's own
+  // map. When a sample was showing over saved work, that saved work is what
+  // Undo brings back, and a copy goes to the backup key first.
+  function useTemplate(t) {
+    flushSave();
+    const before = workBefore();
+    pushUndo(`starting from the ${t.label.toLowerCase()} template`, before ? before.json : JSON.stringify(map), before ? before.sample : false, savedRaw());
+    if (sampleShowing) M.backupSavedWork(storage);
+    sampleShowing = false;
+    updateBack();
+    load(t.map);
+    history.replaceState(null, "", location.pathname + location.search);
+    hideNote();
+    saveNow();
+    say(`Started from the template “${t.label}”. It's your map now, saved in this browser.${before ? " Undo brings back what you had." : ""}`, "ok");
+    focusId("act-0");
+  }
+
+  // What the user had before a template or rows brought in replace or add
+  // to it: the map on screen, or, while a sample is showing, the work saved
+  // under it. Returns { json, sample, map } or null when there was nothing.
+  function workBefore() {
+    if (!sampleShowing) return hasWork() ? { json: JSON.stringify(map), sample: false, map } : null;
+    const saved = M.loadWork(storage);
+    if (saved && !M.isBlankWork(saved)) return { json: JSON.stringify(saved), sample: false, map: saved };
+    return { json: JSON.stringify(map), sample: true, map: null };
+  }
+
+  // Rows from the import panel or another tool. Added rows join the user's
+  // own map (the saved one, when a sample is showing); Replace starts a new
+  // map from them. Returns the result of M.bringIn.
+  function bringRowsIn(rows, replace, label) {
+    flushSave();
+    const before = workBefore();
+    const out = M.bringIn(before ? before.map : null, rows, replace);
+    if (!out.added) return out;
+    pushUndo(label, before ? before.json : JSON.stringify(map), before ? before.sample : false, savedRaw());
+    if (sampleShowing && replace) M.backupSavedWork(storage);
+    sampleShowing = false;
+    updateBack();
+    load(out.map);
+    history.replaceState(null, "", location.pathname + location.search);
+    hideNote();
+    saveNow();
+    return out;
+  }
+
+  if (window.AvinashImport) window.AvinashImport.panel($("import-box"), {
+    idPrefix: "sm-imp",
+    fields: M.IMPORT_FIELDS,
+    hint: "Put column names in the first row: Activity, Step, Story and Release, such as this map's own CSV. Only Story is needed. Jira and Azure DevOps exports work too: Summary or Title is the story, Epic Link or Parent the activity, and Fix Version, Sprint or Iteration Path the release. Rows with no activity go under “Not sorted yet”, with no step under “Stories”, and with no release under “Not planned yet”.",
+    onImport({ records, skipped, mode }) {
+      const replace = mode === "replace";
+      const out = bringRowsIn(M.fromRecords(records), replace, replace ? "replacing your map with the rows" : "adding the rows");
+      if (!out.added) return false;
+      const extra = [skipped.length ? `${M.count(skipped.length, "row")} had no story and ${skipped.length === 1 ? "was" : "were"} skipped.` : "", ...out.notes].filter(Boolean).join(" ");
+      const message = replace
+        ? `Replaced your map with ${M.count(out.added, "story")}. Undo brings back what you had.`
+        : `Added ${M.count(out.added, "story")}. Undo takes them out again.`;
+      return extra ? `${message} ${extra}` : message;
+    },
+  });
+
   $("undo").addEventListener("click", () => {
     const last = undoStack.pop();
     if (!last) return;
@@ -88,7 +163,9 @@
     editStart = null;
     load(JSON.parse(last.json));
     if (last.sample) {
-      // Back to a sample that was never saved: show it as a sample again.
+      // Back to a sample that was never saved: show it as a sample again,
+      // and put back what was saved under it, if the step changed that.
+      if (last.saved !== undefined) restoreSaved(last.saved);
       showSample();
     } else {
       sampleShowing = false;
@@ -500,10 +577,26 @@
   }
 
   function renderExport() {
-    $("export").value = $("format").value === "csv" ? M.toCSV(map) : M.toMarkdown(map);
+    const format = $("format").value;
+    const backlog = format === "backlog";
+    $("backlog-for-wrap").hidden = !backlog;
+    $("backlog-hint").hidden = !backlog;
+    if (backlog && $("backlog-for").value !== map.backlog) $("backlog-for").value = map.backlog;
+    $("export").value = backlog ? M.toBacklogCSV(map, map.backlog) : format === "csv" ? M.toCSV(map) : M.toMarkdown(map);
   }
 
   $("format").addEventListener("change", renderExport);
+
+  // The Backlog CSV's target is kept with the map, so it's still chosen next
+  // time. It isn't an edit to the map, so it has no Undo step of its own.
+  $("backlog-for").addEventListener("change", (e) => {
+    map.backlog = M.normalize({ backlog: e.target.value }).backlog;
+    renderExport();
+    if (!sampleShowing) {
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(saveNow, SAVE_DELAY);
+    }
+  });
 
   $("copy").addEventListener("click", () => {
     copyText($("export").value, () => {
@@ -566,12 +659,15 @@
   }
 
   $("download").addEventListener("click", () => {
-    const csv = $("format").value === "csv";
+    const format = $("format").value;
+    const csv = format === "csv" || format === "backlog";
     // A byte order mark tells Excel the CSV is UTF-8, so characters such as
     // "é" or "€" open correctly. It's only in the file, never in a copy.
     const body = csv ? `\uFEFF${$("export").value}` : $("export").value;
     const blob = new Blob([body], { type: csv ? "text/csv;charset=utf-8" : "text/markdown;charset=utf-8" });
-    const a = h("a", { href: URL.createObjectURL(blob), download: `${slug(map.name) || "story-map"}.${csv ? "csv" : "md"}` });
+    const base = slug(map.name) || "story-map";
+    const file = format === "backlog" ? `${base}-backlog-${map.backlog}.csv` : `${base}.${csv ? "csv" : "md"}`;
+    const a = h("a", { href: URL.createObjectURL(blob), download: file });
     document.body.append(a);
     a.click();
     a.remove();
@@ -644,8 +740,11 @@
     $("state-note-back").hidden = !(saved && !M.isBlankWork(saved));
   }
 
-  function pushUndo(label, json, sample) {
-    undoStack.push({ label, json, sample: Boolean(sample) });
+  // saved, when given, is what was saved in this browser before the step
+  // (null for nothing). Undo puts it back when it returns to a sample, so
+  // rows or a template taken out don't come back on the next visit.
+  function pushUndo(label, json, sample, saved) {
+    undoStack.push({ label, json, sample: Boolean(sample), saved });
     if (undoStack.length > 100) undoStack.shift();
     $("undo").disabled = false;
   }
@@ -658,6 +757,24 @@
 
   function hasWork() {
     return !M.isBlankWork(map);
+  }
+
+  function savedRaw() {
+    try {
+      return storage ? storage.getItem(M.STORAGE_KEY) : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function restoreSaved(raw) {
+    try {
+      if (!storage) return;
+      if (raw === null) storage.removeItem(M.STORAGE_KEY);
+      else storage.setItem(M.STORAGE_KEY, raw);
+    } catch (e) {
+      // Storage is blocked: nothing was saved to take back.
+    }
   }
 
   // Fields that edit the map. The sample list and export controls change
@@ -720,9 +837,30 @@
   // ---------------------------------------------------------------------------
   // Start. The note starts visible in the page; hide it first, then show it
   // again when there's something to say. Nothing is painted in between.
+  //
+  // A hand-off from another tool (#from=<tool> in the address) is looked at
+  // first. Its stories join the saved map, or become the whole map when
+  // there's no saved work or it's blank.
   hideNote();
-  const start = M.startingPoint(location.hash, storage, M.SAMPLES, DEFAULT_SAMPLE);
-  load(start.map);
-  if (start.from === "example" || start.from === "link") showSample();
-  else if (start.from === "saved") showNote(NOTE.saved);
+  const incoming = window.AvinashHandoff ? window.AvinashHandoff.receive("story-map") : null;
+  const received = incoming ? M.receiveHandoff(incoming, M.loadWork(storage)) : null;
+  if (received) {
+    const saved = M.loadWork(storage);
+    const before = saved && !M.isBlankWork(saved) ? saved : null;
+    load(received.map);
+    pushUndo(`bringing in the stories from ${toolName(incoming.from)}`, JSON.stringify(before || M.blankMap()), false);
+    saveNow();
+    say(`Brought in ${M.count(received.added, "story")} from ${toolName(incoming.from)}. Undo takes them out again.${received.notes.length ? ` ${received.notes.join(" ")}` : ""}`, "ok");
+  } else {
+    const start = M.startingPoint(location.hash, storage, M.SAMPLES, DEFAULT_SAMPLE);
+    load(start.map);
+    if (start.from === "example" || start.from === "link") showSample();
+    else if (start.from === "saved") showNote(NOTE.saved);
+    if (incoming) say(`Nothing came in from ${toolName(incoming.from)}: it had no stories to add.`, "warn");
+  }
+
+  function toolName(id) {
+    const names = (window.AvinashHandoff && window.AvinashHandoff.TOOL_NAMES) || {};
+    return names[id] || "another tool";
+  }
 })();

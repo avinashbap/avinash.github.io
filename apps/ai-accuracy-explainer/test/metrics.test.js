@@ -504,7 +504,30 @@ test("every sample has a stable id and complete, valid data", () => {
     assert.ok(s.targets.precision > 0 && s.targets.recall > 0);
   }
   assert.equal(SAMPLES[0].id, "late-orders", "the first sample is the one in screenshots");
-  assert.ok(SAMPLES.length >= 2 && SAMPLES.length <= 4);
+  assert.ok(SAMPLES.length >= 2 && SAMPLES.length <= 5);
+});
+
+test("the duplicate invoices sample: precision met for certain, recall not met, and the accuracy trap", () => {
+  const s = SAMPLES.find((x) => x.id === "duplicate-invoices");
+  const crit = M.criterion(s.counts, s.words, s.targets);
+  assert.deepEqual(crit.checks.map((k) => [k.name, k.met, k.sure]), [["precision", true, true], ["recall", false, false]]);
+  assert.match(crit.text, /^Given the evaluation set of 6,000 past invoices, when the model flags invoices that are likely duplicates, then at least 75% of flags are correct and at least 95% of invoices that were duplicated are flagged\.$/);
+  assert.match(crit.sentences[0], /Met\. Even the low end of the likely range/);
+  assert.match(crit.sentences[1], /Not met yet\./);
+  const trap = M.accuracyTrap(s.counts, s.words);
+  assert.ok(trap.applies && trap.rare, "duplicates are rare, so accuracy misleads");
+});
+
+test("the 40-ticket pilot meets both targets, but not for certain", () => {
+  const s = SAMPLES.find((x) => x.id === "it-ticket-pilot");
+  const m = M.metrics(s.counts);
+  assert.equal(m.total, 40);
+  const crit = M.criterion(s.counts, s.words, s.targets);
+  assert.deepEqual(crit.checks.map((k) => [k.name, k.met, k.sure]), [["precision", true, false], ["recall", true, false]]);
+  for (const sentence of crit.sentences) {
+    assert.match(sentence, /Met on this test, but not for certain: with a test this size the true figure could be as low as \d+%\. A bigger test set would make it safer to sign off\./);
+  }
+  assert.ok(crit.checks.every((k) => k.low * 100 < k.target - 10), "the likely range reaches well below each target");
 });
 
 test("every sample produces clean sentences everywhere", () => {

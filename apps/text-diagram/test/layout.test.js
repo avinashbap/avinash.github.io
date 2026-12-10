@@ -3,7 +3,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { parse } = require("../src/parse.js");
 const { layout, textWidth, wrap, placeInOrder } = require("../src/layout.js");
-const { SAMPLES } = require("../src/samples.js");
+const { SAMPLES, TEMPLATES } = require("../src/samples.js");
 
 const draw = (text) => {
   const d = parse(text);
@@ -127,8 +127,8 @@ test("placeInOrder keeps order and gaps and stays as close as it can", () => {
 // ---------------------------------------------------------------------------
 // Sequence diagrams
 
-test("every sample lays out with nothing overlapping and everything inside the picture", () => {
-  for (const s of SAMPLES) {
+test("every sample and template lays out with nothing overlapping and everything inside the picture", () => {
+  for (const s of SAMPLES.concat(TEMPLATES)) {
     const L = draw(s.text);
     assert.ok(L.width > 100 && L.height > 100, s.id);
     assertNoOverlaps(textBoxes(L), s.id);

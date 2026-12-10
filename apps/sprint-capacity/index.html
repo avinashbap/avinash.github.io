@@ -57,7 +57,7 @@
     <ol class="how-to" aria-label="How to use it">
       <li><strong>Set up the sprint.</strong> Enter its working days and the meeting hours each person spends on ceremonies.</li>
       <li><strong>Add the team.</strong> For each person, enter their role, availability, days off and hours per day.</li>
-      <li><strong>Compare with your plan.</strong> Add past velocity and the planned stories, read the forecast and warnings, then copy, download or print it.</li>
+      <li><strong>Compare with your plan.</strong> Add past velocity and the planned stories (type them, or paste them from a spreadsheet, Jira or Azure DevOps), read the forecast and warnings, then copy, download or print it.</li>
     </ol>
     <p class="privacy" id="privacy">
       <strong>Your data stays on your computer.</strong>
@@ -193,6 +193,10 @@
     <div class="toolbar">
       <button type="button" id="add-story">Add a story</button>
     </div>
+    <details class="imp-details" id="import-details">
+      <summary>Paste or open rows</summary>
+      <div id="import-box"></div>
+    </details>
   </section>
 
   <section class="block" aria-labelledby="forecast-title">
@@ -369,6 +373,8 @@
   </div>
 </footer>
 
+<script src="../shared/import.js"></script>
+<script src="../shared/handoff.js"></script>
 <script src="src/capacity.js"></script>
 <script src="src/samples.js"></script>
 <script src="src/app.js"></script>

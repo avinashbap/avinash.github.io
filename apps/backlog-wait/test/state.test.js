@@ -163,7 +163,7 @@ test("hashes that aren't ours are ignored, and odd values are made safe", () => 
 
 test("every sample loads, validates and has a stable, unique id", () => {
   const ids = SAMPLES.map((s) => s.id);
-  assert.deepEqual(ids, ["sign-off", "triage", "access"]);
+  assert.deepEqual(ids, ["sign-off", "triage", "access", "invoices"]);
   for (const s of SAMPLES) {
     assert.match(s.id, /^[\w-]+$/);
     assert.ok(s.label && s.raw.name, s.id);
@@ -201,6 +201,15 @@ test("the access sample is steady", () => {
   assert.equal(v.period.one, "day");
   assert.equal(Q.trend(v.queue).direction, "steady");
   assert.equal(E.headline(v.queue, v.period), "A new item joining now will wait about 3 days before it's picked up.");
+  assert.equal(Q.compareLevers(v.queue, v.levers).best, "finishMore");
+});
+
+test("the supplier invoices sample is a monthly finance queue that grows", () => {
+  const v = S.validate(SAMPLES[3].raw);
+  assert.equal(v.period.one, "month");
+  assert.equal(Q.trend(v.queue).direction, "growing");
+  assert.equal(E.trendPhrase(v.queue, v.period), "Growing by 40 a month");
+  assert.equal(E.headline(v.queue, v.period), "A new item joining now will wait about 2.5 weeks (1.3 sprints) before it's picked up.");
   assert.equal(Q.compareLevers(v.queue, v.levers).best, "finishMore");
 });
 

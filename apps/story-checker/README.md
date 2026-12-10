@@ -10,6 +10,7 @@ Paste one or more user stories, each with its acceptance criteria, and Story Che
 - **An INVEST summary**: whether the story looks Independent, Negotiable, Valuable, Estimable, Small and Testable, as far as the text can show.
 - **A report** you can copy or download as Markdown, ready to paste into a wiki, a ticket or a chat. **Copy formatted** puts the same report on the clipboard with its headings, lists and tables, for Word, Outlook, Confluence, Jira or Teams.
 - **A "Go to" button on each finding**, which selects the lines at fault in the text box.
+- **A next step for each story**: **Split this story** opens it in [Story Splitter](https://avinashba.com/apps/story-splitter/), and **Write criteria** opens it in [Acceptance Criteria Generator](https://avinashba.com/apps/acceptance-criteria-generator/). The one that fits the findings comes first, in bold: splitting for a goal that joins two stories or a story that's too big, criteria for a story with none or with no result to check.
 
 Refinement is the session where a team talks through upcoming stories before they start work. The checks are rules, not AI, and they're prompts for that conversation, not a grade.
 
@@ -41,12 +42,17 @@ Separate stories with a blank line before the next "As a …", or with a line of
 
 The verdict is simple on purpose: **Needs rework** if there's at least one problem, **Needs a little work** if there are only things worth a look, and **Ready for refinement** if nothing is flagged.
 
+## Bring stories in
+
+- **Paste or open rows**: under the text box, paste rows from a spreadsheet or open a CSV export from Jira or Azure DevOps. It looks for the columns Summary or Title, Issue key or ID, Description and Acceptance criteria (Jira's "Custom field (Acceptance Criteria)" too), and lets you change the match. Each row becomes a story: the key and summary as its title, the story sentence from the Description when it says "As a …" (otherwise the Summary), and a criterion for each line of Acceptance criteria. HTML from Azure DevOps and Jira's wiki markup become plain lines. **Add to my list** puts the stories after yours and never removes any; **Replace my list** puts them in place of yours. Undo takes either back. This uses the shared [`../shared/import.js`](../shared/import.js).
+- **From another tool**: [Notes to Stories](https://avinashba.com/apps/notes-to-stories/), [Acceptance Criteria Generator](https://avinashba.com/apps/acceptance-criteria-generator/) and [Persona and Empathy Map](https://avinashba.com/apps/persona/) can send their stories here with a Next step button. They're added after your saved stories (or become your stories when you have none), and Undo takes them out again. The hand-off goes through this browser's storage only, with the shared [`../shared/handoff.js`](../shared/handoff.js), and is read once.
+
 ## Use it
 
 - Online: https://avinashba.com/apps/story-checker/
 - Offline: download the repository (Code, then Download ZIP) and open `apps/story-checker/index.html`.
 - The first time you open it, it shows a worked example so you can see the results straight away. Press Start over to clear it and use your own stories. After that, it brings back your last stories when you return.
-- Start over, a sample and Open a file replace the stories on screen. **Undo** brings them back while the page is open.
+- Start over, a sample, Open a file and Replace my list replace the stories on screen. **Undo** brings them back while the page is open.
 - Link straight to a sample with `#sample=<id>`, for example `index.html#sample=online-shop`. The ids are in [`src/samples.js`](src/samples.js). A link to a sample shows that sample, even if you have saved stories. A sample is never saved by itself: while one shows, **Back to my work** brings back your saved stories. Once you change a sample it becomes your work, and the stories saved before are kept in a backup copy in this browser and on the Undo list.
 
 To learn more about the ideas behind the checks, see [what a user story is](https://avinashba.com/glossary/user-story/), [what acceptance criteria are](https://avinashba.com/glossary/acceptance-criteria/) and the [Definition of Ready checklist](https://avinashba.com/templates/definition-of-ready/).
@@ -67,8 +73,9 @@ The server listens on port 4301. Pass another port as the first argument if you 
 | `src/rules.js` | Every word list and limit the checks use. Edit this file to teach the checker new words. |
 | `src/parse.js` | Splits pasted text into stories and reads each one: title, role, goal, reason, criteria and notes |
 | `src/check.js` | Runs the checks and builds the findings, the INVEST summary and the verdict for each story, and finds the lines each finding points at |
+| `src/exchange.js` | Turns imported rows into stories, adds stories handed over by another tool, and writes one story out for Story Splitter or Acceptance Criteria Generator |
 | `src/report.js` | Builds the report as Markdown, as formatted HTML and as plain text |
-| `src/samples.js` | Made-up sample stories |
+| `src/samples.js` | Made-up sample stories: an online shop, a library loan, a leave request, supplier invoices (internal finance work) and customer returns |
 | `src/state.js` | Saves your stories in this browser's own storage and decides what the page shows when it opens: a linked sample, your saved stories, or the worked example |
 | `src/app.js` | The page. It builds everything with DOM methods, never `innerHTML`, because pasted text is untrusted. |
 
@@ -89,7 +96,7 @@ Contributions are welcome, especially more vague words, better suggestions and s
 
 The checks match words, so they can't tell what you meant. A "table" in a restaurant booking story isn't a design choice, and some flags will be wrong for your context. Some INVEST qualities, Independent, Negotiable and Estimable especially, really need the team's conversation; the marks only reflect what the text shows. Story Checker reads English only.
 
-The sample stories are made up. Any resemblance to real products, companies or people is a coincidence.
+The sample stories are made up. Any resemblance to real products, companies or people is a coincidence. The customer returns sample shares its story line (roles, the 30-day window, the $4.95 label fee, refunds over $500 needing approval) with the customer returns samples in Notes to Stories, Story Splitter and Acceptance Criteria Generator.
 
 ## License
 

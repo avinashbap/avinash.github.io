@@ -4,6 +4,8 @@
  *   ordering-system   rolling out a new ordering system; one resistant
  *                     high-influence role to watch
  *   office-move       moving to a new office; people in all four quadrants
+ *   expense-claims    a new way to claim and approve expenses; line
+ *                     managers are resistant with high influence
  *
  * Link straight to one with #sample=<id>.
  */
@@ -47,6 +49,22 @@
           p("Reception team", 2, 4, "neutral"),
           p("Cleaning contractor", 1, 2, "neutral"),
           p("Health and safety rep", 3, 3, "supportive", "Signs off fire exits and desks"),
+        ],
+      },
+    },
+    {
+      id: "expense-claims",
+      label: "Expense claims process",
+      map: {
+        name: "New expense claims process",
+        people: [
+          p("Finance director", 5, 4, "supportive", "Wants claims paid in the same month they are made"),
+          p("Line managers", 4, 4, "resistant", "Worried approving every claim on their phone adds work"),
+          p("Payroll team", 3, 5, "neutral", "Pay approved claims with salaries; need a clean cut-off date"),
+          p("Staff who travel often", 2, 5, "supportive", "Fed up with paper receipts and slow refunds"),
+          p("Internal audit", 4, 2, "neutral", "Checks that every claim has a receipt and an approver"),
+          p("Company card provider", 2, 2, "neutral", "Sends the card statement file each month"),
+          p("IT service desk", 1, 3, "supportive", "Answers questions about signing in to the new app"),
         ],
       },
     },

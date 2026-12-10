@@ -105,6 +105,10 @@
     <div class="toolbar">
       <button type="button" id="add-person">Add a stakeholder</button>
     </div>
+    <details class="imp-details" id="import-details">
+      <summary>Paste or open rows</summary>
+      <div id="import-box"></div>
+    </details>
   </section>
 
   <section class="block" aria-labelledby="grid-title">
@@ -147,6 +151,15 @@
     </div>
     <label for="export" class="visually-hidden">Export preview</label>
     <textarea id="export" class="export" readonly spellcheck="false"></textarea>
+    <section class="handoff-box" id="handoff" aria-labelledby="handoff-title">
+      <h3 class="handoff-title" id="handoff-title">Next step</h3>
+      <p class="handoff-text">Send the stakeholders' names, one per line, to another tool. Your map stays saved here.</p>
+      <div class="handoff-actions">
+        <button type="button" class="handoff-go" id="to-raci-chart" data-to="raci-chart" aria-describedby="handoff-hint">Use them as roles in RACI Chart Maker →</button>
+        <button type="button" class="handoff-go" id="to-interview-questions" data-to="interview-questions" aria-describedby="handoff-hint">Plan an interview with them →</button>
+      </div>
+      <p class="handoff-hint" id="handoff-hint"></p>
+    </section>
   </section>
 
   <section class="about" aria-labelledby="how-it-works">
@@ -282,6 +295,8 @@
   </div>
 </footer>
 
+<script src="../shared/import.js"></script>
+<script src="../shared/handoff.js"></script>
 <script src="src/map.js"></script>
 <script src="src/samples.js"></script>
 <script src="src/storage.js"></script>

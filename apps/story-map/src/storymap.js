@@ -7,14 +7,35 @@
  *   { name, releases: [{ id, name }],
  *     activities: [{ name, steps: [{ name, stories: [{ text, release }] }] }] }
  * A story's release is a release id, or "" when it isn't planned yet.
+ * backlog is where the Backlog CSV export is for: "jira" or "azure-devops".
  * Every change returns a new map; the one passed in is left alone.
+ *
+ * Bringing rows in (the import panel and hand-offs from other tools) reads
+ * an Activity, Step, Story, Release table with ../shared/import.js, and the
+ * Backlog CSV is written by ../shared/backlog.js. In the page those load
+ * first; in Node they're required.
  */
 (function (root, factory) {
-  const api = factory();
-  if (typeof module === "object" && module.exports) module.exports = api;
+  const node = typeof module === "object" && module.exports;
+  const shared = node
+    ? { Import: need("../../shared/import.js"), Backlog: need("../../shared/backlog.js") }
+    : { Import: root.AvinashImport || null, Backlog: root.AvinashBacklog || null };
+  const api = factory(shared);
+  if (node) module.exports = api;
   else root.StoryMap = Object.assign(root.StoryMap || {}, api);
-})(typeof self !== "undefined" ? self : this, function () {
+
+  function need(path) {
+    try {
+      return require(path);
+    } catch (e) {
+      return null;
+    }
+  }
+})(typeof self !== "undefined" ? self : this, function (shared) {
   "use strict";
+
+  const Imp = shared.Import;
+  const Backlog = shared.Backlog;
 
   const STORAGE_KEY = "avinashba.story-map.v1";
   // Where the saved map is copied when a sample is first changed, so the
@@ -27,6 +48,10 @@
   const MAX_RELEASES = 10;
   const UNPLANNED = "";
   const UNPLANNED_NAME = "Not planned yet";
+  // Where rows brought in with no activity or no step go.
+  const NOT_SORTED = "Not sorted yet";
+  const DEFAULT_STEP = "Stories";
+  const BACKLOG_TARGETS = ["jira", "azure-devops"];
 
   // ---------------------------------------------------------------------------
   // Building
@@ -34,9 +59,14 @@
   function blankMap() {
     return {
       name: "",
-      releases: [{ id: "r1", name: "MVP" }, { id: "r2", name: "Release 2" }],
+      releases: defaultReleases(),
       activities: [{ name: "", steps: [{ name: "", stories: [] }] }],
+      backlog: "jira",
     };
+  }
+
+  function defaultReleases() {
+    return [{ id: "r1", name: "MVP" }, { id: "r2", name: "Release 2" }];
   }
 
   function normalize(map) {
@@ -63,7 +93,11 @@
             .map((x) => ({ text: text(x.text, 300), release: ids.has(String(x.release)) ? String(x.release) : UNPLANNED })),
         })),
       }));
-    return { name: text(m.name), releases, activities };
+    return { name: text(m.name), releases, activities, backlog: backlogTarget(m.backlog) };
+  }
+
+  function backlogTarget(v) {
+    return BACKLOG_TARGETS.includes(v) ? v : BACKLOG_TARGETS[0];
   }
 
   function clone(map) {
@@ -530,6 +564,177 @@
   }
 
   // ---------------------------------------------------------------------------
+  // Backlog CSV for Jira or Azure DevOps: every story, with its activity as
+  // the parent (an epic) and its release as a label. A story that isn't in
+  // a release yet gets no label.
+
+  function backlogItems(map) {
+    const m = normalize(map);
+    return realStories(m).map((x) => {
+      const sentence = /^as an?\s/i.test(x.story.text);
+      return {
+        title: sentence ? "" : x.story.text,
+        story: sentence ? x.story.text : "",
+        description: "",
+        criteria: [],
+        type: "story",
+        parent: activityLabel(m, x.a),
+        priority: "",
+        labels: x.story.release === UNPLANNED ? [] : [releaseLabel(m, x.story.release)],
+      };
+    });
+  }
+
+  function toBacklogCSV(map, target) {
+    if (!Backlog) return "";
+    return Backlog.toCSV(backlogItems(map), backlogTarget(target || (map && map.backlog)));
+  }
+
+  // ---------------------------------------------------------------------------
+  // Bringing rows in: from the import panel, or handed over by another tool
+  // as a CSV with the columns Activity, Step, Story and Release.
+
+  // The import panel's fields. Each also answers to the usual Jira and Azure
+  // DevOps column names (../shared/import.js): Epic Link or Parent for the
+  // activity, Summary or Title for the story, Fix Version, Sprint or
+  // Iteration Path for the release.
+  const IMPORT_FIELDS = [
+    { key: "parent", label: "Activity", aliases: ["user activity", "backbone", "parent summary", "epic name", "epic link", "epic"] },
+    { key: "step", label: "Step", aliases: ["user step", "user task", "steps"] },
+    { key: "title", label: "Story", required: true, aliases: ["user story", "stories", "story text"] },
+    { key: "release", label: "Release", aliases: ["release slice", "slice", "releases"] },
+  ];
+
+  // The import panel's records as rows: { activity, step, story, release }.
+  function fromRecords(records) {
+    return (Array.isArray(records) ? records : []).filter(isObject).map((r) => ({
+      activity: text(r.parent),
+      step: text(r.step),
+      story: text(r.title, 300),
+      release: releaseName(r.release),
+    }));
+  }
+
+  // An Azure DevOps iteration path such as "Shop\Sprint 3" names its last
+  // part; a semicolon list (several fix versions) takes the first.
+  function releaseName(v) {
+    const s = text(v).split(/\s*;\s*/)[0];
+    const parts = s.split(/\s*\\\s*/).filter(Boolean);
+    return parts.length ? parts[parts.length - 1] : "";
+  }
+
+  // Reads pasted or handed-over text. Returns { rows, skipped }, where
+  // skipped lists { line, reason } for rows with no story.
+  function readRows(input) {
+    if (!Imp) return { rows: [], skipped: [] };
+    const table = Imp.parseTable(input);
+    if (!table.rows.length) return { rows: [], skipped: [] };
+    const guess = Imp.guessColumns(table.rows[0], IMPORT_FIELDS);
+    const out = Imp.toRecords(table, guess.map, guess.hasHeader, IMPORT_FIELDS);
+    return { rows: fromRecords(out.records), skipped: out.skipped };
+  }
+
+  // Where rows go when they're the whole map: no activities yet, and the
+  // usual MVP and Release 2 slices unless the rows name their own releases,
+  // which are then made in the order they first appear. The name and the
+  // Backlog CSV choice of `keep` stay.
+  function emptyMap(rows, keep) {
+    const k = isObject(keep) ? normalize(keep) : null;
+    const named = (Array.isArray(rows) ? rows : []).some((r) => r && releaseName(r.release) && !isUnplannedName(r.release));
+    return {
+      name: k ? k.name : "",
+      releases: named ? [] : defaultReleases(),
+      activities: [],
+      backlog: k ? k.backlog : "jira",
+    };
+  }
+
+  function isUnplannedName(v) {
+    return text(v).toLowerCase() === UNPLANNED_NAME.toLowerCase();
+  }
+
+  // Adds rows to a map. A row's activity, step and release are matched by
+  // name (or by the "Activity 2" style label of one with no name), and made
+  // when they aren't there. No activity puts the story under Not sorted yet,
+  // no step under Stories, and no release under Not planned yet. Nothing
+  // already on the map is changed or removed.
+  // Returns { map, added, notes }.
+  function mergeRows(map, rows) {
+    const m = clone(map);
+    const notes = [];
+    let added = 0;
+    let full = 0;
+    let noRelease = 0;
+    for (const row of Array.isArray(rows) ? rows : []) {
+      if (!isObject(row)) continue;
+      const story = text(row.story, 300);
+      if (!story) continue;
+      const act = findOrAdd(m.activities, text(row.activity) || NOT_SORTED, MAX_ACTIVITIES, (a) => activityLabel(m, a), (name) => ({ name, steps: [] }));
+      if (!act) { full++; continue; }
+      const step = findOrAdd(act.steps, text(row.step) || DEFAULT_STEP, MAX_STEPS, (s) => (act.steps[s].name || `Step ${s + 1}`), (name) => ({ name, stories: [] }));
+      if (!step || step.stories.length >= MAX_STORIES) { full++; continue; }
+      const release = releaseFor(m, row.release);
+      if (release === null) noRelease++;
+      step.stories.push({ text: story, release: release || UNPLANNED });
+      added++;
+    }
+    if (full) notes.push(`${count(full, "story")} didn't fit: a map holds up to ${MAX_ACTIVITIES} activities, ${MAX_STEPS} steps in each and ${MAX_STORIES} stories in a step.`);
+    if (noRelease) notes.push(`${count(noRelease, "story")} went under ${UNPLANNED_NAME}: a map holds up to ${MAX_RELEASES} releases.`);
+    return { map: normalize(m), added, notes };
+  }
+
+  function findOrAdd(list, name, max, labelOf, make) {
+    const key = name.toLowerCase();
+    let i = list.findIndex((x) => x.name.toLowerCase() === key);
+    if (i < 0) i = list.findIndex((x, j) => !x.name && labelOf(j).toLowerCase() === key);
+    if (i >= 0) return list[i];
+    if (list.length >= max) return null;
+    list.push(make(name));
+    return list[list.length - 1];
+  }
+
+  // The release id for a release name: "" for none or Not planned yet, an
+  // existing release with that name, or a new one. null when it would be
+  // one release too many.
+  function releaseFor(m, value) {
+    const name = releaseName(value);
+    if (!name || isUnplannedName(name)) return UNPLANNED;
+    const key = name.toLowerCase();
+    let r = m.releases.find((x) => x.name.toLowerCase() === key);
+    if (!r) r = m.releases.find((x, i) => !x.name && `release ${i + 1}` === key);
+    if (r) return r.id;
+    if (m.releases.length >= MAX_RELEASES) return null;
+    const id = nextReleaseId(m.releases);
+    m.releases.push({ id, name });
+    return id;
+  }
+
+  // The import panel's Add (replace false) and Replace. Rows added to a
+  // blank map, or replacing it, become the whole map.
+  function bringIn(map, rows, replace) {
+    const base = !map || replace || isBlankWork(map) ? emptyMap(rows, map) : map;
+    return mergeRows(base, rows);
+  }
+
+  // A hand-off from another tool (../shared/handoff.js): a CSV with the
+  // columns Activity, Step, Story and Release ("csv"), or one story per
+  // line ("lines"). saved is the work saved in this browser: the stories
+  // are added to it, or become the whole map when it's blank or there's
+  // none (a first visit would only show a sample).
+  // Returns { map, added, notes, merged } or null when nothing came in.
+  function receiveHandoff(payload, saved) {
+    if (!isObject(payload)) return null;
+    let rows = [];
+    if (payload.format === "csv") rows = readRows(payload.text).rows;
+    else if (payload.format === "lines") rows = String(payload.text || "").split(/\r\n|\r|\n/).map((l) => ({ story: text(l.replace(/^\s*(?:[-*•]|\d+[.)])\s+/, ""), 300) }));
+    rows = rows.filter((r) => r.story);
+    if (!rows.length) return null;
+    const base = saved && !isBlankWork(saved) ? normalize(saved) : null;
+    const out = bringIn(base, rows, false);
+    return out.added ? Object.assign(out, { merged: Boolean(base) }) : null;
+  }
+
+  // ---------------------------------------------------------------------------
   // Saving in this browser
 
   function openStorage(win) {
@@ -587,8 +792,12 @@
     }
   }
 
+  // The Backlog CSV choice alone doesn't make a map someone's work.
   function isBlankWork(map) {
-    return JSON.stringify(normalize(map)) === JSON.stringify(normalize(blankMap()));
+    const a = normalize(map);
+    const b = normalize(blankMap());
+    a.backlog = b.backlog;
+    return JSON.stringify(a) === JSON.stringify(b);
   }
 
   // Called just before a sample that's on screen is first saved: copies the
@@ -647,13 +856,15 @@
 
   return {
     STORAGE_KEY, BACKUP_KEY, STORAGE_VERSION, MAX_ACTIVITIES, MAX_STEPS, MAX_STORIES, MAX_RELEASES, UNPLANNED, UNPLANNED_NAME,
+    NOT_SORTED, DEFAULT_STEP, BACKLOG_TARGETS, IMPORT_FIELDS,
     blankMap, normalize,
     addActivity, removeActivity, moveActivity, addStep, removeStep, moveStep,
     addStory, removeStory, setStoryText, setStoryRelease, moveStory, moveStoryAcross, shiftStoryRelease,
     addRelease, removeRelease, moveRelease, renameRelease,
     storyAt, flatSteps, allStories, activityLabel, stepLabel, releaseLabel,
     releaseSummary, skeletonHoles, check, summaryLine, holeLabel, issueTarget,
-    toCSV, toMarkdown, csvCell, toTSV, toHTML, escapeHTML,
+    toCSV, toMarkdown, csvCell, toTSV, toHTML, escapeHTML, backlogItems, toBacklogCSV,
+    fromRecords, readRows, emptyMap, mergeRows, bringIn, receiveHandoff,
     openStorage, serializeWork, parseWork, loadWork, saveWork, isBlankWork, backupSavedWork, startingPoint,
     count,
   };

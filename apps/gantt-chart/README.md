@@ -11,9 +11,9 @@ List each task with a start date or a task it waits for, a length in working day
 - **The critical path**: from the task that ends last, back through the task that set each start date. Those bars are red.
 - **The chart** has a week scale, weekend shading, a today line, milestones as diamonds, progress inside each bar and arrows for the links. A table below it holds the same plan for screen readers and for copying.
 - **Checks** each have a Go to the task button that puts the cursor in the field to fix.
-- **Exports** you can copy or download: CSV for Excel (with a byte order mark so Excel reads it as UTF-8) and a Markdown table, the chart as an SVG image, and a print layout in landscape. Copy formatted pastes a bordered table into Word, Outlook, Confluence or Excel.
+- **Exports** you can copy or download: CSV for Excel (with a byte order mark so Excel reads it as UTF-8) and a Markdown table, the chart as an SVG image, and a print layout in landscape. Copy formatted pastes a bordered table into Word, Outlook, Confluence or Excel. The CSV has each task as you set it (Task, Group, Start, Working days, End, Depends on, Milestone, % done) and then its Planned start, Planned end, Planned working days and Critical, so it pastes back in as the same plan. Empty rows are left out, with `#n` links renumbered to match.
 
-You can paste tasks from a spreadsheet. A header row with any of Task, Group, Start, Working days, End, Depends on, Milestone and % done is matched by name, in any order. The CSV export pastes straight back in. Replace the plan swaps in the pasted tasks (Undo brings the old ones back); Add to the plan puts them after yours.
+You can paste tasks from a spreadsheet. A header row with any of Task, Group, Start, Working days, End, Depends on, Milestone and % done is matched by name, in any order. Jira and Azure DevOps CSV exports work too: Summary or Title for the task; Epic Link, Parent, Area Path or Sprint for the group; Start date, Due date, Target Date or Finish date; Original Estimate for the length (Jira's seconds or "1w 2d", Azure DevOps's hours, 8 hours to a working day); Status or State Done or Closed for 100% done. Jira's `Custom field (…)` names and dates such as `15/Jan/27 9:00 AM` are read too. Ids and types are left out quietly; other columns get one note. Replace the plan swaps in the pasted tasks (Undo brings the old ones back); Add to the plan puts them after yours. While an example is showing, both work on your own saved plan, not the example.
 
 ## Your data never leaves your computer
 
@@ -30,7 +30,8 @@ Gantt Chart Maker is one static web page with no server behind it. Your plan sta
 - Offline: download the repository (Code, then Download ZIP) and open `apps/gantt-chart/index.html`.
 - The first time you open it, it shows the `website-relaunch` sample as a worked example. Press Start over to clear it and make your own.
 - After that, it opens with the plan you were working on, saved in this browser under the key `avinashba.gantt-chart.v1`.
-- Link straight to a sample with `#sample=<id>`, for example `index.html#sample=office-move`. A sample link wins over saved work and leaves it alone until you change the sample. Back to my work, in the note above the tool, returns to your saved work; once you change a sample, your earlier work is kept as a backup and Undo brings it back. Undo also reverses Start over, removing an item, a replacing import and loading a sample. The ids are `website-relaunch` and `office-move`, defined in [`src/samples.js`](src/samples.js).
+- Link straight to a sample with `#sample=<id>`, for example `index.html#sample=office-move`. A sample link wins over saved work and leaves it alone until you change the sample. Back to my work, in the note above the tool, returns to your saved work; once you change a sample, your earlier work is kept as a backup and Undo brings it back. Undo also reverses Start over, removing an item, an import, a template and loading a sample. The ids are `website-relaunch`, `office-move` and `month-end-close` (a finance team cutting its month-end close from eight days to five), defined in [`src/samples.js`](src/samples.js).
+- **Start from a template**, in the same list, loads Software project as your own plan, saved straight away and starting next Monday: requirements, design, build, test, user acceptance testing and training, go-live and hypercare, each waiting for the one before.
 
 Public holidays aren't skipped. Add a day to the tasks that cross one.
 
@@ -46,8 +47,9 @@ node scripts/serve.mjs
 | File | What it does |
 | --- | --- |
 | `src/gantt.js` | Working-day dates, the plan model, the schedule, the critical path, the chart layout and SVG, the exports, the paste import and saving in this browser. Pure functions with no DOM. |
-| `src/samples.js` | Made-up sample plans |
+| `src/samples.js` | Made-up sample plans and the template |
 | `src/app.js` | The page. It builds everything with DOM methods, never `innerHTML`, because pasted rows are untrusted text. |
 | `styles.css` | The page's styles, light theme only, with a landscape print layout |
 | `test/gantt.test.js` | Tests for dates, the schedule, loops, the critical path, the layout, exports, import and every sample |
 | `test/storage.test.js` | Tests for saving and choosing what the page opens with, including blocked storage |
+| `test/import.test.js` | Tests for Jira and Azure DevOps columns, estimates and dates, the CSV read back in as the same plan, the template and the month-end close sample |

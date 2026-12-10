@@ -10,8 +10,15 @@
  *                     overdue actions
  *   office-move       moving the team to a new office: a high risk with no
  *                     action, one closed risk, and an action with no date
+ *   finance-upgrade   upgrading the finance system: a high risk with no
+ *                     owner and an overdue action, an accepted high risk,
+ *                     and a cut-over planned for month-end
  *
  * Link straight to one with #sample=<id>.
+ *
+ * TEMPLATES are starting points that load as the user's own register, not
+ * as examples: common project risks, each with a cause and a suggested
+ * response, with likelihood and impact left blank to be rated and no owner.
  */
 (function (root, factory) {
   const api = factory();
@@ -50,7 +57,41 @@
         ],
       },
     },
+    {
+      id: "finance-upgrade",
+      label: "Finance system upgrade",
+      register: {
+        name: "Upgrading the finance system",
+        risks: [
+          { title: "Cut-over lands in month-end close", cause: "Go-live is planned two working days before month-end, when the finance team is busiest.", likelihood: 4, impact: 5, owner: "Finance director", response: "avoid", action: "Move go-live to the second week of the month.", dueIn: 12, status: "open" },
+          { title: "Supplier bank details don't carry over", cause: "Bank details sit in a custom field that the new version doesn't have.", likelihood: 3, impact: 5, owner: "", response: "reduce", action: "Export every supplier's bank details and check them again after the upgrade.", dueIn: -6, status: "open" },
+          { title: "Management reports stop working", cause: "Twelve reports read tables that the upgrade renames.", likelihood: 4, impact: 3, owner: "Reporting analyst", response: "reduce", action: "Rebuild the reports in the test copy and compare the totals.", dueIn: 20, status: "open" },
+          { title: "Approval limits set up wrongly", cause: "Purchase approval limits are typed in by hand in the new version.", likelihood: 3, impact: 4, owner: "Finance systems lead", response: "accept", action: "Check the limits in the first week after go-live.", dueIn: 35, status: "open" },
+          { title: "Auditors question the moved balances", cause: "The year-end audit needs proof that every balance moved across unchanged.", likelihood: 2, impact: 4, owner: "Financial controller", response: "reduce", action: "Keep signed trial balances from before and after the move.", dueIn: 28, status: "open" },
+          { title: "Accounts payable can't find the new screens", cause: "Invoice entry and payment runs move to different menus.", likelihood: 4, impact: 2, owner: "Training lead", response: "reduce", action: "Run short hands-on sessions for the accounts payable team.", dueIn: 14, status: "open" },
+          { title: "Test copy refreshed too late", cause: "The test copy of live data needs a week's notice to refresh.", likelihood: 2, impact: 2, owner: "IT lead", response: "avoid", action: "Book the refresh with IT.", dueIn: -30, status: "closed" },
+        ],
+      },
+    },
   ];
 
-  return { SAMPLES };
+  const TEMPLATES = [
+    {
+      id: "common-project-risks",
+      label: "Common project risks",
+      register: {
+        name: "",
+        risks: [
+          { title: "A key person leaves", cause: "Know-how sits with one or two people and isn't written down.", likelihood: null, impact: null, owner: "", response: "reduce", action: "Pair people on key tasks and write down how things are done.", due: "", status: "open" },
+          { title: "A supplier delivers late", cause: "The plan depends on a supplier's date that isn't in the contract.", likelihood: null, impact: null, owner: "", response: "transfer", action: "Put delivery dates and late penalties in the contract, and check progress every week.", due: "", status: "open" },
+          { title: "The data isn't good enough", cause: "Existing records have gaps, duplicates and old values that nobody has checked.", likelihood: null, impact: null, owner: "", response: "reduce", action: "Check the data early and agree who fixes what before it's moved.", due: "", status: "open" },
+          { title: "The scope keeps growing", cause: "New requests are added without anything being taken out or the date moving.", likelihood: null, impact: null, owner: "", response: "avoid", action: "Agree the scope in writing; new requests go on the list for the next release.", due: "", status: "open" },
+          { title: "People don't use the new system", cause: "Users aren't involved in the design, and training comes late.", likelihood: null, impact: null, owner: "", response: "reduce", action: "Involve users in testing, train them close to go-live and track use afterwards.", due: "", status: "open" },
+          { title: "The budget runs out", cause: "Estimates were made before the work was understood, with nothing set aside.", likelihood: null, impact: null, owner: "", response: "accept", action: "Set aside a contingency and agree in advance what to cut if it runs low.", due: "", status: "open" },
+        ],
+      },
+    },
+  ];
+
+  return { SAMPLES, TEMPLATES };
 });

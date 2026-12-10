@@ -460,11 +460,136 @@
     return text(value).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60);
   }
 
+  // ---------------------------------------------------------------------------
+  // Importing rows pasted from a spreadsheet, Jira or Azure DevOps, or opened
+  // from a CSV file (the panel itself is ../shared/import.js). This tool's
+  // own CSV export reads back in: Stakeholder, Influence, Interest, Attitude
+  // and Notes are picked up, and the worked-out columns are left alone.
+  //
+  // The order of the aliases matters: a lone "Role" column is the name (the
+  // tool asks for a name or a role), and only goes to Role when a Name column
+  // is there too.
+  const IMPORT_FIELDS = [
+    { key: "name", label: "Name", required: true, aliases: ["role", "stakeholder", "name or role", "full name", "person", "who", "title", "summary"] },
+    { key: "role", label: "Role or team", aliases: ["job title", "position", "department", "team", "role"] },
+    { key: "influence", label: "Influence", aliases: ["power", "influence score", "authority"] },
+    { key: "interest", label: "Interest", aliases: ["interest score", "concern", "stake"] },
+    { key: "attitude", label: "Attitude", aliases: ["stance", "support", "sentiment", "attitude to the change"] },
+    { key: "notes", label: "Notes", aliases: ["description", "details"] },
+  ];
+
+  // Words people use for how someone feels about the work, mapped to the
+  // tool's three attitudes. Anything else counts as neutral.
+  const ATTITUDE_WORDS = {
+    supportive: ["supportive", "support", "supports", "supporter", "champion", "advocate", "ally", "positive", "for", "in favour", "in favor",
+      "favourable", "favorable", "keen", "enthusiastic", "backer", "pro", "+", "++"],
+    neutral: ["neutral", "unknown", "undecided", "unsure", "mixed", "indifferent", "on the fence", "0", "?", "n/a"],
+    resistant: ["resistant", "resists", "resisting", "resistance", "against", "blocker", "blocking", "negative", "opposed", "opposes", "opponent",
+      "detractor", "sceptic", "skeptic", "sceptical", "skeptical", "hostile", "critic", "unhappy", "con", "-", "--", "–"],
+  };
+  const ATTITUDE_OF = {};
+  for (const [a, words] of Object.entries(ATTITUDE_WORDS)) for (const w of words) ATTITUDE_OF[w] = a;
+
+  // "Champion" -> supportive, "Blocker (budget)" -> resistant, "Not keen"
+  // -> resistant, "" -> neutral. Short words such as "for" and "pro" count
+  // only on their own, so "Waiting for the budget" stays neutral.
+  function readAttitude(value) {
+    const v = text(value).trim().toLowerCase().replace(/\s+/g, " ");
+    if (!v) return "neutral";
+    if (ATTITUDE_OF[v]) return ATTITUDE_OF[v];
+    const words = v.split(/[^a-z]+/).filter(Boolean);
+    for (let i = 0; i < words.length; i++) {
+      const two = i + 1 < words.length ? ATTITUDE_OF[`${words[i]} ${words[i + 1]}`] : undefined;
+      const one = words[i].length >= 4 ? ATTITUDE_OF[words[i]] : undefined;
+      const found = two || one;
+      if (!found) continue;
+      // "Not supportive" leans against; "not against" says nothing either way.
+      if (words[i - 1] === "not" || words[i - 1] === "no") return found === "supportive" ? "resistant" : "neutral";
+      return found;
+    }
+    return "neutral";
+  }
+
+  // Our CSV exports put an apostrophe before a value that starts like a
+  // formula; reading it back takes the apostrophe off again.
+  function unguard(value) {
+    const s = text(value).trim();
+    return /^'[=+\-@]/.test(s) ? s.slice(1) : s;
+  }
+
+  // One imported row as a person. readLevel is AvinashImport.readLevel (it
+  // reads 4, "High", "80%" and the like); without it, plain numbers count.
+  function personFromRecord(record, readLevel) {
+    const r = record && typeof record === "object" ? record : {};
+    const level = (v) => {
+      const s = unguard(v);
+      if (!s) return null;
+      return typeof readLevel === "function" ? readLevel(s, MAX) : scoreOf(s);
+    };
+    const oneLine = (v) => unguard(v).replace(/\s+/g, " ").trim();
+    const role = oneLine(r.role);
+    const name = oneLine(r.name) || role;
+    const notes = oneLine(r.notes);
+    const extra = role && role !== name ? role : "";
+    return normalizePerson({
+      name,
+      influence: level(r.influence),
+      interest: level(r.interest),
+      attitude: readAttitude(unguard(r.attitude)),
+      notes: extra && notes ? `${extra.replace(/[.;:,]$/, "")}. ${notes}` : extra || notes,
+    });
+  }
+
+  // mode "add" puts the rows after the people already there; "replace" makes
+  // them the whole list. The project name stays either way.
+  function importPeople(map, records, mode, readLevel) {
+    const base = normalize(map);
+    const people = (Array.isArray(records) ? records : []).map((r) => personFromRecord(r, readLevel)).filter((p) => !isEmptyPerson(p));
+    const next = { name: base.name, people: mode === "replace" ? people : base.people.concat(people) };
+    return { map: next, added: people.length, unrated: people.filter((p) => !isRated(p)).length };
+  }
+
+  // ---------------------------------------------------------------------------
+  // Hand-offs to other tools (see ../shared/handoff.js)
+
+  const HANDOFF_FROM = "stakeholder-map";
+  const HANDOFF_TARGETS = {
+    "raci-chart": { button: "Use them as roles in RACI Chart Maker →", noun: "role" },
+    "interview-questions": { button: "Plan an interview with them →", noun: "attendee" },
+  };
+
+  // The people with a name, in table order, each once. Rows still called
+  // "Stakeholder 3" because nobody named them are left out.
+  function namedPeople(map) {
+    const seen = new Set();
+    const out = [];
+    for (const p of normalize(map).people) {
+      const n = p.name.replace(/\s+/g, " ").trim();
+      const k = n.toLowerCase();
+      if (!n || seen.has(k)) continue;
+      seen.add(k);
+      out.push(n);
+    }
+    return out;
+  }
+
+  // The payload for AvinashHandoff.send, or null when nobody has a name.
+  // Both targets take one name per line.
+  function handoffPayload(map, to) {
+    const target = HANDOFF_TARGETS[to];
+    const names = namedPeople(map);
+    if (!target || !names.length) return null;
+    const noun = names.length === 1 ? target.noun : `${target.noun}s`;
+    return { from: HANDOFF_FROM, to, label: `${names.length} ${noun}`, format: "lines", text: names.join("\n"), data: null };
+  }
+
   return {
     MIN, MAX, HIGH, ATTITUDES, ATTITUDE_LABELS, QUADRANTS, SCORE_WORDS, NOT_RATED, UNNAMED,
     blankPerson, blankMap, clampScore, scoreOf, scoreLabel, normalizeAttitude, normalizePerson, normalize,
     isRated, isHigh, quadrantId, quadrantOf, isRisk, displayName, isEmptyPerson, listedPeople, activePeople,
     unratedPeople, rowStatus, groupByQuadrant, risks, summary, layout, describePerson,
     csvCell, toCSV, mdCell, toMarkdown, escapeHTML, toHTML, tsvCell, toPlainText, slug,
+    IMPORT_FIELDS, readAttitude, unguard, personFromRecord, importPeople,
+    HANDOFF_FROM, HANDOFF_TARGETS, namedPeople, handoffPayload,
   };
 });

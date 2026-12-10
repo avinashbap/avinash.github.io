@@ -95,6 +95,8 @@
       saveTimer = null;
       load(JSON.parse(last.json));
       sampleShowing = true;
+      // Nothing was saved before the import or template: forget its save too.
+      if (last.clearSaved) forgetSaved();
       history.replaceState(null, "", location.pathname + location.search);
       showSampleNote();
     } else {
@@ -109,34 +111,60 @@
   $("add-new").addEventListener("click", () => readItems(true));
 
   // Make the notes replaces the lines; Add new items keeps them and adds
-  // only the items that aren't there yet.
+  // only the items that aren't there yet. While an example is showing, "the
+  // lines" are the user's own saved work (or a fresh list), not the example.
+  // A Fix Version column with one value fills in an empty Version.
   function readItems(addOnly) {
-    const out = N.parseInput($("paste").value, work);
+    const mine = ownWork();
+    const out = N.parseInput($("paste").value, mine);
     showNotes(out.notes);
     if (!out.items.length) return say(out.notes[0] || "Nothing to read.", "warn");
-    if (addOnly && work.items.length) {
-      const res = N.addNewItems(work, out.items);
+    if (addOnly && mine.items.length) {
+      const res = N.addNewItems(mine, out.items);
       if (!res.added) {
         const why = res.duplicates ? `All ${N.count(res.duplicates, "item")} are already in the list.` : `A release can have up to ${N.MAX_ITEMS} lines.`;
         return say(`Nothing new to add. ${why}`, "warn");
       }
-      record(`adding ${N.count(res.added, "item")}`);
-      load(res.work, true);
-      changed();
+      if (out.release && !res.work.version) res.work.version = out.release;
+      bringIn(res.work, `adding ${N.count(res.added, "item")}`, false);
       const skipped = [res.duplicates && `skipped ${N.count(res.duplicates, "item")} already in the list`, res.over && `left out ${res.over} over the limit of ${N.MAX_ITEMS}`].filter(Boolean);
       say(`Added ${N.count(res.added, "new item")}${skipped.length ? `, and ${N.joinList(skipped)}` : ""}. Undo takes them out again.`, "ok");
       const first = $(`line-${res.work.items.length - res.added}`);
       if (first) first.focus();
       return;
     }
-    const had = work.items.length > 0;
-    if (had) record("replacing the lines");
-    const next = N.normalize(work);
+    const had = mine.items.length > 0;
+    const next = N.normalize(mine);
     next.items = out.items;
-    load(next, true);
-    changed();
+    if (out.release && !next.version) next.version = out.release;
+    bringIn(next, "replacing the lines", true);
     say(`Read ${N.count(out.items.length, "item")}. Check each line below.${had ? " Undo brings back the lines you had." : ""}`, "ok");
     $("lines-title").focus();
+  }
+
+  // The user's own work: what's on screen, or the saved work when an
+  // example is showing (a fresh list, dated today, when nothing is saved).
+  function ownWork() {
+    if (!sampleShowing) return work;
+    return N.savedWork(storage) || { ...N.blankWork(), date: N.todayString() };
+  }
+
+  // Puts the read items in place as the user's own work, saved at once, with
+  // an Undo step back to what the user had. When an example is showing,
+  // that's the saved work (kept as a backup when it's replaced); with
+  // nothing saved, Undo brings the example back.
+  function bringIn(next, label, replacing) {
+    flushSave();
+    if (sampleShowing) {
+      const saved = N.savedWork(storage);
+      if (saved && replacing) N.backupWork(storage);
+      pushUndo(label, !saved, saved ? JSON.stringify(saved) : undefined);
+      if (!saved) undoStack[undoStack.length - 1].clearSaved = true;
+      sampleShowing = false;
+    } else if (hasWork()) pushUndo(label, false);
+    load(next, true);
+    changed();
+    saveNow();
   }
 
   // Notes such as "Skipped line 4" get a button that selects that line in
@@ -438,9 +466,9 @@
     renderLines();
   }
 
-  // Shows a sample without saving it.
+  // Shows a sample, dated from today, without saving it.
   function showSample(s) {
-    load(N.fromSample(s));
+    load(N.fromSample(s, N.todayString()));
     $("paste").value = s.input;
     sampleShowing = true;
     showSampleNote();
@@ -526,6 +554,14 @@
     if (saveTimer !== null) saveNow();
   }
 
+  function forgetSaved() {
+    try {
+      if (storage) storage.removeItem(N.STORAGE_KEY);
+    } catch (e) {
+      // Blocked storage has nothing saved to forget.
+    }
+  }
+
   window.addEventListener("pagehide", flushSave);
 
   function showNote(text) {
@@ -567,7 +603,7 @@
   // Start. The note starts visible in the page; hide it first, then show it
   // again when there's something to say. Nothing is painted in between.
   hideNote();
-  const start = N.startingPoint(location.hash, storage, N.SAMPLES, DEFAULT_SAMPLE);
+  const start = N.startingPoint(location.hash, storage, N.SAMPLES, DEFAULT_SAMPLE, N.todayString());
   const sample = start.sampleId && N.SAMPLES.find((s) => s.id === start.sampleId);
   if (sample) showSample(sample);
   else load(start.work);

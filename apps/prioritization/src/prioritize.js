@@ -5,12 +5,19 @@
  *
  * A board is:
  *   { name: "", method: "rice" | "wsjf" | "moscow" | "value-effort",
- *     items: [{ ref, name, reach, impact, confidence, effort,
+ *     items: [{ ref, name, notes, reach, impact, confidence, effort,
  *               value, time, risk, size, moscow }] }
  * Every field except name and moscow holds the text the person typed, so
  * "80%" stays "80%" and a blank stays blank. Numbers are read when scoring.
  * ref is an optional reference such as an issue key ("CP-12") or work item
- * id, kept with the item when it's pasted from a tracker export.
+ * id, kept with the item when it's pasted from a tracker export. notes is
+ * optional too: a line about the item, such as why it was kept, that comes
+ * with pasted rows or another tool's hand-off.
+ *
+ * Hand-offs (see ../shared/handoff.js):
+ *   handoffTo(board, "roadmap" | "sprint-capacity") builds what's sent on.
+ *   mergeHandoff(saved, payload) adds an "Item,Notes" CSV that another tool
+ *   sent here.
  *
  * Runs in the browser (window.Prio) and in Node (require).
  */
@@ -32,6 +39,7 @@
   const LABELS = {
     ref: "Ref",
     name: "Item",
+    notes: "Notes",
     reach: "Reach",
     impact: "Impact",
     confidence: "Confidence %",
@@ -72,10 +80,13 @@
   const METHOD_IDS = Object.keys(METHODS);
 
   // Column names a pasted header row may use. Jira and Azure DevOps exports
-  // name items "Summary" or "Title" and give each one a key or id.
+  // name items "Summary" or "Title" and give each one a key or id; Jira
+  // calls story points "Custom field (Story Points)" or "Story point
+  // estimate", and Azure DevOps "Story Points", "Effort" or "Size".
   const ALIASES = {
-    ref: ["issue key", "key", "id", "issue id", "work item id", "ref", "reference"],
-    name: ["item", "name", "title", "summary", "feature", "request", "story", "backlog item", "task", "idea"],
+    ref: ["issue key", "key", "id", "issue id", "work item id", "ref", "reference", "#"],
+    name: ["item", "name", "title", "summary", "feature", "request", "story", "requirement", "backlog item", "task", "idea"],
+    notes: ["notes", "item notes", "note", "comments", "comment", "remarks", "reason"],
     reach: ["reach", "r"],
     impact: ["impact", "i"],
     confidence: ["confidence", "confidence %", "conf", "c"],
@@ -83,12 +94,18 @@
     value: ["value", "business value", "user-business value", "user business value", "bv"],
     time: ["time criticality", "time", "urgency", "tc"],
     risk: ["risk reduction", "risk reduction or opportunity", "risk reduction / opportunity enablement", "opportunity", "risk", "rr", "rr|oe", "rroe"],
-    size: ["job size", "size", "js", "story points", "points"],
+    size: ["job size", "size", "js", "story points", "story point estimate", "points"],
     moscow: ["moscow", "priority", "category", "must/should/could/won't"],
   };
   // These columns only mean MoSCoW when every value in them is Must, Should,
   // Could or Won't. A tracker's Priority column holds High, Medium or 1, 2, 3.
   const LOOSE_MOSCOW = ["priority", "category"];
+  // Columns this tool's own export adds, worked out from the values. They're
+  // worked out again after an import, so they're left out quietly. Exports
+  // from before the Checks column called it Notes.
+  const WORKED_OUT = ["rank", "score", "group", "quadrant", "checks"];
+
+  const TOOL_ID = "prioritization";
 
   const STORAGE_KEY = "avinashba.prioritization.v1";
   const BACKUP_KEY = STORAGE_KEY + ".backup";
@@ -97,8 +114,10 @@
   // ---------------------------------------------------------------------------
   // Model
 
+  const NOTES_LENGTH = 300;
+
   function blankItem() {
-    return { ref: "", name: "", reach: "", impact: "", confidence: "", effort: "", value: "", time: "", risk: "", size: "", moscow: "" };
+    return { ref: "", name: "", notes: "", reach: "", impact: "", confidence: "", effort: "", value: "", time: "", risk: "", size: "", moscow: "" };
   }
 
   function blankBoard(method) {
@@ -110,6 +129,7 @@
     const out = blankItem();
     out.ref = text(it.ref, 40);
     out.name = text(it.name, 200);
+    out.notes = text(it.notes, NOTES_LENGTH);
     for (const f of FIELDS) out[f] = text(it[f], 20);
     out.moscow = readMoscow(it.moscow) || "";
     return out;
@@ -146,13 +166,14 @@
 
   function setField(board, i, field, value) {
     const b = normalize(board);
-    if (!b.items[i] || !(field === "name" || field === "ref" || field === "moscow" || FIELDS.includes(field))) return b;
-    b.items[i][field] = field === "moscow" ? readMoscow(value) || "" : text(value, field === "name" ? 200 : field === "ref" ? 40 : 20);
+    if (!b.items[i] || !(field === "name" || field === "ref" || field === "notes" || field === "moscow" || FIELDS.includes(field))) return b;
+    const max = { name: 200, ref: 40, notes: NOTES_LENGTH }[field] || 20;
+    b.items[i][field] = field === "moscow" ? readMoscow(value) || "" : text(value, max);
     return b;
   }
 
   function isUsed(item) {
-    return Boolean(item.name || item.ref || FIELDS.some((f) => item[f] !== "") || item.moscow);
+    return Boolean(item.name || item.ref || item.notes || FIELDS.some((f) => item[f] !== "") || item.moscow);
   }
 
   function itemLabel(item, i) {
@@ -162,6 +183,11 @@
   // True when any item carries a reference, so the Ref column is shown.
   function hasRefs(board) {
     return normalize(board).items.some((it) => it.ref);
+  }
+
+  // True when any item has notes, so the Notes column is shown.
+  function hasNotes(board) {
+    return normalize(board).items.some((it) => it.notes);
   }
 
   // Puts pasted items after the items already in the list. Empty rows in the
@@ -456,16 +482,19 @@
   // ---------------------------------------------------------------------------
   // Export
 
+  // The item's own notes go in Notes, next to the item; what the checks
+  // found goes in Checks, at the end.
   function exportRows(board) {
     const b = normalize(board);
     const result = rank(b);
     const fields = METHODS[b.method].fields;
     const refs = hasRefs(b);
-    const head = ["Rank", ...(refs ? [LABELS.ref] : []), "Item", ...fields.map((f) => LABELS[f]), b.method === "moscow" ? "Group" : "Score"];
+    const notes = hasNotes(b);
+    const head = ["Rank", ...(refs ? [LABELS.ref] : []), "Item", ...(notes ? [LABELS.notes] : []), ...fields.map((f) => LABELS[f]), b.method === "moscow" ? "Group" : "Score"];
     if (b.method === "value-effort") head.push("Quadrant");
-    head.push("Notes");
+    head.push("Checks");
     const rows = result.rows.map((r) => {
-      const cells = [r.rank === null ? "" : String(r.rank), ...(refs ? [r.item.ref] : []), r.label, ...fields.map((f) => f === "moscow" ? (r.item.moscow ? MOSCOW_LABEL[r.item.moscow] : "") : r.item[f])];
+      const cells = [r.rank === null ? "" : String(r.rank), ...(refs ? [r.item.ref] : []), r.label, ...(notes ? [r.item.notes] : []), ...fields.map((f) => f === "moscow" ? (r.item.moscow ? MOSCOW_LABEL[r.item.moscow] : "") : r.item[f])];
       cells.push(r.score === null ? "" : b.method === "moscow" ? MOSCOW_LABEL[r.item.moscow] : fmt(r.score));
       if (b.method === "value-effort") cells.push(r.quadrant ? QUADRANTS[r.quadrant].label : "");
       cells.push(rowNotes(r).join(" "));
@@ -577,8 +606,13 @@
     return rows.filter((r) => r.some((x) => x.trim() !== ""));
   }
 
+  // A column name as it's compared with the aliases. Jira names some columns
+  // "Custom field (Story Points)" or "Fix Version/s"; both read as the plain
+  // name.
   function headerKey(cell) {
-    return String(cell).trim().toLowerCase().replace(/[’']/g, "'").replace(/\s+/g, " ").replace(/\s*\(.*\)$/, "");
+    let s = String(cell).replace(/^﻿/, "").trim().toLowerCase().replace(/[’']/g, "'").replace(/\s+/g, " ");
+    s = s.replace(/^custom field\s*\((.*)\)$/, "$1").replace(/\/s\b/g, "").replace(/_+/g, " ");
+    return s.replace(/\s*\(.*\)$/, "").replace(/[\s:*]+$/, "").trim();
   }
 
   function headerField(cell) {
@@ -588,16 +622,36 @@
     return null;
   }
 
+  // The CSV export puts an apostrophe before a value starting with =, +, -
+  // or @, so a spreadsheet doesn't run it. Reading the CSV back takes it off.
+  function unguard(v) {
+    const s = String(v == null ? "" : v);
+    return /^'[=+\-@]/.test(s) ? s.slice(1) : s;
+  }
+
   // Reads pasted rows. With a header row the columns are matched by name;
   // without one, the columns are taken as the item name followed by the
   // current method's fields in order.
   function importItems(input, method) {
     const m = METHODS[method] ? method : "rice";
-    const rows = parseDelimited(input);
+    const rows = parseDelimited(input).map((r) => r.map(unguard));
     const notes = [];
     if (!rows.length) return { items: null, notes: ["There's nothing to import. Paste rows copied from a spreadsheet."] };
+    const keys = rows[0].map(headerKey);
     const mapped = rows[0].map(headerField);
-    const hasHeader = mapped.includes("name") || mapped.filter(Boolean).length >= 2;
+    // This tool's own export starts with Rank.
+    const own = keys[0] === "rank" && (keys.includes("score") || keys.includes("group"));
+    const worked = keys.map((k) => own && WORKED_OUT.includes(k));
+    // An export from before the Checks column called that column Notes.
+    if (own && !keys.includes("checks")) {
+      keys.forEach((k, i) => {
+        if (k === "notes") {
+          worked[i] = true;
+          mapped[i] = null;
+        }
+      });
+    }
+    const hasHeader = own || mapped.includes("name") || mapped.filter(Boolean).length >= 2;
     let columns;
     let body;
     if (hasHeader) {
@@ -613,13 +667,16 @@
         loose.push(i);
       });
       if (!columns.includes("name")) {
-        const free = columns.findIndex((f, i) => f === null && !loose.includes(i));
+        const free = columns.findIndex((f, i) => f === null && !loose.includes(i) && !worked[i]);
         columns[free === -1 ? 0 : free] = "name";
       }
+      const workedOut = [];
       rows[0].forEach((h, i) => {
-        if (loose.includes(i) && columns[i] === undefined) notes.push(`The column “${String(h).trim()}” holds values such as “${firstValue(body, i)}”, not Must, Should, Could or Won't, so it was left out.`);
+        if (worked[i] && !columns[i]) workedOut.push(String(h).trim());
+        else if (loose.includes(i) && columns[i] === undefined) notes.push(`The column “${String(h).trim()}” holds values such as “${firstValue(body, i)}”, not Must, Should, Could or Won't, so it was left out.`);
         else if (!columns[i] && String(h).trim()) notes.push(`The column “${String(h).trim()}” wasn't recognised, so it was left out.`);
       });
+      if (workedOut.length) notes.push(`${joinList(workedOut)} ${workedOut.length === 1 ? "is" : "are"} worked out again here, so ${workedOut.length === 1 ? "that column was" : "those columns were"} left out.`);
     } else {
       columns = ["name", ...METHODS[m].fields];
       body = rows;
@@ -644,6 +701,103 @@
   function firstValue(body, i) {
     const r = body.find((row) => String(row[i] == null ? "" : row[i]).trim() && !readMoscow(String(row[i]).trim()));
     return r ? String(r[i]).trim() : "";
+  }
+
+  // ---------------------------------------------------------------------------
+  // Hand-offs to and from other tools
+
+  // The CSV a hand-off carries. It goes straight to another tool, not to a
+  // spreadsheet, so values aren't guarded with an apostrophe.
+  function plainCSV(rows) {
+    const cell = (v) => {
+      const s = String(v == null ? "" : v);
+      return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    };
+    return rows.map((r) => r.map(cell).join(",")).join("\r\n") + "\r\n";
+  }
+
+  // Where each ranked item goes on a Now, Next, Later roadmap. With MoSCoW:
+  // Must is Now, Should is Next, Could is Later and Won't is left out. With
+  // a score: the top third of the ranks is Now, the next third Next and the
+  // rest Later; items that share a rank stay together, and items not ranked
+  // yet go to Later.
+  function roadmapColumns(board) {
+    const b = normalize(board);
+    const result = rank(b);
+    const out = [];
+    let left = 0;
+    const n = result.scored;
+    const nowTo = Math.ceil(n / 3);
+    const nextTo = Math.ceil((2 * n) / 3);
+    for (const r of result.rows) {
+      let column;
+      if (b.method === "moscow") {
+        if (r.item.moscow === "wont") {
+          left++;
+          continue;
+        }
+        column = { must: "Now", should: "Next" }[r.item.moscow] || "Later";
+      } else {
+        column = r.rank === null ? "Later" : r.rank <= nowTo ? "Now" : r.rank <= nextTo ? "Next" : "Later";
+      }
+      out.push({ label: r.label, column });
+    }
+    return { items: out, left };
+  }
+
+  // The points a sprint plan gets for an item: its job size with WSJF, its
+  // effort with the other methods, or the other one when that's blank. Only
+  // a number is sent.
+  function sprintPoints(item, method) {
+    const order = method === "wsjf" ? ["size", "effort"] : ["effort", "size"];
+    for (const f of order) {
+      const n = readNumber(item[f]);
+      if (n !== null && !Number.isNaN(n) && n >= 0) return String(n);
+    }
+    return "";
+  }
+
+  // What's sent to another tool, in rank order:
+  //   roadmap          "Item,Column,Theme,Outcome" (Theme and Outcome blank)
+  //   sprint-capacity  "Story,Points"
+  // Won't have items are left out of both. Returns { count, left, payload },
+  // with payload null when there's nothing to send.
+  function handoffTo(board, to) {
+    const b = normalize(board);
+    const data = { title: b.name };
+    if (to === "roadmap") {
+      const { items, left } = roadmapColumns(b);
+      const text = plainCSV([["Item", "Column", "Theme", "Outcome"], ...items.map((x) => [x.label, x.column, "", ""])]);
+      return { count: items.length, left, payload: items.length ? { from: TOOL_ID, to, label: count(items.length, "item"), format: "csv", text, data } : null };
+    }
+    if (to === "sprint-capacity") {
+      const all = rank(b).rows;
+      const rows = all.filter((r) => !(b.method === "moscow" && r.item.moscow === "wont"));
+      const left = all.length - rows.length;
+      const text = plainCSV([["Story", "Points"], ...rows.map((r) => [r.label, sprintPoints(r.item, b.method)])]);
+      return { count: rows.length, left, payload: rows.length ? { from: TOOL_ID, to, label: count(rows.length, "story"), format: "csv", text, data } : null };
+    }
+    return { count: 0, left: 0, payload: null };
+  }
+
+  // Adds the items another tool sent (format "csv", such as "Item,Notes")
+  // to the saved backlog. When nothing is saved, or only a blank backlog
+  // is, the items become the whole backlog, named after the sender's title.
+  // Returns { board, added, dropped, fresh }, or null when the payload
+  // isn't one this tool reads.
+  function mergeHandoff(saved, payload) {
+    if (!isObject(payload) || payload.format !== "csv") return null;
+    const fresh = !saved || isBlankWork(saved);
+    const base = normalize(saved || blankBoard());
+    const out = importItems(payload.text, base.method);
+    if (!out.items) return { board: base, added: 0, dropped: 0, fresh };
+    if (fresh) {
+      const title = isObject(payload.data) && typeof payload.data.title === "string" ? payload.data.title : "";
+      base.name = base.name || text(title, 200);
+      base.items = [];
+    }
+    const next = appendItems(base, out.items);
+    return { board: next.board, added: next.added, dropped: next.dropped, fresh };
   }
 
   // ---------------------------------------------------------------------------
@@ -780,12 +934,13 @@
   }
 
   return {
-    FIELDS, IMPACTS, FIBONACCI, MOSCOW, MOSCOW_LABEL, MUST_LIMIT, MAX_ITEMS, LABELS, METHODS, METHOD_IDS, QUADRANTS,
+    FIELDS, IMPACTS, FIBONACCI, MOSCOW, MOSCOW_LABEL, MUST_LIMIT, MAX_ITEMS, LABELS, METHODS, METHOD_IDS, QUADRANTS, TOOL_ID,
     STORAGE_KEY, BACKUP_KEY, STORAGE_VERSION,
-    blankItem, blankBoard, normalize, normalizeItem, addItem, removeItem, moveItem, setField, isUsed, itemLabel, hasRefs, appendItems,
+    blankItem, blankBoard, normalize, normalizeItem, addItem, removeItem, moveItem, setField, isUsed, itemLabel, hasRefs, hasNotes, appendItems,
     readNumber, readConfidence, confidenceScale, readMoscow,
     scoreItem, rank, moscowCheck, quadrants, quadrantFor, chartLayout, summaryLine,
-    exportRows, toCSV, toTSV, toHTML, esc, toMarkdown, parseDelimited, headerField, importItems,
+    exportRows, toCSV, toTSV, toHTML, esc, toMarkdown, parseDelimited, headerKey, headerField, unguard, importItems,
+    plainCSV, roadmapColumns, sprintPoints, handoffTo, mergeHandoff,
     openStorage, serializeWork, parseWork, loadWork, saveWork, isBlankWork, backupWork, startingPoint,
     median, fmt, pct, joinList,
   };

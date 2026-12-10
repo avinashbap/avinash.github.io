@@ -89,8 +89,14 @@
     }
   }
 
+  // The backlog CSV's target is a preference, not work, so it's left out.
   function isBlankWork(work) {
-    return JSON.stringify(C.normalize(work)) === JSON.stringify(C.blankWork());
+    const plain = (w) => {
+      const n = C.normalize(w);
+      delete n.backlog;
+      return JSON.stringify(n);
+    };
+    return plain(work) === plain(C.blankWork());
   }
 
   function savedWork(storage) {

@@ -129,7 +129,9 @@
   $("paste-add").addEventListener("click", () => importPasted(true));
 
   // Replace swaps the list for the pasted rows; Add puts them after the
-  // items already there. Either way Undo brings back the list as it was.
+  // items already there and never removes any. An example on screen isn't
+  // the person's list, so the rows start a list of their own instead of
+  // joining it. Either way Undo brings back what was there.
   function importPasted(add) {
     const out = P.importItems($("paste").value, board.method);
     if (!out.items) {
@@ -138,22 +140,28 @@
       return;
     }
     const had = hasWork();
+    const wasSample = showingSample;
     if (had) record(add ? "adding the pasted rows" : "replacing the list");
+    const kept = adoptSample(true);
+    const base = wasSample ? P.blankBoard(board.method) : board;
     let message;
     if (add) {
-      const next = P.appendItems(board, out.items);
+      const next = P.appendItems(base, out.items);
       load(next.board);
       if (next.dropped) out.notes.push(`${count(next.dropped, "row")} didn't fit: a backlog can have up to ${P.MAX_ITEMS} items.`);
-      message = `Added ${count(next.added, "item")} to the list.`;
+      message = `Added ${count(next.added, "item")}.`;
     } else {
-      load({ name: board.name, method: board.method, items: out.items });
-      message = `Imported ${count(out.items.length, "item")}.`;
+      load({ name: base.name, method: board.method, items: out.items });
+      message = `Replaced the list with ${count(out.items.length, "item")}.`;
     }
+    if (kept) message += " Your earlier work is kept: Undo brings it back.";
+    else if (had) message += add && !wasSample ? " Undo takes them out again." : " Undo brings back what you had.";
     showNotes(out.notes);
     $("paste").value = "";
     togglePaste(false);
-    say(`${message}${had ? " Undo brings back the list you had." : ""}`, "ok");
     changed();
+    saveNow();
+    say(message, "ok");
   }
 
   function showNotes(notes) {
@@ -198,6 +206,7 @@
   function renderTable() {
     const fields = P.METHODS[board.method].fields;
     const refs = P.hasRefs(board);
+    const notes = P.hasNotes(board);
     for (const radio of document.querySelectorAll('input[name="method"]')) radio.checked = radio.value === board.method;
     $("method-hint").textContent = HINTS[board.method];
     const table = $("items");
@@ -205,6 +214,7 @@
     const head = h("thead", null, h("tr", null,
       refs ? h("th", { scope: "col" }, "Ref") : null,
       h("th", { scope: "col", class: "item-col" }, "Item"),
+      notes ? h("th", { scope: "col", class: "notes-col" }, "Notes") : null,
       ...fields.map((f) => h("th", { scope: "col", class: "field-col" }, colLabel(f))),
       h("th", { scope: "col" }, h("span", { class: "visually-hidden" }, "Row actions"))));
     const body = h("tbody", null);
@@ -227,6 +237,16 @@
         row.append(h("td", null, ref));
       }
       row.append(h("th", { scope: "row" }, name));
+      // Notes come with pasted rows or another tool's hand-off.
+      if (notes) {
+        const note = h("input", { type: "text", class: "notes-input", id: `item-${i}-notes`, autocomplete: "off", "aria-label": `Notes for item ${i + 1}`, placeholder: "Notes" });
+        note.value = item.notes;
+        note.addEventListener("input", () => {
+          board.items[i].notes = note.value;
+          edited();
+        });
+        row.append(h("td", null, note));
+      }
       for (const f of fields) {
         let input;
         if (f === "moscow") {
@@ -444,6 +464,38 @@
 
   function renderExport() {
     $("export").value = $("format").value === "md" ? P.toMarkdown(board) : P.toCSV(board);
+    renderHandoff();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Next step: send the ranked items to the roadmap or the sprint planner
+
+  const SEND = { "send-roadmap": "roadmap", "send-sprint": "sprint-capacity" };
+
+  function renderHandoff() {
+    const roadmap = P.handoffTo(board, "roadmap");
+    const sprint = P.handoffTo(board, "sprint-capacity");
+    $("send-roadmap").disabled = !roadmap.payload;
+    $("send-sprint").disabled = !sprint.payload;
+    let hint = "";
+    if (!sprint.payload) hint = "Add an item to send it on.";
+    else if (!roadmap.payload) hint = "Every item is Won't have this time, so there's nothing for the roadmap.";
+    else if (board.method === "moscow") hint = roadmap.left ? `Must goes to Now, Should to Next and Could to Later. ${count(roadmap.left, "Won't have item")} ${roadmap.left === 1 ? "stays" : "stay"} here.` : "Must goes to Now, Should to Next and Could to Later.";
+    else if (!result.scored) hint = "Nothing is ranked yet, so every item would go to Later. Fill in the values first.";
+    else hint = "The top third of the ranking goes to Now, the next third to Next and the rest to Later.";
+    $("handoff-hint").textContent = hint;
+  }
+
+  for (const [id, to] of Object.entries(SEND)) {
+    $(id).addEventListener("click", () => {
+      const out = P.handoffTo(board, to);
+      if (!out.payload) return;
+      flushSave();
+      const AH = window.AvinashHandoff;
+      if (!AH || !AH.send(out.payload)) {
+        say("This browser is blocking storage, so the items can't be sent. Download the CSV and paste it into the other tool instead.", "warn");
+      }
+    });
   }
 
   $("format").addEventListener("change", renderExport);
@@ -651,11 +703,32 @@
   // ---------------------------------------------------------------------------
   // Start. The note starts visible in the page; hide it first, then show it
   // again when there's something to say. Nothing is painted in between.
+  //
+  // Another tool may have sent items here (#from=<tool>). They're added to
+  // the saved backlog, or become the backlog when nothing is saved, with an
+  // Undo step that takes them out again.
   hideNote();
+  const incoming = window.AvinashHandoff ? window.AvinashHandoff.receive(P.TOOL_ID) : null;
   const start = P.startingPoint(location.hash, storage, P.SAMPLES, DEFAULT_SAMPLE);
-  load(start.board);
-  if (start.from === "example" || start.from === "link") {
-    showingSample = true;
-    showSampleNote();
-  } else if (start.from === "saved") showNote(NOTE.saved);
+  const got = incoming ? P.mergeHandoff(start.from === "saved" ? start.board : null, incoming) : null;
+  if (got && got.added) {
+    const before = start.from === "saved" ? start.board : P.blankBoard();
+    pushUndo(`bringing in the items from ${toolName(incoming.from)}`, JSON.stringify(before), false);
+    load(got.board);
+    saveNow();
+    const extra = got.dropped ? ` ${count(got.dropped, "item")} didn't fit: a backlog can have up to ${P.MAX_ITEMS} items.` : "";
+    say(`Brought in ${count(got.added, "item")} from ${toolName(incoming.from)}.${extra} Undo takes them out again.`, "ok");
+  } else {
+    load(start.board);
+    if (start.from === "example" || start.from === "link") {
+      showingSample = true;
+      showSampleNote();
+    } else if (start.from === "saved") showNote(NOTE.saved);
+    if (incoming) say(`Nothing came in from ${toolName(incoming.from)}: it sent no items this tool can read.`, "warn");
+  }
+
+  function toolName(id) {
+    const names = window.AvinashHandoff ? window.AvinashHandoff.TOOL_NAMES : {};
+    return names[id] || "another tool";
+  }
 })();

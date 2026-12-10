@@ -99,11 +99,15 @@
     <label for="paste">Rows copied from a spreadsheet, or CSV</label>
     <p class="hint" id="paste-hint">One row each: the id, then the text. For stories, tests, designs and releases, a third column can list
       the requirement ids it traces to, such as <code>REQ-1; REQ-2</code>. A single column works too, as <code>REQ-1: text</code>, or just the text.
-      A header row is skipped. An id that's already there gets the new text; a row with no id is added with the next free id.</p>
+      A header row names the columns, including Jira's Issue key, Summary and Epic Link, and Azure DevOps's ID, Title and Parent.
+      This matrix's own CSV, one row per requirement with its stories and tests, comes back whole, links and all.
+      An id that's already there gets the new text; a row with no id is added with the next free id.</p>
     <textarea id="paste" spellcheck="false" autocomplete="off" autocapitalize="off" aria-describedby="paste-hint"
       placeholder="REQ-1&#9;A customer can create an account"></textarea>
     <div class="toolbar">
       <button type="button" id="paste-import" class="primary">Add these rows</button>
+      <button type="button" id="paste-open">Open a CSV file</button>
+      <input type="file" id="paste-file" accept=".csv,.tsv,.txt" hidden tabindex="-1">
       <button type="button" id="paste-cancel">Cancel</button>
     </div>
   </div>
@@ -351,6 +355,7 @@
   </div>
 </footer>
 
+<script src="../shared/import.js"></script>
 <script src="src/trace.js"></script>
 <script src="src/samples.js"></script>
 <script src="src/storage.js"></script>

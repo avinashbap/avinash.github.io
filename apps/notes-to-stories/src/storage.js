@@ -5,7 +5,8 @@
  * missing, full or blocked, and the tool must then work without saving.
  *
  * What's stored, under STORAGE_KEY, is JSON:
- *   { version: 1, work: { title, notes, roles, items } }
+ *   { version: 1, work: { title, notes, roles, items, backlog } }
+ * backlog is the tool the backlog CSV is for: "jira" or "azure-devops".
  * BACKUP_KEY holds the same shape: the work that was saved before a sample
  * was edited and so became the saved work.
  *
@@ -24,6 +25,9 @@
  *   keepEarlierWork(storage)         copies non-blank saved work to BACKUP_KEY and returns it
  *   sameWork(a, b)                   true when two works hold the same things (ids aside)
  *   isSampleLink(hash)               true for "#sample=<id>"
+ *   mergeNotes(work, text, title)    { work, added, items }: note lines handed
+ *                                    over by another tool, added after the
+ *                                    notes and sorted into items
  *   startingPoint(hash, storage, samples, defaultId)
  *       { from: "link" | "saved" | "empty" | "example", work, sampleId }
  *
@@ -40,8 +44,10 @@
   const STORAGE_VERSION = 1;
   const FIELDS = ["id", "type", "text", "role", "goal", "benefit", "owner"];
 
+  const TARGETS = ["jira", "azure-devops"];
+
   function blankWork() {
-    return { title: "", notes: "", roles: N.DEFAULT_ROLES.join(", "), items: [] };
+    return { title: "", notes: "", roles: N.DEFAULT_ROLES.join(", "), items: [], backlog: "jira" };
   }
 
   function str(v) {
@@ -57,7 +63,10 @@
       if (!out.id) out.id = `i${i + 1}`;
       return out;
     });
-    return { title: str(w.title), notes: str(w.notes), roles: typeof w.roles === "string" ? w.roles : blankWork().roles, items };
+    return {
+      title: str(w.title), notes: str(w.notes), roles: typeof w.roles === "string" ? w.roles : blankWork().roles, items,
+      backlog: TARGETS.includes(w.backlog) ? w.backlog : "jira",
+    };
   }
 
   function workFromSample(sample) {
@@ -122,8 +131,14 @@
     }
   }
 
+  // The backlog CSV's target is a preference, not work, so it's left out.
   function isBlankWork(work) {
-    return JSON.stringify(normalizeWork(work)) === JSON.stringify(normalizeWork(blankWork()));
+    const plain = (w) => {
+      const n = normalizeWork(w);
+      delete n.backlog;
+      return JSON.stringify(n);
+    };
+    return plain(work) === plain(blankWork());
   }
 
   function savedWork(storage) {
@@ -172,6 +187,28 @@
     return { from: "empty", work: blankWork(), sampleId: null };
   }
 
+  // Note lines from another tool, such as the notes typed in Interview
+  // Question Builder, go after the notes already there, and the meeting name
+  // fills an empty title. The new lines are sorted into items added after
+  // the ones there, so edits to those items are kept. When there are no
+  // items yet, all the notes are sorted.
+  function mergeNotes(work, text, title) {
+    const w = normalizeWork(work);
+    const add = String(text == null ? "" : text).replace(/\r\n?/g, "\n").split("\n")
+      .map((l) => l.replace(/\s+$/, "")).filter((l) => l.trim()).join("\n");
+    const added = N.splitLines(add).length;
+    if (!added) return { work: w, added: 0, items: 0 };
+    const roles = N.parseRoles(w.roles);
+    const sortAll = !w.items.length;
+    w.notes = w.notes.trim() ? `${w.notes.replace(/\s+$/, "")}\n\n${add}` : add;
+    if (!w.title.trim() && typeof title === "string" && title.trim()) w.title = title.replace(/\s+/g, " ").trim();
+    const fresh = N.parseNotes(sortAll ? w.notes : add, roles.length ? roles : N.DEFAULT_ROLES);
+    let next = w.items.reduce((m, it) => Math.max(m, Number(String(it.id).replace(/^i/, "")) || 0), 0);
+    for (const it of fresh) it.id = `i${++next}`;
+    w.items = w.items.concat(fresh);
+    return { work: w, added, items: fresh.length };
+  }
+
   function isObject(x) {
     return x !== null && typeof x === "object" && !Array.isArray(x);
   }
@@ -180,6 +217,6 @@
     STORAGE_KEY, BACKUP_KEY, STORAGE_VERSION,
     blankWork, normalizeWork, workFromSample,
     openStorage, serializeWork, parseWork, loadWork, saveWork, isBlankWork,
-    savedWork, keepEarlierWork, sameWork, isSampleLink, startingPoint,
+    savedWork, keepEarlierWork, sameWork, isSampleLink, startingPoint, mergeNotes,
   };
 });

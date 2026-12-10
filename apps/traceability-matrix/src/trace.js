@@ -13,12 +13,23 @@
  * Links name ids, so renaming an id goes through renameRequirement or
  * renameItem, which carry its links along.
  *
+ * The import reads the column names Jira and Azure DevOps use, with
+ * ../shared/import.js (loaded first in the page, required in Node).
+ *
  * Runs in the browser (window.Trace) and in Node (require).
  */
 (function (root, factory) {
-  if (typeof module === "object" && module.exports) module.exports = factory();
-  else root.Trace = Object.assign(root.Trace || {}, factory());
-})(typeof self !== "undefined" ? self : this, function () {
+  if (typeof module === "object" && module.exports) module.exports = factory(need("../../shared/import.js"));
+  else root.Trace = Object.assign(root.Trace || {}, factory(root.AvinashImport || null));
+
+  function need(path) {
+    try {
+      return require(path);
+    } catch (e) {
+      return null;
+    }
+  }
+})(typeof self !== "undefined" ? self : this, function (Imp) {
   "use strict";
 
   const KINDS = ["story", "test", "design", "release"];
@@ -285,16 +296,28 @@
   // ---------------------------------------------------------------------------
   // Export
 
-  function exportRows(m) {
+  const ORPHAN_TEXT = "(traces to no requirement)";
+
+  // The rows of the exports. withText (the CSV) puts each linked item on a
+  // line of its own with its text, "US-1: Sign up with email", so the CSV
+  // can be opened again without losing anything. The other exports list
+  // the ids, separated by semicolons.
+  function exportRows(m, withText) {
     const a = analyze(m);
     const header = ["Requirement ID", "Requirement", ...a.kinds.map((k) => KIND_INFO[k].column), "Status"];
-    const body = a.rows.map((r) => [r.id, r.text, ...a.kinds.map((k) => r.linked[k].join("; ")), STATUS_LABEL[r.status]]);
+    const cell = (k, ids) => (withText ? ids.map((id) => itemLine(m, k, id)).join("\n") : ids.join("; "));
+    const body = a.rows.map((r) => [r.id, r.text, ...a.kinds.map((k) => cell(k, r.linked[k])), STATUS_LABEL[r.status]]);
     for (const k of a.kinds) {
       for (const id of a.orphans[k]) {
-        body.push(["", "(traces to no requirement)", ...a.kinds.map((x) => (x === k ? id : "")), "Orphan"]);
+        body.push(["", ORPHAN_TEXT, ...a.kinds.map((x) => (x === k ? cell(k, [id]) : "")), "Orphan"]);
       }
     }
     return { header, body, analysis: a };
+  }
+
+  function itemLine(m, kind, id) {
+    const item = m.items[kind].find((i) => sameId(i.id, id));
+    return item && item.text ? `${id}: ${item.text}` : id;
   }
 
   function csvCell(v) {
@@ -305,7 +328,7 @@
   }
 
   function toCSV(m) {
-    const { header, body } = exportRows(m);
+    const { header, body } = exportRows(m, true);
     return [header, ...body].map((row) => row.map(csvCell).join(",")).join("\r\n") + "\r\n";
   }
 
@@ -416,17 +439,55 @@
   const HEADER_WORDS = /^(#|no\.?|key|id|ref|reference|issue key|work item id|title|summary|(requirement|req|story|user story|test|test case|design|release)s?( id| key| no\.?)?)$/i;
   const INLINE_ID = /^([A-Za-z][\w.]*[-_.]?\d+[\w.]*)\s*[:\-–]\s*(.+)$/;
 
+  // A cell that starts with = + - or @ gets an apostrophe in the CSV, so a
+  // spreadsheet doesn't run it as a formula. It comes off again here.
+  function unguard(cell) {
+    const s = String(cell == null ? "" : cell).trim();
+    return /^'[=+\-@]/.test(s) ? s.slice(1) : s;
+  }
+
+  // The columns of a list of requirements, stories, tests, designs or
+  // releases, as the shared import matches them to a header row: the id,
+  // the text, and (not for requirements) the requirement ids it traces to.
+  // Each also answers to the usual Jira and Azure DevOps names: Issue key or
+  // ID, Summary or Title, and Epic Link or Parent.
+  function listFields(kind) {
+    const words = kind === "requirement"
+      ? ["requirement", "requirements", "requirement text"]
+      : [KIND_INFO[kind].one, KIND_INFO[kind].many, KIND_INFO[kind].column.toLowerCase(), ...(kind === "story" ? ["story", "stories"] : kind === "test" ? ["test case", "test cases"] : [])];
+    const fields = [
+      { key: "id", label: "ID", aliases: ["requirement id", "req id", "story id", "user story id", "test id", "test case id", "design id", "release id", "number", "no"] },
+      { key: "text", label: "Text", aliases: ["title", "summary", "name", ...words, "description", "details"] },
+    ];
+    if (kind !== "requirement") {
+      fields.push({ key: "traces", label: "Traces to", aliases: ["trace to", "traces", "requirement ids", "requirement id", "requirements", "requirement", "req ids", "covers", "linked requirements", "epic link", "parent key", "parent link", "parent", "parent id"] });
+    }
+    return fields;
+  }
+
   // Reads pasted lines into entries: { rows: [{ id, text, traces: [] }], notes }.
-  // Columns: id, text, and optionally the requirement ids it traces to.
-  // A single column is read as "ID: text", or as text that gets a new id.
-  // existing is the list the rows are going into: a row without an id gets
-  // the next id free in that list and in the paste, so it's added as a new
-  // entry instead of replacing the text of one already there.
+  // A header row names the columns (see listFields), in any order. Without
+  // one the columns are: id, text, and optionally the requirement ids it
+  // traces to. A single column is read as "ID: text", or as text that gets
+  // a new id. existing is the list the rows are going into: a row without
+  // an id gets the next id free in that list and in the paste, so it's
+  // added as a new entry instead of replacing the text of one already there.
   function parseEntries(text, kind, existing) {
-    const rows = parseDelimited(text);
+    const rows = parseDelimited(text).map((r) => r.map(unguard));
     const notes = [];
-    if (rows.length && HEADER_WORDS.test(rows[0][0])) rows.shift();
+    const fields = listFields(kind);
+    const guess = Imp && rows.length ? Imp.guessColumns(rows[0], fields) : null;
+    const named = guess && guess.hasHeader && (guess.map.id >= 0 || guess.map.text >= 0) ? guess.map : null;
+    const at = (cells, col) => (col >= 0 ? cells[col] || "" : "");
+    if (named || (rows.length && HEADER_WORDS.test(rows[0][0]))) rows.shift();
     const read = rows.map((cells) => {
+      if (named) {
+        return {
+          id: cleanId(at(cells, named.id)),
+          text: cleanText(at(cells, named.text)),
+          traces: kind !== "requirement" && named.traces >= 0 ? splitIds(at(cells, named.traces)) : [],
+        };
+      }
       let id = "";
       let body = "";
       let traces = [];
@@ -448,6 +509,7 @@
     for (const e of read) if (e.id) taken.push({ id: e.id });
     const out = [];
     for (const e of read) {
+      if (!e.id && !e.text) continue;
       if (!e.id) {
         e.id = nextId(taken, prefix);
         taken.push({ id: e.id });
@@ -495,6 +557,107 @@
     return { matrix: out, added, updated, notes };
   }
 
+  // ---------------------------------------------------------------------------
+  // A whole matrix, one row per requirement: this tool's own CSV, or a
+  // spreadsheet laid out the same way. The link columns hold ids, separated
+  // by semicolons or commas, or one item a line as "US-1: text".
+
+  const MATRIX_FIELDS = [
+    { key: "id", label: "Requirement ID", aliases: ["req id", "requirement key", "requirement no", "req no"] },
+    { key: "text", label: "Requirement", aliases: ["requirement text", "requirements", "title", "summary", "name", "description"] },
+    { key: "story", label: "User stories", aliases: ["user story", "stories", "story", "story ids", "user story ids", "linked stories"] },
+    { key: "test", label: "Tests", aliases: ["test", "test cases", "test case", "test ids", "linked tests"] },
+    { key: "design", label: "Designs", aliases: ["design", "design ids", "wireframes", "mockups"] },
+    { key: "release", label: "Releases", aliases: ["release", "target release"] },
+    { key: "status", label: "Status" },
+  ];
+
+  // The rows and column map when the text is a whole matrix, or null. It
+  // is when the header names a requirement column and a story, test or
+  // design column (or Releases), and either the rows go to requirements or
+  // the header has this tool's own "Requirement ID".
+  function matrixColumns(text, kind) {
+    if (!Imp) return null;
+    const rows = parseDelimited(text);
+    if (!rows.length) return null;
+    const guess = Imp.guessColumns(rows[0], MATRIX_FIELDS);
+    if (!guess.hasHeader) return null;
+    const map = guess.map;
+    const keys = rows[0].map((c) => Imp.headerKey(c));
+    const links = map.story >= 0 || map.test >= 0 || map.design >= 0 || (map.release >= 0 && keys[map.release] === "releases");
+    const ours = keys.includes("requirement id");
+    if (!links || (map.id < 0 && map.text < 0) || (kind !== "requirement" && !ours)) return null;
+    return { rows, map };
+  }
+
+  function isMatrixTable(text, kind) {
+    return Boolean(matrixColumns(text, kind || "requirement"));
+  }
+
+  // One link cell: { id, text } per item.
+  function readLinkCell(cell) {
+    const out = [];
+    for (const line of unguard(cell).split(/\r\n|\r|\n/)) {
+      const l = line.trim();
+      if (!l) continue;
+      const named = l.match(/^([^:;,]{1,40}?)\s*:(?:\s+(.*))?$/);
+      if (named) out.push({ id: cleanId(named[1]), text: cleanText(named[2] || "") });
+      else for (const id of splitIds(l)) out.push({ id, text: "" });
+    }
+    return out.filter((x) => x.id);
+  }
+
+  // Adds a whole matrix table to m: requirements, the items in the link
+  // columns and the links between them. Ids already there keep their links
+  // and take the new text when the table has one; nothing is removed. A
+  // row with no requirement id gets the next free one, unless it's an
+  // orphan row, which only lists items. Columns for designs or releases
+  // switch those on. Returns { matrix, added, updated, links } or null when
+  // the text isn't a matrix; added and updated count per kind.
+  function importMatrixTable(m, text, kind) {
+    const found = matrixColumns(text, kind || "requirement");
+    if (!found) return null;
+    const { rows, map } = found;
+    const out = normalize(m);
+    const kinds = KINDS.filter((k) => map[k] >= 0);
+    const added = { requirement: 0, story: 0, test: 0, design: 0, release: 0 };
+    const updated = { requirement: 0, story: 0, test: 0, design: 0, release: 0 };
+    let links = 0;
+    for (const k of kinds) if (OPTIONAL_KINDS.includes(k)) out.extras[k] = true;
+    const put = (which, list, prefix, id, body) => {
+      let entry = list.find((x) => sameId(x.id, id));
+      if (entry) {
+        if (body && entry.text !== body) {
+          entry.text = body;
+          updated[which]++;
+        }
+        return entry;
+      }
+      entry = { id: id || nextId(list, prefix), text: body };
+      list.push(entry);
+      added[which]++;
+      return entry;
+    };
+    const cell = (cells, col) => (col >= 0 ? unguard(cells[col]) : "");
+    for (const cells of rows.slice(1)) {
+      if (!cells.some((c) => c !== "")) continue;
+      const id = cleanId(cell(cells, map.id));
+      const body = cleanText(cell(cells, map.text));
+      const orphan = !id && (body === ORPHAN_TEXT || /^orphan$/i.test(cell(cells, map.status)));
+      const req = orphan || (!id && !body) ? null : put("requirement", out.requirements, REQ_PREFIX, id, body);
+      for (const k of kinds) {
+        for (const it of readLinkCell(cells[map[k]])) {
+          const item = put(k, out.items[k], KIND_INFO[k].prefix, it.id, it.text);
+          if (req && !isLinked(out, req.id, k, item.id)) {
+            out.links.push({ req: req.id, kind: k, item: item.id });
+            links++;
+          }
+        }
+      }
+    }
+    return { matrix: normalize(out), added, updated, links };
+  }
+
   function clone(m) {
     return JSON.parse(JSON.stringify(m));
   }
@@ -506,6 +669,7 @@
     nextId, addEntry, removeEntry, renameEntry, setText, moveEntry,
     analyze, filterRows, summaryLine, percentOf,
     exportRows, csvCell, toCSV, toMarkdown, tsvCell, toTSV, escapeHTML, toHTML,
-    parseDelimited, parseEntries, importEntries, splitIds,
+    parseDelimited, parseEntries, importEntries, splitIds, listFields, unguard,
+    MATRIX_FIELDS, ORPHAN_TEXT, isMatrixTable, readLinkCell, importMatrixTable,
   };
 });

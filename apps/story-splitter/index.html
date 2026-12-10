@@ -57,7 +57,7 @@
     <ol class="how-to" aria-label="How to use it">
       <li><strong>Paste your story.</strong> Use the As a / I want / So that form, and add the acceptance criteria and any notes.</li>
       <li><strong>Review the smaller stories.</strong> Each one says which pattern found it and why. Keep, edit or drop each one, and add your own.</li>
-      <li><strong>Watch the warnings.</strong> Then copy or download the stories you kept as Markdown or CSV, or print them.</li>
+      <li><strong>Watch the warnings.</strong> Then copy or download the stories you kept as Markdown or CSV, or print them. Write criteria sends a kept story to Acceptance Criteria Generator.</li>
     </ol>
     <p class="privacy" id="privacy">
       <strong>Your data stays on your computer.</strong>
@@ -128,13 +128,21 @@
 
   <section class="block" aria-labelledby="export-title">
     <h2 id="export-title"><span class="step">3</span> Export</h2>
-    <p class="hint">Only the stories you keep are numbered. Dropped ones are listed at the end of the Markdown. Copy formatted copies the kept stories as a table for Word, Outlook, Confluence, Jira or Teams, and pastes into columns in Excel.</p>
+    <p class="hint">Only the stories you keep are numbered. Dropped ones are listed at the end of the Markdown. The backlog CSV has a story per kept story, with the original story as its parent, for the CSV import in Jira or Azure DevOps. Copy formatted copies the kept stories as a table for Word, Outlook, Confluence, Jira or Teams, and pastes into columns in Excel.</p>
     <div class="toolbar export-tools">
       <label for="format">Format</label>
       <select id="format">
         <option value="md">Markdown</option>
         <option value="csv">CSV for Excel</option>
+        <option value="backlog">Backlog CSV for Jira or Azure DevOps</option>
       </select>
+      <span class="backlog-for" id="backlog-for" hidden>
+        <label for="backlog-target">For</label>
+        <select id="backlog-target">
+          <option value="jira">Jira</option>
+          <option value="azure-devops">Azure DevOps</option>
+        </select>
+      </span>
       <button type="button" id="copy">Copy</button>
       <button type="button" id="copy-formatted">Copy formatted</button>
       <button type="button" id="download">Download</button>
@@ -142,6 +150,15 @@
     </div>
     <label for="export" class="visually-hidden">Export preview</label>
     <textarea id="export" class="export" readonly spellcheck="false"></textarea>
+
+    <section class="handoff-box" id="next-step" aria-labelledby="next-step-title">
+      <h3 class="handoff-title" id="next-step-title">Next step</h3>
+      <p class="handoff-text">Put the kept stories on a story map, under the original story. They open in this browser; nothing is uploaded.</p>
+      <div class="handoff-actions">
+        <button type="button" class="handoff-go" id="send-story-map" aria-describedby="next-step-hint">Lay them out in User Story Map <span aria-hidden="true">→</span></button>
+      </div>
+      <p class="handoff-hint" id="next-step-hint"></p>
+    </section>
   </section>
 
   <section class="about" aria-labelledby="how-it-works">
@@ -298,6 +315,8 @@
   </div>
 </footer>
 
+<script src="../shared/handoff.js"></script>
+<script src="../shared/backlog.js"></script>
 <script src="src/splitter.js"></script>
 <script src="src/samples.js"></script>
 <script src="src/app.js"></script>

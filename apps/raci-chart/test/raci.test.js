@@ -276,7 +276,7 @@ test("export and import round trip", () => {
 
 test("sample ids are unique and every sample is a valid chart", () => {
   const ids = SAMPLES.map((s) => s.id);
-  assert.deepEqual(ids, ["feature-release", "monthly-reporting"]);
+  assert.deepEqual(ids, ["feature-release", "monthly-reporting", "new-hire-onboarding"]);
   for (const s of SAMPLES) {
     const c = R.normalize(s.chart);
     assert.equal(c.tasks.length, s.chart.tasks.length);

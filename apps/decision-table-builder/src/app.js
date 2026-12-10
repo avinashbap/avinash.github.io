@@ -857,11 +857,21 @@
     renderAll();
   }
 
+  // An Excel workbook can't be read as text, so it gets a note instead:
+  // by its name, or by its first bytes when it was renamed to .csv.
   function readFile(file) {
-    const reader = new FileReader();
-    reader.onload = () => importText(String(reader.result), file.name);
-    reader.onerror = () => say("That file couldn't be read.", "warn");
-    reader.readAsText(file);
+    const Imp = window.AvinashImport;
+    if (Imp && Imp.isExcelFile(file.name)) return say(Imp.EXCEL_MESSAGE, "warn");
+    const head = new FileReader();
+    head.onload = () => {
+      if (Imp && Imp.isExcelFile(new Uint8Array(head.result))) return say(Imp.EXCEL_MESSAGE, "warn");
+      const reader = new FileReader();
+      reader.onload = () => importText(String(reader.result), file.name);
+      reader.onerror = () => say("That file couldn't be read.", "warn");
+      reader.readAsText(file);
+    };
+    head.onerror = () => say("That file couldn't be read.", "warn");
+    head.readAsArrayBuffer(file.slice(0, 8));
   }
 
   function importText(text, fileName) {

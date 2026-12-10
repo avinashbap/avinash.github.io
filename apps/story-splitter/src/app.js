@@ -17,6 +17,9 @@
   "use strict";
 
   const S = window.Splitter;
+  // Shared with the other tools (../shared/). A copy of this folder on its
+  // own works without it: there are just no hand-off buttons.
+  const H = window.AvinashHandoff || null;
   const $ = (id) => document.getElementById(id);
   const DEFAULT_SAMPLE = "online-checkout";
   const SAVE_DELAY = 400;
@@ -41,6 +44,8 @@
   // Toolbar: samples, start over, undo
 
   for (const s of S.SAMPLES) $("sample").append(h("option", { value: s.id }, s.label));
+  if (!S.hasBacklog) $("format").querySelector('option[value="backlog"]').remove();
+  $("next-step").hidden = !H;
 
   // A sample is named in the address (#sample=<id>) and isn't saved.
   $("sample").addEventListener("change", (e) => {
@@ -222,9 +227,29 @@
       });
     }
 
+    // Write criteria: this kept story goes to Acceptance Criteria Generator.
+    let send = null;
+    if (H) {
+      send = h("button", { type: "button", class: "handoff-card", "aria-label": `Write criteria for story ${n} in Acceptance Criteria Generator` },
+        "Write criteria ", h("span", { "aria-hidden": "true" }, "→"));
+      send.hidden = !x.keep;
+      send.disabled = !S.clean(x.text);
+      send.addEventListener("click", () => {
+        const payload = S.criteriaPayload(work, x.id);
+        if (!payload) return;
+        flushSave();
+        if (!H.send(payload)) say("Acceptance Criteria Generator couldn't be opened from here: this browser is blocking the storage a hand-off needs. Copy the story instead.", "warn");
+      });
+      keep.addEventListener("change", () => {
+        send.hidden = !keep.checked;
+      });
+      tools.append(send);
+    }
+
     area.addEventListener("input", () => {
       work = S.editText(work, x.id, area.value);
       paintWarn(warn, S.valueWarning(area.value));
+      if (send) send.disabled = !S.clean(area.value);
       afterCardChange();
     });
 
@@ -306,10 +331,40 @@
   // Export
 
   function renderExport() {
-    $("export").value = $("format").value === "csv" ? S.toCSV(work) : S.toMarkdown(work);
+    const f = $("format").value;
+    $("export").value = f === "csv" ? S.toCSV(work) : f === "backlog" ? S.toBacklogCSV(work, work.backlog) : S.toMarkdown(work);
+    $("backlog-for").hidden = f !== "backlog";
+    renderNext();
+  }
+
+  // The Next step button needs at least one kept story to send.
+  function renderNext() {
+    const payload = S.storyMapPayload(work);
+    $("send-story-map").disabled = !payload;
+    $("next-step-hint").textContent = payload
+      ? `Sends ${payload.label.replace(/ from .*$/, "")}: the original story becomes the activity and each pattern a step.`
+      : "There are no kept stories to send yet. Write a story above, or keep one of the suggestions.";
   }
 
   $("format").addEventListener("change", renderExport);
+
+  // The backlog CSV's target is remembered with the work. On an example
+  // it's only saved once the example becomes your work.
+  $("backlog-target").addEventListener("change", () => {
+    work.backlog = $("backlog-target").value;
+    renderExport();
+    if (!sampleShowing) {
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(saveNow, SAVE_DELAY);
+    }
+  });
+
+  $("send-story-map").addEventListener("click", () => {
+    const payload = S.storyMapPayload(work);
+    if (!payload) return;
+    flushSave();
+    if (!H.send(payload)) say("User Story Map couldn't be opened from here: this browser is blocking the storage a hand-off needs. Download the CSV instead.", "warn");
+  });
 
   $("copy").addEventListener("click", (e) => {
     const btn = e.currentTarget;
@@ -371,12 +426,14 @@
     copyLabels.set(btn, state);
   }
 
-  // CSV starts with a byte order mark, so Excel reads it as UTF-8.
+  // A CSV starts with a byte order mark, so Excel reads it as UTF-8.
   $("download").addEventListener("click", () => {
-    const csv = $("format").value === "csv";
+    const f = $("format").value;
+    const csv = f === "csv" || f === "backlog";
     const text = $("export").value;
     const blob = csv ? new Blob(["\uFEFF" + text], { type: "text/csv;charset=utf-8" }) : new Blob([text], { type: "text/markdown;charset=utf-8" });
-    const a = h("a", { href: URL.createObjectURL(blob), download: `${slug(work.input.title) || "story-split"}.${csv ? "csv" : "md"}` });
+    const base = slug(work.input.title) || "story-split";
+    const a = h("a", { href: URL.createObjectURL(blob), download: `${f === "backlog" ? `${base}-${work.backlog}` : base}.${csv ? "csv" : "md"}` });
     document.body.append(a);
     a.click();
     a.remove();
@@ -392,6 +449,7 @@
   function load(next) {
     work = S.normalize(next);
     for (const f of FIELDS) $(f).value = work.input[f];
+    $("backlog-target").value = work.backlog;
     renderSplits();
   }
 
@@ -514,8 +572,24 @@
   // Start. The note starts visible in the page; hide it first, then show it
   // again when there's something to say. Nothing is painted in between.
   hideNote();
-  const start = S.startingPoint(location.hash, storage, S.SAMPLES, DEFAULT_SAMPLE);
-  load(start.work);
-  if (start.from === "example" || start.from === "link") showSample();
-  else if (start.from === "saved") showNote(NOTE.saved, false);
+  // A story sent from another tool (#from=… in the address) takes the place
+  // of the story here. Saved work with anything in it is copied to the
+  // backup key first, and Undo brings it back. It's read once, so a reload
+  // doesn't bring it in again.
+  const incoming = H ? H.receive("story-splitter") : null;
+  const saved = S.loadWork(storage) || S.blankWork();
+  const received = incoming && incoming.format === "story" ? S.workFromStory(incoming.text, incoming.data, saved.backlog) : null;
+  if (received) {
+    const from = H.TOOL_NAMES[incoming.from] || "another tool";
+    const own = S.backupWork(storage);
+    pushUndo(`bringing in a story from ${from}`, JSON.stringify(own || saved), false, own ? "Your earlier work is back." : "The story you brought in is out again.");
+    load(received);
+    saveNow();
+    say(`Brought in a story from ${from}. ${own ? "Undo brings back what you had." : "Undo takes it out again."}`, "ok");
+  } else {
+    const start = S.startingPoint(location.hash, storage, S.SAMPLES, DEFAULT_SAMPLE);
+    load(start.work);
+    if (start.from === "example" || start.from === "link") showSample();
+    else if (start.from === "saved") showNote(NOTE.saved, false);
+  }
 })();

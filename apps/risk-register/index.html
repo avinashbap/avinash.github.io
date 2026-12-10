@@ -75,9 +75,9 @@
   </div>
 
   <div class="toolbar top-tools" role="toolbar" aria-label="Register tools">
-    <label for="sample" class="visually-hidden">Load a sample</label>
+    <label for="sample" class="visually-hidden">Load a sample or start from a template</label>
     <select id="sample">
-      <option value="">Try a sample…</option>
+      <option value="">Try a sample or template…</option>
     </select>
     <button type="button" id="start-over">Start over</button>
     <button type="button" id="undo" disabled>Undo</button>
@@ -95,11 +95,15 @@
       <label for="name">What is this register for?</label>
       <input type="text" id="name" autocomplete="off" placeholder="For example: a website relaunch">
     </div>
-    <p class="hint">Likelihood: 1 rare, 2 unlikely, 3 possible, 4 likely, 5 almost certain. Impact: 1 minor, 2 moderate, 3 significant, 4 major, 5 severe. Score is likelihood × impact: 1–4 low, 5–9 medium, 10–16 high, 20–25 critical.</p>
+    <p class="hint">Likelihood: 1 rare, 2 unlikely, 3 possible, 4 likely, 5 almost certain. Impact: 1 minor, 2 moderate, 3 significant, 4 major, 5 severe. Score is likelihood × impact: 1–4 low, 5–9 medium, 10–16 high, 20–25 critical. A risk that isn't rated yet has no score and stays off the heat map.</p>
     <ol id="risks" class="risk-list"></ol>
     <div class="toolbar">
       <button type="button" id="add-risk">Add a risk</button>
     </div>
+    <details class="imp-details" id="import-details">
+      <summary>Paste or open rows</summary>
+      <div id="import-box"></div>
+    </details>
   </section>
 
   <section class="block" aria-labelledby="map-title">
@@ -163,7 +167,7 @@
     <h2 id="how-it-works">How it works</h2>
     <p>A risk register is a list of things that might go wrong, how bad each would be, and who is doing what about it.</p>
     <ul>
-      <li><strong>Likelihood and impact:</strong> each rated 1 to 5. Their product is the score, from 1 to 25.</li>
+      <li><strong>Likelihood and impact:</strong> each rated 1 to 5. Their product is the score, from 1 to 25. A risk can wait to be rated: it has no score until both are chosen, and the checks remind you.</li>
       <li><strong>Bands:</strong> 1–4 low, 5–9 medium, 10–16 high, 20–25 critical. No product of two numbers from 1 to 5 falls between 16 and 20.</li>
       <li><strong>Responses:</strong> avoid (change the plan so it can't happen), reduce (make it less likely or less harmful), transfer (pass it to someone else, such as an insurer or supplier), or accept (live with it).</li>
       <li><strong>Overdue</strong> means an open risk's action is past its due date, compared with today's date on this computer. The samples' due dates are set from today's date, so they always show a mix of overdue and upcoming actions.</li>
@@ -187,6 +191,16 @@
       to block every network request the page might try to make, so even a bug couldn't send your register anywhere.
       You can see the policy at the top of the page source, check the Network tab in your browser's developer tools,
       or download the code and open it with your Wi-Fi switched off.
+    </p>
+    <p>
+      <strong>Bringing risks in:</strong> Paste or open rows, under the risks, reads rows copied from a spreadsheet, a CSV file,
+      or a CSV export from Jira or Azure DevOps. It matches columns such as Risk, Summary or Title, Cause or Description,
+      Likelihood or Probability, Impact or Severity, Owner or Assigned to, Response, Action or Mitigation, Due and Status,
+      and you can change what it picked. This tool's own CSV download reads back in, in the register's own order.
+    </p>
+    <p>
+      <strong>Templates</strong> in the sample list load as your own register: Common project risks has six risks that come up on
+      most projects, each with a cause and a suggested response, left for you to rate and give an owner.
     </p>
     <p class="small">The samples are made up. Their risks only illustrate how a risk register works.</p>
   </section>
@@ -305,6 +319,7 @@
   </div>
 </footer>
 
+<script src="../shared/import.js"></script>
 <script src="src/risk.js"></script>
 <script src="src/samples.js"></script>
 <script src="src/app.js"></script>

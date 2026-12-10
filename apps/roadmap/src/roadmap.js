@@ -15,6 +15,12 @@
  * confidence is "high", "medium" or "low". outcome is stored without the
  * leading "so that".
  *
+ * Importing rows (pasted, opened from a CSV, or sent by another tool) uses
+ * ../shared/import.js for reading the text and matching the columns:
+ *   IMPORT_FIELDS, columnFromStatus(value), importRecords(map, records, mode)
+ *   fromHandoff(saved, payload)   an "Item,Column,Theme,Outcome" CSV sent
+ *                                 by another tool, such as Prioritization
+ *
  * Runs in the browser (window.Roadmap) and in Node (require).
  */
 (function (root, factory) {
@@ -465,6 +471,169 @@
   }
 
   // ---------------------------------------------------------------------------
+  // Importing rows
+
+  const TOOL_ID = "roadmap";
+
+  // The columns the import panel looks for. A Jira or Azure DevOps status
+  // can stand in for the column; an epic or parent can stand in for the
+  // theme.
+  const IMPORT_FIELDS = [
+    { key: "title", label: "Item", required: true },
+    { key: "status", label: "Column or status", aliases: ["column", "status", "state", "now next later", "horizon", "timeframe"] },
+    // Jira's Parent and Epic Link columns hold keys such as "CP-12", not
+    // names, so only the named ones stand in for a theme.
+    { key: "theme", label: "Theme", aliases: ["theme", "goal", "parent summary", "epic name", "epic", "initiative"] },
+    { key: "outcome", label: "Outcome", aliases: ["outcome", "so that", "benefit", "expected outcome", "result"] },
+    { key: "confidence", label: "Confidence", aliases: ["confidence", "certainty"] },
+  ];
+
+  // Tracker statuses and the column they mean. Done, closed or removed work
+  // isn't on a roadmap, so it's left out.
+  const STATUS_WORDS = {
+    now: ["now", "in progress", "doing", "active", "in development", "in dev", "development", "in review", "review",
+      "code review", "in test", "in testing", "testing", "in qa", "qa", "committed", "started", "building"],
+    next: ["next", "to do", "todo", "selected", "selected for development", "ready", "ready for development", "ready for dev",
+      "new", "approved", "planned", "up next", "reopened", "refined"],
+    later: ["later", "backlog", "product backlog", "open", "proposed", "idea", "ideas", "someday", "parked", "on hold",
+      "future", "icebox", "draft", "funnel"],
+    done: ["done", "closed", "removed", "completed", "complete", "resolved", "released", "shipped", "cancelled", "canceled",
+      "won't do", "wont do", "rejected", "abandoned"],
+  };
+  const STATUS = {};
+  for (const [col, words] of Object.entries(STATUS_WORDS)) for (const w of words) STATUS[w] = col;
+
+  // "now", "next", "later" or "done"; "" for a blank; null when it isn't a
+  // column or status this knows.
+  function columnFromStatus(value) {
+    const v = unguard(value).toLowerCase().replace(/[’`]/g, "'").replace(/[-_/]+/g, " ").replace(/[.!:]+$/, "").replace(/\s+/g, " ").trim();
+    if (!v) return "";
+    if (STATUS[v]) return STATUS[v];
+    if (/\b(done|closed|complete|completed|removed|cancell?ed|rejected)\b/.test(v)) return "done";
+    if (/\b(progress|doing|active|review|testing|development)\b/.test(v)) return "now";
+    if (/\b(to ?do|ready|selected|next)\b/.test(v)) return "next";
+    if (/\b(backlog|later|idea|ideas|someday|hold)\b/.test(v)) return "later";
+    return null;
+  }
+
+  // High, Medium and Low as words, letters, numbers 1 to 3 or percentages.
+  // Anything else is medium.
+  function readConfidence(value) {
+    const s = unguard(value).trim().toLowerCase().replace(/\s+confidence$/, "");
+    if (!s) return "medium";
+    if (CONFIDENCE.includes(s) || ["h", "hi", "m", "med", "l", "lo"].includes(s)) return confidence(s);
+    const Imp = importer();
+    const level = Imp ? Imp.readLevel(s, 3) : null;
+    return level === 3 ? "high" : level === 1 ? "low" : "medium";
+  }
+
+  // The CSV export puts an apostrophe before a value starting with =, +, -
+  // or @, so a spreadsheet doesn't run it. Reading the CSV back takes it off.
+  function unguard(v) {
+    const s = String(v == null ? "" : v);
+    return /^'[=+\-@]/.test(s) ? s.slice(1) : s;
+  }
+
+  // Adds records ({ title, status, theme, outcome, confidence }) to the
+  // roadmap, or replaces its items with them. Themes are matched by name,
+  // and new names become new themes while there's room. Add never removes
+  // anything but empty rows; on a blank roadmap the empty starter theme
+  // goes too. Returns { roadmap, added, done, dropped, noRoom, unknown,
+  // newThemes }: done items left out, rows that didn't fit, items whose
+  // theme didn't fit, and the statuses that weren't recognised.
+  function importRecords(map, records, mode) {
+    const m = normalize(map);
+    const base = isBlankWork(m) ? { ...m, themes: [], items: [] } : { ...m, items: mode === "replace" ? [] : m.items.filter(isUsed) };
+    const byName = new Map();
+    for (const t of base.themes) if (t.name && !byName.has(t.name.toLowerCase())) byName.set(t.name.toLowerCase(), t.id);
+    const res = { added: 0, done: 0, dropped: 0, noRoom: 0, unknown: [], newThemes: [] };
+    for (const rec of Array.isArray(records) ? records : []) {
+      if (!isObject(rec)) continue;
+      const title = text(unguard(rec.title), 160);
+      const outcome = outcomeText(unguard(rec.outcome));
+      if (!title && !outcome) continue;
+      const col = columnFromStatus(rec.status);
+      if (col === "done") {
+        res.done++;
+        continue;
+      }
+      if (base.items.length >= MAX_ITEMS) {
+        res.dropped++;
+        continue;
+      }
+      if (col === null) {
+        const raw = text(rec.status, 40);
+        if (!res.unknown.includes(raw)) res.unknown.push(raw);
+      }
+      let theme = "";
+      const themeName = text(unguard(rec.theme), 80);
+      if (themeName && themeName.toLowerCase() !== "no theme") {
+        const key = themeName.toLowerCase();
+        if (byName.has(key)) theme = byName.get(key);
+        else if (base.themes.length < MAX_THEMES) {
+          theme = nextThemeId(base);
+          base.themes.push({ id: theme, name: themeName });
+          byName.set(key, theme);
+          res.newThemes.push(themeName);
+        } else res.noRoom++;
+      }
+      base.items.push({ title, column: col || "later", theme, outcome, confidence: readConfidence(rec.confidence) });
+      res.added++;
+    }
+    return { roadmap: normalize(base), ...res };
+  }
+
+  // What an import did besides adding items, as sentences for the page.
+  function importNotes(res) {
+    const out = [];
+    if (res.done) out.push(`${count(res.done, "done item")} ${res.done === 1 ? "was" : "were"} left out.`);
+    if (res.newThemes && res.newThemes.length) out.push(`New ${res.newThemes.length === 1 ? "theme" : "themes"}: ${res.newThemes.join(", ")}.`);
+    if (res.unknown && res.unknown.length) out.push(`${res.unknown.map((u) => `“${u}”`).join(", ")} ${res.unknown.length === 1 ? "isn't a column or status" : "aren't columns or statuses"} this knows, so ${res.unknown.length === 1 ? "it went" : "they went"} to Later.`);
+    if (res.noRoom) out.push(`A roadmap can have up to ${MAX_THEMES} themes, so ${count(res.noRoom, "item")} ${res.noRoom === 1 ? "has" : "have"} no theme.`);
+    if (res.dropped) out.push(`${count(res.dropped, "row")} didn't fit: a roadmap can have up to ${MAX_ITEMS} items.`);
+    return out;
+  }
+
+  // The shared reader, in the browser or in Node.
+  function importer() {
+    const g = typeof globalThis !== "undefined" ? globalThis : {};
+    if (g.AvinashImport) return g.AvinashImport;
+    if (typeof module === "object" && module.exports && typeof require === "function") {
+      try {
+        return require("../../shared/import.js");
+      } catch (e) {
+        return null;
+      }
+    }
+    return null;
+  }
+
+  // Reads delimited text into records with the import fields.
+  function readRows(textValue) {
+    const Imp = importer();
+    if (!Imp) return [];
+    const table = Imp.parseTable(textValue);
+    const guess = Imp.guessColumns(table.rows[0] || [], IMPORT_FIELDS);
+    return Imp.toRecords(table, guess.map, guess.hasHeader, IMPORT_FIELDS).records;
+  }
+
+  // Adds the items another tool sent (format "csv": Item, Column, Theme,
+  // Outcome) to the saved roadmap. When nothing is saved, or only a blank
+  // roadmap is, they become the whole roadmap, named after the sender's
+  // title. Returns importRecords' result with fresh, or null when the
+  // payload isn't one this tool reads.
+  function fromHandoff(saved, payload) {
+    if (!isObject(payload) || payload.format !== "csv") return null;
+    const fresh = !saved || isBlankWork(saved);
+    let base = saved ? normalize(saved) : blankRoadmap();
+    if (fresh) {
+      const title = isObject(payload.data) && typeof payload.data.title === "string" ? payload.data.title : "";
+      base = { name: text(title, 120), themes: [], items: [], grouped: base.grouped };
+    }
+    return { ...importRecords(base, readRows(payload.text), "add"), fresh };
+  }
+
+  // ---------------------------------------------------------------------------
   // Saving in this browser
 
   function openStorage(win) {
@@ -583,6 +752,7 @@
     isUsed, themeOf, themeLabel, themeSlot, itemLabel, withSoThat,
     board, groupByTheme, looksLikeFeatureList, describesOutput, check, issueTarget, summaryLine, columnCounts,
     exportRows, toCSV, toTSV, toHTML, esc, toMarkdown,
+    TOOL_ID, IMPORT_FIELDS, STATUS_WORDS, columnFromStatus, readConfidence, unguard, importRecords, importNotes, readRows, fromHandoff,
     openStorage, serializeWork, parseWork, loadWork, saveWork, isBlankWork, backupWork, startingPoint,
   };
 });

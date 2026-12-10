@@ -9,7 +9,13 @@
  *   internal-sprint-12   plain lines from a sprint review of an internal
  *                        tool, for the team, with conventional commit
  *                        prefixes
+ *   hr-portal-3-1        an Azure DevOps CSV export (ID, Work Item Type,
+ *                        Title, State, Area Path, Iteration Path) for an
+ *                        internal HR self-service portal, announced to
+ *                        staff, with a test case and a task kept internal
+ *                        and two lines too technical for staff
  *
+ * Release dates are days from today (dateIn), so a sample is always recent.
  * Link straight to one with #sample=<id>.
  */
 (function (root, factory) {
@@ -23,7 +29,7 @@
     {
       id: "customer-portal-2-4",
       label: "Customer portal 2.4",
-      work: { title: "Customer portal", version: "2.4", date: "2026-03-12", audience: "customers", youCanNow: true },
+      work: { title: "Customer portal", version: "2.4", dateIn: -2, audience: "customers", youCanNow: true },
       input: [
         "ID\tTitle\tType",
         "CP-1201\tFE: Allow customers to download invoices as PDF\tUser Story",
@@ -41,7 +47,7 @@
     {
       id: "internal-sprint-12",
       label: "Internal tool sprint 12",
-      work: { title: "Orders admin tool", version: "Sprint 12", date: "2026-04-02", audience: "team" },
+      work: { title: "Orders admin tool", version: "Sprint 12", dateIn: -5, audience: "team" },
       input: [
         "- feat(search): add filter by order status (#412)",
         "- feat: bulk cancel for selected orders (#415)",
@@ -52,6 +58,26 @@
         "- chore: bump dependencies",
         "- refactor: split the reports module (#420)",
         "- Add unit tests for the refund rules",
+      ].join("\n"),
+    },
+    {
+      id: "hr-portal-3-1",
+      label: "HR portal 3.1 (Azure DevOps)",
+      work: { title: "HR self-service portal", version: "3.1", dateIn: -1, audience: "customers" },
+      input: [
+        "ID,Work Item Type,Title,State,Area Path,Iteration Path",
+        "4521,User Story,Show the leave balance on the home page,Closed,HR Portal\\Leave,HR Portal\\Release 3.1",
+        "4524,User Story,Let managers approve leave requests from the email,Closed,HR Portal\\Leave,HR Portal\\Release 3.1",
+        "4530,Feature,Add receipt photo upload to expense claims,Closed,HR Portal\\Expenses,HR Portal\\Release 3.1",
+        "4533,User Story,Allow employees to download a letter confirming their employment,Closed,HR Portal\\Documents,HR Portal\\Release 3.1",
+        "4537,Change Request,Update the holiday request form to show public holidays,Closed,HR Portal\\Leave,HR Portal\\Release 3.1",
+        "4541,Change Request,Make the payslip page faster to open,Closed,HR Portal\\Pay,HR Portal\\Release 3.1",
+        "4548,Change Request,Cache the org chart API response,Closed,HR Portal\\People,HR Portal\\Release 3.1",
+        "4515,Bug,Fix payslip PDF showing the wrong tax year,Resolved,HR Portal\\Pay,HR Portal\\Release 3.1",
+        "4519,Bug,Timeout when uploading a doctor's note over 5 MB,Resolved,HR Portal\\Leave,HR Portal\\Release 3.1",
+        "4527,Bug,Fix new starters missing from the org chart,Resolved,HR Portal\\People,HR Portal\\Release 3.1",
+        "4550,Task,Upgrade the single sign-on library,Closed,HR Portal\\Platform,HR Portal\\Release 3.1",
+        "4552,Test Case,Regression tests for leave approval,Closed,HR Portal\\Leave,HR Portal\\Release 3.1",
       ].join("\n"),
     },
   ];

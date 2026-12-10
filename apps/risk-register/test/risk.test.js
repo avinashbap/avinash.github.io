@@ -248,9 +248,11 @@ test("summary line wording", () => {
 test("CSV has a header and ranked rows", () => {
   const csv = R.toCSV(reg(risk({ title: "small", likelihood: 1, impact: 1 }), risk({ title: "big", likelihood: 5, impact: 5 })));
   const lines = csv.trim().split("\r\n");
-  assert.equal(lines[0], R.COLUMNS.join(","));
+  assert.equal(lines[0], R.CSV_COLUMNS.join(","));
+  assert.equal(lines[0], `${R.COLUMNS.join(",")},Risk no.`);
   assert.match(lines[1], /^1,big,/);
   assert.match(lines[1], /,25,Critical,/);
+  assert.match(lines[1], /,2$/);
   assert.ok(csv.endsWith("\r\n"));
 });
 
@@ -309,7 +311,7 @@ test("todayString uses the local date", () => {
 
 test("samples have unique ids and load cleanly", () => {
   const ids = SAMPLES.map((s) => s.id);
-  assert.deepEqual(ids, ["system-migration", "office-move"]);
+  assert.deepEqual(ids, ["system-migration", "office-move", "finance-upgrade"]);
   for (const s of SAMPLES) {
     const n = R.sampleRegister(s, TODAY);
     assert.ok(n.risks.length >= 4, s.id);

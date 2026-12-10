@@ -278,7 +278,7 @@ test("fmt and round", () => {
 test("every sample loads and has a unique id", () => {
   const ids = SAMPLES.map((s) => s.id);
   assert.equal(new Set(ids).size, ids.length);
-  assert.deepEqual(ids, ["five-person-team", "holiday-sprint"]);
+  assert.deepEqual(ids, ["five-person-team", "holiday-sprint", "shared-team"]);
   for (const s of SAMPLES) assert.deepEqual(C.normalize(s.plan), C.normalize(C.normalize(s.plan)));
 });
 

@@ -206,7 +206,7 @@ test("summaryLine", () => {
 
 test("samples have unique ids, labels and leave gaps on purpose", () => {
   const ids = SAMPLES.map((s) => s.id);
-  assert.deepEqual(ids, ["customer-account", "order-checkout"]);
+  assert.deepEqual(ids, ["customer-account", "order-checkout", "expense-claims"]);
   for (const s of SAMPLES) {
     const m = T.normalize(s.matrix);
     assert.equal(m.links.length, s.matrix.links.length, `${s.id}: every link is valid`);
@@ -233,17 +233,20 @@ test("order-checkout sample numbers", () => {
 
 // --- export ------------------------------------------------------------------
 
-test("toCSV lists requirements, linked ids, status and orphans", () => {
+test("toCSV lists requirements, linked items with their text, status and orphans", () => {
   const lines = T.toCSV(small()).trim().split("\r\n");
   assert.equal(lines[0], "Requirement ID,Requirement,User stories,Tests,Status");
-  assert.equal(lines[1], "REQ-1,One,US-1,TC-1,Covered");
+  assert.equal(lines[1], "REQ-1,One,US-1: S,TC-1: T,Covered");
   assert.equal(lines[2], "REQ-2,Two,,,No story or test");
-  assert.equal(lines[3], ",(traces to no requirement),,TC-2,Orphan");
+  assert.equal(lines[3], ",(traces to no requirement),,TC-2: Spare,Orphan");
 });
 
-test("toCSV joins several links with semicolons", () => {
+test("toCSV puts several links on lines of their own, in one cell; an item with no text is just its id", () => {
   const csv = T.toCSV(sample("customer-account"));
-  assert.match(csv, /REQ-1,.*,US-1,TC-1; TC-2,Covered/);
+  assert.ok(csv.includes('REQ-1,A customer can create an account with an email address.,US-1: Sign up with email,"TC-1: New account with a valid email\nTC-2: Sign-up rejects an email already in use",Covered'));
+  const bare = T.setText(small(), "test", "TC-1", "");
+  assert.match(T.toCSV(bare), /REQ-1,One,US-1: S,TC-1,Covered/);
+  assert.match(T.toTSV(sample("customer-account")), /\tTC-1; TC-2\t/, "the other exports keep the ids");
 });
 
 test("toCSV adds extra columns when they are on", () => {
@@ -460,7 +463,7 @@ test("the page locks itself down and has no inline script or style", () => {
 
 test("the page loads its scripts in order", () => {
   const srcs = [...html.matchAll(/<script src="([^"]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(srcs, ["src/trace.js", "src/samples.js", "src/storage.js", "src/app.js"]);
+  assert.deepEqual(srcs, ["../shared/import.js", "src/trace.js", "src/samples.js", "src/storage.js", "src/app.js"]);
 });
 
 test("every id the app looks up is in the page", () => {

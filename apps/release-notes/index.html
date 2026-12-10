@@ -88,7 +88,7 @@
   <section class="block" aria-labelledby="paste-title">
     <h2 id="paste-title"><span class="step">1</span> Finished items</h2>
     <label for="paste" class="field-label">Paste your items</label>
-    <p class="hint" id="paste-hint">One item per line works. So do rows copied from a backlog export or spreadsheet, as long as the first row names the columns, for example ID, Title and Type. Tabs, commas and semicolons all work, and so do cells with line breaks in a CSV file. Make the notes replaces the lines below (Undo brings them back). Add new items keeps your lines and adds only the items that aren't in the list yet, matched by ticket id or wording.</p>
+    <p class="hint" id="paste-hint">One item per line works. So do rows copied from a backlog export or spreadsheet, as long as the first row names the columns, for example ID, Title and Type. A Jira export (Issue key, Summary, Issue Type) and an Azure DevOps export (ID, Title, Work Item Type) work as they are, and a single Fix Version fills in the version. This tool's own CSV pastes back in with your edits and groups. Tabs, commas and semicolons all work, and so do cells with line breaks in a CSV file. Make the notes replaces the lines below (Undo brings them back). Add new items keeps your lines and adds only the items that aren't in the list yet, matched by ticket id or wording.</p>
     <textarea id="paste" spellcheck="false" autocomplete="off" autocapitalize="off" aria-describedby="paste-hint"
       placeholder="Add order tracking page&#10;Fix password reset email not arriving&#10;Improve search speed"></textarea>
     <div class="toolbar">
@@ -175,11 +175,11 @@
       Release Notes Formatter uses plain rules, not AI. You can read every rule in <code>src/notes.js</code>.
     </p>
     <ul>
-      <li><strong>Sorting.</strong> A type column decides first: bugs and defects are Fixed, features, user stories and backlog items are New, improvements and enhancements are Improved, and tasks, sub-tasks, chores and tech debt are Internal. Without one, the words decide: refactor, upgrade or tech debt mean Internal; fix, bug or error mean Fixed; add or new mean New; improve, faster or update mean Improved. Anything else is New.</li>
+      <li><strong>Sorting.</strong> A type column decides first: bugs and defects are Fixed, features, user stories and backlog items are New, improvements, enhancements and change requests are Improved, and tasks, sub-tasks, test cases, chores and tech debt are Internal. Without one, the words decide: refactor, upgrade or tech debt mean Internal; fix, bug or error mean Fixed; add or new mean New; improve, faster or update mean Improved. Anything else is New.</li>
       <li><strong>Rewriting.</strong> Ticket ids such as ABC-123, #45 or [12345] and prefixes such as “FE:” or “[API]” are taken off. A number on its own, as in “2024 tax forms”, is kept. The line is put in sentence case, even when the title was in Title Case, the first verb is put in the past tense (Fix becomes Fixed), and it ends with a full stop. Show, hide, support, allow, let and display say what it does now instead: “Show totals” becomes “Now shows totals.”</li>
       <li><strong>“You can now…”.</strong> When ticked, new items that say who can do what, such as “Allow customers to download invoices”, become “You can now download invoices.”</li>
       <li><strong>Too technical.</strong> Lines for customers that use words such as API, endpoint, cache, exception or database are flagged, so someone can say what changed for the reader instead. Everyday words are only flagged in technical phrases: “merge request” but not “merge contacts”, “500 error” but not “orders over 500”. Not technical stops the flag on one line.</li>
-      <li><strong>Internal items</strong> are hidden from customer notes unless you choose to include them. The CSV export always lists every item.</li>
+      <li><strong>Internal items</strong> are hidden from customer notes unless you choose to include them. The CSV export always lists every item, and pasting it back in brings back each line as you left it.</li>
     </ul>
     <p>
       Good release notes start from well-written work items. See <a href="https://avinashba.com/glossary/user-story/">user stories</a>,

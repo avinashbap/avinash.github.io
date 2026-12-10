@@ -9,6 +9,10 @@
  *   internal-tool-requests requests for an internal orders tool, ranked with
  *                          WSJF: two items tie, one job size isn't on the
  *                          Fibonacci scale, and Musts are over 60% of effort
+ *   service-desk-requests  improvements asked of an IT service desk, sorted
+ *                          with MoSCoW: Musts are half the planned effort,
+ *                          one item has no effort yet, and some items carry
+ *                          a note
  *
  * Link straight to one with #sample=<id>.
  */
@@ -19,8 +23,8 @@
 })(typeof self !== "undefined" ? self : this, function () {
   "use strict";
 
-  const item = (name, reach, impact, confidence, effort, value, time, risk, size, moscow) =>
-    ({ name, reach, impact, confidence, effort, value, time, risk, size, moscow });
+  const item = (name, reach, impact, confidence, effort, value, time, risk, size, moscow, notes) =>
+    ({ name, reach, impact, confidence, effort, value, time, risk, size, moscow, notes: notes || "" });
 
   const SAMPLES = [
     {
@@ -55,6 +59,24 @@
           item("Single sign-on", "80", "1", "70%", "8", "5", "8", "13", "13", "must"),
           item("Keyboard shortcuts", "15", "0.5", "50%", "2", "2", "1", "1", "4", "could"),
           item("Reminder emails for overdue appointments", "30", "2", "60%", "5", "8", "5", "2", "5", "should"),
+        ],
+      },
+    },
+    {
+      id: "service-desk-requests",
+      label: "IT service desk requests",
+      board: {
+        name: "IT service desk: improvements for next quarter",
+        method: "moscow",
+        items: [
+          item("Reset my own password", "900", "2", "90%", "3", "8", "5", "3", "3", "must", "About a third of all calls to the desk"),
+          item("Laptop request form with manager approval", "150", "1", "80%", "5", "5", "3", "5", "5", "must", "Replaces the emailed spreadsheet"),
+          item("Assign tickets by category automatically", "2000", "1", "70%", "3", "5", "2", "2", "3", "should"),
+          item("Equipment checklist for new starters", "60", "2", "80%", "2", "5", "8", "3", "2", "should", "HR asked for it before the next intake"),
+          item("Shared mailbox access requests", "300", "1", "60%", "", "3", "2", "2", "3", "should"),
+          item("Status page for system outages", "1500", "0.5", "50%", "2", "3", "2", "5", "2", "could"),
+          item("Short survey after each closed ticket", "2500", "0.25", "80%", "1", "2", "1", "1", "1", "could"),
+          item("Chat assistant for common questions", "3000", "1", "30%", "8", "5", "1", "2", "13", "wont", "Look again once password resets are self-service"),
         ],
       },
     },

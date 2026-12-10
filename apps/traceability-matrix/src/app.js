@@ -141,8 +141,60 @@
     else $("paste-toggle").focus();
   }
 
+  // A CSV file goes into the box, to check before adding. An Excel
+  // workbook can't be read as text, so it gets a note instead.
+  $("paste-open").addEventListener("click", () => $("paste-file").click());
+  $("paste-file").addEventListener("change", (e) => {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = "";
+    if (!file) return;
+    const Imp = window.AvinashImport;
+    if (Imp && Imp.isExcelFile(file.name)) return say(Imp.EXCEL_MESSAGE, "warn");
+    // A workbook renamed to .csv is caught by its first bytes.
+    const head = new FileReader();
+    head.onload = () => {
+      if (Imp && Imp.isExcelFile(new Uint8Array(head.result))) return say(Imp.EXCEL_MESSAGE, "warn");
+      const reader = new FileReader();
+      reader.onload = () => {
+        $("paste").value = String(reader.result || "").replace(/^\uFEFF/, "");
+        $("paste").focus();
+        say(`Opened ${file.name}. Check the rows, then press Add these rows.`, "ok");
+      };
+      reader.onerror = () => say(`Couldn't read ${file.name}.`, "warn");
+      reader.readAsText(file);
+    };
+    head.onerror = () => say(`Couldn't read ${file.name}.`, "warn");
+    head.readAsArrayBuffer(file.slice(0, 8));
+  });
+
+  // A whole matrix, one row per requirement with its stories, tests,
+  // designs and releases, such as this tool's own CSV: everything in it is
+  // added, links included. Nothing already here is removed.
+  function addMatrixTable(text, kind) {
+    const r = T.importMatrixTable(matrix, text, kind);
+    if (!r) return false;
+    record("adding the pasted matrix");
+    matrix = r.matrix;
+    $("paste").value = "";
+    setPasteOpen(false);
+    showNotes([]);
+    renderAll();
+    changed();
+    const added = ["requirement", ...T.KINDS].filter((k) => r.added[k]).map((k) => kindCount(k, r.added[k]));
+    if (r.links) added.push(count(r.links, "link"));
+    const updated = Object.values(r.updated).reduce((a, b) => a + b, 0);
+    const what = added.length ? `Added ${joinList(added)}` : "Nothing new to add";
+    say(`${what}${updated ? `, and updated the text of ${updated}` : ""}. Undo puts the matrix back as it was.`, "ok");
+    return true;
+  }
+
+  function joinList(items) {
+    return items.length <= 1 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
+  }
+
   $("paste-import").addEventListener("click", () => {
     const kind = $("paste-kind").value;
+    if (addMatrixTable($("paste").value, kind)) return;
     const list = kind === "requirement" ? matrix.requirements : matrix.items[kind];
     const parsed = T.parseEntries($("paste").value, kind, list);
     if (!parsed.rows.length) {
@@ -158,8 +210,7 @@
     showNotes(result.notes);
     renderAll();
     changed();
-    const label = kind === "requirement" ? "requirement" : T.KIND_INFO[kind].one;
-    say(`Added ${count(result.added, label)}${result.updated ? `, updated ${result.updated}` : ""}. Undo puts the list back as it was.`, "ok");
+    say(`Added ${kindCount(kind, result.added)}${result.updated ? `, updated ${result.updated}` : ""}. Undo puts the list back as it was.`, "ok");
   });
 
   // ---------------------------------------------------------------------------
@@ -638,6 +689,12 @@
 
   function count(n, word) {
     return `${n} ${word}${n === 1 ? "" : "s"}`;
+  }
+
+  // "1 user story", "2 user stories", "3 requirements".
+  function kindCount(kind, n) {
+    if (kind === "requirement") return count(n, "requirement");
+    return `${n} ${n === 1 ? T.KIND_INFO[kind].one : T.KIND_INFO[kind].many}`;
   }
 
   function button(text, attrs, disabled, onClick) {

@@ -410,10 +410,10 @@ test("sample ids are unique and the default sample exists", () => {
 
 // Export
 
-test("toCSV has a header, one row per item and the notes", () => {
+test("toCSV has a header, one row per item and the checks", () => {
   const csv = P.toCSV(sample("website-features"));
   const lines = csv.trim().split("\r\n");
-  assert.equal(lines[0], "Rank,Item,Reach,Impact,Confidence %,Effort,Score,Notes");
+  assert.equal(lines[0], "Rank,Item,Reach,Impact,Confidence %,Effort,Score,Checks");
   assert.equal(lines.length, 9);
   assert.match(csv, /Tied with Order tracking page/);
   assert.match(csv, /Confidence % is missing/);
@@ -505,7 +505,7 @@ test("the Ref is shown in the exports and used as the label when there's no name
   const b = board("value-effort", [{ ref: "CP-1", name: "Search", value: "8", effort: "2" }, { ref: "CP-2", value: "2", effort: "2" }]);
   assert.equal(P.hasRefs(b), true);
   const csv = P.toCSV(b);
-  assert.match(csv, /^Rank,Ref,Item,Value,Effort,Score,Quadrant,Notes\r\n1,CP-1,Search,/);
+  assert.match(csv, /^Rank,Ref,Item,Value,Effort,Score,Quadrant,Checks\r\n1,CP-1,Search,/);
   assert.match(csv, /2,CP-2,CP-2,/);
   assert.match(P.toMarkdown(b), /\| Rank \| Ref \| Item \|/);
   assert.equal(P.hasRefs(board("rice", [{ name: "a" }])), false);
@@ -535,7 +535,7 @@ test("importItems with nothing usable says so", () => {
 test("toTSV puts each value in its own column and guards formulas", () => {
   const tsv = P.toTSV(board("value-effort", [{ name: "=SUM(A1)", value: "5", effort: "1" }, { name: "a\tb", value: "1", effort: "1" }]));
   const lines = tsv.trim().split("\r\n");
-  assert.equal(lines[0], "Rank\tItem\tValue\tEffort\tScore\tQuadrant\tNotes");
+  assert.equal(lines[0], "Rank\tItem\tValue\tEffort\tScore\tQuadrant\tChecks");
   assert.equal(lines.length, 3);
   assert.equal(lines[1].split("\t")[1], "'=SUM(A1)");
   assert.equal(lines[2].split("\t")[1], "a b");

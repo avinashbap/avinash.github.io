@@ -244,6 +244,51 @@
   });
 
   // ---------------------------------------------------------------------------
+  // Paste or open planned stories (../shared/import.js draws the panel)
+
+  // Add puts the stories after the ones planned and never removes any;
+  // Replace swaps the planned stories. Only the stories change: the sprint
+  // and team stay as typed. An example on screen isn't the person's plan,
+  // so the stories start a plan of their own instead of joining it. Either
+  // way there's an Undo step and the plan is saved at once.
+  if (window.AvinashImport) {
+    window.AvinashImport.panel($("import-box"), {
+      idPrefix: "sc-imp",
+      fields: C.STORY_FIELDS,
+      hint: "Put column names in the first row, such as Story and Points. Jira and Azure DevOps exports work too: Summary or Title is the story, and Story Points, Story point estimate or Effort are the points. Tabs, commas and semicolons all work.",
+      onImport({ records, mode }) {
+        flushSave();
+        const wasSample = showingSample;
+        const res = C.importStories(wasSample ? C.blankPlan() : plan, records, mode);
+        const notes = C.importNotes(res);
+        if (!res.added) {
+          say(`Nothing was added. ${notes.join(" ")}`.trim(), "warn");
+          return false;
+        }
+        record(mode === "replace" ? "replacing the planned stories" : "adding the stories");
+        const kept = adoptSample(true);
+        if (wasSample) load(res.plan);
+        else {
+          plan = res.plan;
+          renderStories();
+        }
+        changed();
+        saveNow();
+        let message = mode === "replace" && !wasSample ? `Replaced the planned stories with ${storyCount(res.added)}.` : `Added ${storyCount(res.added)}.`;
+        if (notes.length) message += ` ${notes.join(" ")}`;
+        message += kept ? " Your earlier work is kept: Undo brings it back."
+          : mode === "replace" || wasSample ? " Undo brings back what you had." : " Undo takes them out again.";
+        say(message, "ok");
+        return message;
+      },
+    });
+  }
+
+  function storyCount(n) {
+    return `${n} ${n === 1 ? "story" : "stories"}`;
+  }
+
+  // ---------------------------------------------------------------------------
   // Forecast and export
 
   function refresh() {
@@ -450,16 +495,20 @@
 
   // The first change to a sample makes it the user's work. The plan saved
   // before goes to the backup key and onto the undo list, and the status
-  // line says so.
-  function adoptSample() {
-    if (!showingSample) return;
+  // line says so, unless quiet leaves the message to the caller. Returns
+  // true when there was saved work.
+  function adoptSample(quiet) {
+    if (!showingSample) return false;
     showingSample = false;
     const earlier = C.backupWork(storage);
-    if (!earlier) return;
+    if (!earlier) return false;
     pushUndo("your changes to the example", JSON.stringify(earlier), false);
-    say(ADOPT);
-    holdStatus = true;
-    setTimeout(() => (holdStatus = false), 0);
+    if (!quiet) {
+      say(ADOPT);
+      holdStatus = true;
+      setTimeout(() => (holdStatus = false), 0);
+    }
+    return true;
   }
 
   function pushUndo(label, json, sample) {
@@ -536,11 +585,32 @@
   // ---------------------------------------------------------------------------
   // Start. The note starts visible in the page; hide it first, then show it
   // again when there's something to say. Nothing is painted in between.
+  //
+  // Another tool may have sent stories here (#from=<tool>). They're added to
+  // the saved plan's planned stories, or start a new plan when nothing is
+  // saved, with an Undo step that takes them out again.
   hideNote();
+  const incoming = window.AvinashHandoff ? window.AvinashHandoff.receive(C.TOOL_ID) : null;
   const start = C.startingPoint(location.hash, storage, C.SAMPLES, DEFAULT_SAMPLE);
-  load(start.plan);
-  if (start.from === "example" || start.from === "link") {
-    showingSample = true;
-    showSampleNote();
-  } else if (start.from === "saved") showNote(NOTE.saved);
+  const got = incoming ? C.fromHandoff(start.from === "saved" ? start.plan : null, incoming) : null;
+  if (got && got.added) {
+    const before = start.from === "saved" ? start.plan : C.blankPlan();
+    pushUndo(`bringing in the stories from ${toolName(incoming.from)}`, JSON.stringify(before), false);
+    load(got.plan);
+    saveNow();
+    const notes = C.importNotes(got);
+    say(`Brought in ${storyCount(got.added)} from ${toolName(incoming.from)}.${notes.length ? ` ${notes.join(" ")}` : ""} Undo takes them out again.`, "ok");
+  } else {
+    load(start.plan);
+    if (start.from === "example" || start.from === "link") {
+      showingSample = true;
+      showSampleNote();
+    } else if (start.from === "saved") showNote(NOTE.saved);
+    if (incoming) say(`Nothing came in from ${toolName(incoming.from)}: it sent no stories this plan can use.`, "warn");
+  }
+
+  function toolName(id) {
+    const names = window.AvinashHandoff ? window.AvinashHandoff.TOOL_NAMES : {};
+    return names[id] || "another tool";
+  }
 })();

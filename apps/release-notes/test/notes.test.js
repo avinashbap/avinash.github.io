@@ -495,9 +495,9 @@ test("Copy formatted: HTML with headings and bullets, escaped; plain text that r
 test("toCSV lists every item, quotes cells and guards formulas", () => {
   const csv = N.toCSV(work([item("internal", "=SUM(A1), tidy", "X-1"), item("fixed", "Fixed the API.")]));
   const lines = csv.trim().split("\r\n");
-  assert.equal(lines[0], "Group,Line,Ticket,Original title,Type,Shown,Looks technical");
-  assert.equal(lines[1], `Behind the scenes,"'=SUM(A1), tidy",X-1,,,No,`);
-  assert.match(lines[2], /,Yes,api$/);
+  assert.equal(lines[0], "Group,Line,Ticket,Original title,Type,Shown,Looks technical,Marked not technical");
+  assert.equal(lines[1], `Behind the scenes,"'=SUM(A1), tidy",X-1,,,No,,`);
+  assert.match(lines[2], /,Yes,api,$/);
 });
 
 test("summaryLine counts groups and technical lines", () => {

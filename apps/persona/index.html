@@ -104,6 +104,10 @@
       <button type="button" id="down-persona">Move later</button>
       <button type="button" id="del-persona" class="delete">Remove this persona</button>
     </div>
+    <details class="imp-details" id="import-details">
+      <summary>Paste or open rows</summary>
+      <div id="import-box"></div>
+    </details>
 
     <form class="editor" id="editor" aria-labelledby="editing-title" novalidate>
       <h3 id="editing-title" class="editing-title">Editing</h3>
@@ -179,6 +183,14 @@
     </div>
     <label for="export" class="visually-hidden">Export preview</label>
     <textarea id="export" class="export" readonly spellcheck="false"></textarea>
+    <section class="handoff-box" id="handoff" aria-labelledby="handoff-title">
+      <h3 class="handoff-title" id="handoff-title">Next step</h3>
+      <p class="handoff-text">Turn the goals of the persona you're editing into user stories, one per goal, and check them in Story Checker.</p>
+      <div class="handoff-actions">
+        <button type="button" class="handoff-go" id="to-story-checker" aria-describedby="handoff-hint">Write stories for this persona →</button>
+      </div>
+      <p class="handoff-hint" id="handoff-hint"></p>
+    </section>
   </section>
 
   <section class="about" aria-labelledby="how-it-works">
@@ -316,6 +328,8 @@
   </div>
 </footer>
 
+<script src="../shared/import.js"></script>
+<script src="../shared/handoff.js"></script>
 <script src="src/persona.js"></script>
 <script src="src/samples.js"></script>
 <script src="src/app.js"></script>

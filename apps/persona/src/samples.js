@@ -7,6 +7,10 @@
  *                        answers, and a persona with no research behind it
  *   clinic-receptionist  a clinic receptionist booking appointments: an
  *                        empty Thinks quadrant and a "wants an app" goal
+ *   invoice-approval     an accounts payable clerk and a budget holder
+ *                        approving supplier invoices: a dashboard goal, a
+ *                        frustration no goal answers, and a budget holder
+ *                        with no research behind it
  *
  * Link straight to one with #sample=<id>.
  */
@@ -86,6 +90,51 @@
             feels: ["Rushed in the morning", "Proud when the day runs on time"],
             pains: ["Missed appointments leave gaps nobody can fill", "Fixing double bookings in front of patients"],
             gains: ["Fewer missed appointments", "A schedule change that updates everywhere at once"],
+          },
+        ],
+      },
+    },
+    {
+      id: "invoice-approval",
+      label: "Supplier invoice approval",
+      set: {
+        name: "Approving and paying supplier invoices",
+        personas: [
+          {
+            label: "Accounts payable clerk",
+            role: "Matches supplier invoices to orders and gets them approved and paid",
+            basedOn: "4 interviews with the finance team, a week of shadowing at month end, and last quarter's late-payment report",
+            quote: "Half my day is emailing people to ask if they've looked at an invoice yet.",
+            context: "Works from two screens at a shared finance desk. The last three days of the month are twice as busy.",
+            goals: ["Get every invoice approved before its due date", "Match an invoice to its order without retyping it", "Wants an approval dashboard for chasing managers"],
+            frustrations: ["Approvers ignore reminder emails", "Invoices arrive as scanned images that can't be searched", "The office coffee machine is always broken"],
+            tasks: ["Key in new invoices", "Match invoices to orders and goods received", "Chase approvers", "Prepare the weekly payment run"],
+            tools: ["Finance system", "Shared mailbox", "Spreadsheet of invoices waiting for approval"],
+            behaviours: ["Keeps a personal list of slow approvers", "Phones an approver when an invoice is a week from its due date"],
+            says: ["Who is this invoice actually for?", "Can you approve this before Friday's payment run?"],
+            thinks: ["If this is paid late, the supplier will put us on hold again"],
+            does: ["Forwards the same invoice to three people", "Works late on the last day of the month"],
+            feels: ["Stuck in the middle between suppliers and managers", "Relieved when the payment run balances"],
+            pains: ["Late payment fees", "Suppliers phoning about overdue invoices"],
+            gains: ["Invoices approved before the payment run", "Fewer emails asking who an invoice is for"],
+          },
+          {
+            label: "Budget holder",
+            role: "Manages a department budget and approves invoices for it",
+            basedOn: "",
+            quote: "I approve whatever is in front of me, when I get a minute.",
+            context: "Approves on a phone between meetings. Doesn't use the finance system for anything else.",
+            goals: ["Approve an invoice in under a minute", "Know what's been spent against the budget this month"],
+            frustrations: ["Can't see the order an invoice belongs to", "Reminders arrive all at once at month end"],
+            tasks: ["Approve or reject invoices", "Review monthly spend"],
+            tools: ["Phone", "Email"],
+            behaviours: ["Approves in batches on a Friday afternoon"],
+            says: ["What is this one for again?"],
+            thinks: ["Someone in finance has already checked this"],
+            does: ["Approves from the email without opening the invoice"],
+            feels: ["Interrupted"],
+            pains: ["Being chased by finance"],
+            gains: ["A short list of what needs approving this week"],
           },
         ],
       },

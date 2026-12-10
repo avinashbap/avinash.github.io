@@ -165,6 +165,18 @@
   });
   $("print-board").addEventListener("click", () => window.print());
 
+  // Next step: the items being kept go to Prioritization Calculator to be
+  // ranked. The work is saved first, so Back in the browser finds it.
+  $("handoff-prioritization").addEventListener("click", () => {
+    const next = S.handoff(analyses);
+    if (!next.sent) return;
+    flushSave();
+    const H = window.AvinashHandoff;
+    if (!H || !H.send(next.payload)) {
+      notice("Prioritization Calculator couldn't be opened from here, because this browser blocks the storage the hand-off uses. Download CSV instead, and paste the Item column into Prioritization Calculator.", "warn");
+    }
+  });
+
   // Edits in the table: change the row, then redraw everything except the
   // table itself, so the field being typed in keeps its focus.
   const editTable = document.querySelector(".edit-table");
@@ -213,7 +225,7 @@
   function readFile(file) {
     hideNote();
     forgetSample();
-    if (/\.xlsx?$/i.test(file.name)) {
+    if (/\.(xlsx|xlsm|xlsb|xls)$/i.test(file.name)) {
       setStatus("That's an Excel workbook. In Excel, select the rows on the Inventory sheet, copy them and paste them here, or save the sheet as CSV first.", "warn");
       return;
     }
@@ -340,6 +352,7 @@
     renderBoard();
     renderList();
     renderSummary();
+    renderHandoff();
     if (!$("view-rules").firstChild) renderRules();
   }
 
@@ -372,6 +385,20 @@
   function notice(text, kind) {
     messageUntil = Date.now() + MESSAGE_FOR;
     setStatus(text, kind);
+  }
+
+  // Next step --------------------------------------------------------------------
+
+  function renderHandoff() {
+    const next = S.handoff(analyses);
+    const button = $("handoff-prioritization");
+    button.disabled = !next.sent;
+    const left = [];
+    if (next.retire) left.push(`${next.retire} to retire`);
+    if (next.undecided) left.push(`${next.undecided} not decided`);
+    $("handoff-hint").textContent = next.sent
+      ? `Sends ${count(next.sent, "item")}, each with its group and the reason in Notes.${left.length ? ` The ${left.join(" and ")} stay here.` : ""}`
+      : "Nothing to send yet: no item is in Migrate, Redesign or Automate.";
   }
 
   // Board ----------------------------------------------------------------------

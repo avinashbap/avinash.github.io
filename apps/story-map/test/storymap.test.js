@@ -27,7 +27,7 @@ test("blank map has one activity, one step and two releases", () => {
 
 test("normalize tolerates junk", () => {
   const m = M.normalize(null);
-  assert.deepEqual(m, { name: "", releases: [], activities: [] });
+  assert.deepEqual(m, { name: "", releases: [], activities: [], backlog: "jira" });
   const n = M.normalize({ activities: [null, 3, { name: "  A  ", steps: "x" }], releases: "no" });
   assert.equal(n.activities.length, 1);
   assert.equal(n.activities[0].name, "A");

@@ -9,6 +9,9 @@
  *   free-shipping   a clean first-match table where two rules can be merged
  *   leave-requests  first match wins: an early rule hides parts of two later
  *                   rules, and one rule has no outcome yet
+ *   invoice-approval  paying supplier invoices: every case is covered, but a
+ *                   new supplier's invoice that doesn't match its order
+ *                   gets two different answers
  *
  * Link straight to one with #sample=<id>.
  */
@@ -100,6 +103,28 @@
           ["Annual", "More than 5", "Yes", "Send to the manager", AI, "AI flags clashes with the team calendar"],
           ["Sick", "Any", "Any", "Approve automatically", "Rule", "Ask for a doctor's note after 5 days"],
           ["Unpaid", "Any", "Any", "", PERSON, "Waiting for the HR policy"],
+        ], 3),
+      },
+    },
+    {
+      id: "invoice-approval",
+      label: "Supplier invoice approval",
+      table: {
+        name: "Approve a supplier invoice for payment",
+        conditions: [
+          { name: "Matches the order", values: ["Yes", "No"], phrase: "the invoice matches the purchase order: {value}" },
+          { name: "Invoice total", values: ["Under $5,000", "$5,000 or more"], phrase: "the invoice total is {value}" },
+          { name: "Supplier", values: ["Approved", "New"], phrase: "the supplier is {value}" },
+        ],
+        outcome: "What happens",
+        outcomePhrase: "",
+        useHandledBy: true,
+        hitPolicy: "unique",
+        rules: rules([
+          ["Yes", "Under $5,000", "Approved", "Approve for the next payment run", "Rule"],
+          ["Yes", "$5,000 or more", "Approved", "Send to the budget holder", AI, "AI compares the total with the budget left"],
+          ["No", "Any", "Any", "Hold and ask the buyer", PERSON, "The buyer checks what was received"],
+          ["Any", "Any", "New", "Check the supplier's bank details first", PERSON, "Call the supplier on a known number"],
         ], 3),
       },
     },

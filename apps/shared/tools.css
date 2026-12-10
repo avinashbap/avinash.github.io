@@ -320,3 +320,273 @@
 .site-footer a:focus-visible {
   outline-color: #DCE3F0;
 }
+
+/* Import panel, made by ../shared/import.js (AvinashImport.panel). Tools put
+   it in a <details class="imp-details"> with a <summary> such as "Paste or
+   open rows". The buttons, selects and focus rings come from the tool's own
+   styles.css; these rules only lay the panel out. */
+.imp-details {
+  margin: 0.75rem 0;
+  padding: 0.6rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--card);
+}
+
+.imp-details > summary {
+  cursor: pointer;
+  color: var(--link);
+  font-weight: 600;
+  padding: 0.15rem 0;
+}
+
+.imp-details[open] > summary {
+  margin-bottom: 0.5rem;
+}
+
+.imp-panel [hidden] {
+  display: none !important;
+}
+
+.imp-title {
+  margin: 0 0 0.5rem;
+  font-weight: 700;
+}
+
+.imp-label {
+  display: block;
+  margin: 0 0 0.2rem;
+  font-weight: 600;
+}
+
+.imp-hint {
+  margin: 0 0 0.5rem;
+  max-width: 54rem;
+  color: var(--muted);
+  font-size: 0.92rem;
+}
+
+.imp-text {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 8rem;
+  margin: 0 0 0.6rem;
+  padding: 0.75rem;
+  resize: vertical;
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+  background: var(--card);
+  color: var(--ink);
+  font-family: var(--mono);
+  font-size: 0.85rem;
+  line-height: 1.5;
+  white-space: pre;
+  overflow-wrap: normal;
+  overflow-x: auto;
+  tab-size: 12;
+}
+
+.imp-text.imp-dragging {
+  border: 2px dashed var(--link);
+  background: #F3F7FC;
+}
+
+.imp-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+}
+
+.imp-map {
+  margin: 0.9rem 0 0;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--line);
+}
+
+.imp-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin: 0 0 0.6rem;
+  font-size: 0.92rem;
+  cursor: pointer;
+}
+
+.imp-check input {
+  width: 1.1rem;
+  height: 1.1rem;
+  margin: 0;
+  accent-color: var(--link);
+}
+
+.imp-table-wrap {
+  position: relative;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.imp-columns {
+  width: auto;
+  border-collapse: collapse;
+  font-size: 0.92rem;
+}
+
+.imp-columns caption {
+  padding: 0 0 0.4rem;
+  text-align: left;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.imp-columns th,
+.imp-columns td {
+  padding: 0.3rem 0.75rem 0.3rem 0;
+  text-align: left;
+  vertical-align: middle;
+  border-bottom: 1px solid var(--line);
+}
+
+.imp-columns thead th {
+  font-weight: 600;
+  color: var(--muted);
+  border-bottom: 2px solid var(--rule);
+  white-space: nowrap;
+}
+
+.imp-columns tbody th {
+  font-weight: 600;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.imp-columns select {
+  width: 100%;
+  min-width: 12rem;
+  max-width: 24rem;
+}
+
+.imp-req {
+  color: var(--bad);
+  font-weight: 400;
+  font-size: 0.85rem;
+}
+
+.imp-preview {
+  margin: 0.75rem 0 0.6rem;
+  font-weight: 600;
+  color: var(--ok);
+}
+
+.imp-preview--warn {
+  color: var(--bad);
+}
+
+.imp-primary {
+  background: var(--link);
+  border-color: var(--link);
+  color: #FFFFFF;
+  font-weight: 600;
+}
+
+.imp-primary:hover {
+  background: #1B3F6E;
+}
+
+.imp-primary:disabled,
+.imp-primary:disabled:hover {
+  background: var(--paper);
+  border-color: var(--line);
+  color: var(--muted);
+  cursor: default;
+}
+
+.imp-status {
+  margin: 0.6rem 0 0;
+  padding: 0.35rem 0.75rem;
+  border-radius: 4px;
+  font-size: 0.92rem;
+}
+
+.imp-status:empty {
+  margin: 0;
+  padding: 0;
+}
+
+.imp-status--ok {
+  background: var(--ok-bg);
+  color: var(--ok);
+}
+
+.imp-status--warn {
+  background: var(--bad-bg);
+  color: var(--bad);
+}
+
+/* "Next step" box at the end of a tool's export section: a heading, one
+   line on what happens, and a button for each tool it can send to
+   (see ../shared/handoff.js). Per-card buttons use .handoff-card. */
+.handoff-box {
+  margin: 1.25rem 0 0;
+  padding: 0.8rem 1rem 0.9rem;
+  max-width: 60rem;
+  border: 1px solid var(--rule);
+  border-left: 4px solid var(--link);
+  border-radius: 4px;
+  background: var(--tag);
+}
+
+.handoff-box [hidden] {
+  display: none !important;
+}
+
+.handoff-title {
+  margin: 0 0 0.2rem;
+  font-family: var(--serif);
+  font-size: 1.1rem;
+  line-height: 1.3;
+}
+
+.handoff-text {
+  margin: 0 0 0.6rem;
+  color: var(--muted);
+  font-size: 0.92rem;
+}
+
+.handoff-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.handoff-go {
+  font-weight: 600;
+  color: var(--link);
+}
+
+.handoff-go:disabled {
+  font-weight: 400;
+}
+
+.handoff-hint {
+  margin: 0.5rem 0 0;
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+
+.handoff-card {
+  padding: 0.2rem 0.6rem;
+  font-size: 0.85rem;
+  color: var(--link);
+}
+
+@media print {
+  .imp-details,
+  .handoff-box,
+  .handoff-card {
+    display: none !important;
+  }
+}

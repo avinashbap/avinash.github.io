@@ -106,6 +106,10 @@
       <button type="button" id="add-activity">Add an activity</button>
       <button type="button" id="add-release">Add a release</button>
     </div>
+    <details class="imp-details">
+      <summary>Paste or open rows</summary>
+      <div id="import-box"></div>
+    </details>
   </section>
 
   <section class="block" aria-labelledby="checks-title">
@@ -126,12 +130,21 @@
       <select id="format">
         <option value="md">Markdown, by release</option>
         <option value="csv">CSV for Excel</option>
+        <option value="backlog">Backlog CSV</option>
       </select>
+      <span id="backlog-for-wrap" class="inline-field" hidden>
+        <label for="backlog-for">For</label>
+        <select id="backlog-for">
+          <option value="jira">Jira</option>
+          <option value="azure-devops">Azure DevOps</option>
+        </select>
+      </span>
       <button type="button" id="copy">Copy</button>
       <button type="button" id="copy-formatted">Copy formatted</button>
       <button type="button" id="download">Download</button>
       <button type="button" id="print">Print</button>
     </div>
+    <p class="hint" id="backlog-hint" hidden>One row per story, ready for the CSV importer in Jira or Azure DevOps. Each story's activity is its parent (an epic), and its release is a label or tag. Stories not planned yet get no label.</p>
     <label for="export" class="visually-hidden">Export preview</label>
     <textarea id="export" class="export" readonly spellcheck="false"></textarea>
   </section>
@@ -148,6 +161,10 @@
       <li><strong>Release slices</strong> are rows across the map. Each one takes some stories from every activity.</li>
       <li><strong>The walking skeleton</strong> is the first release: the thinnest version that works from start to end. An activity with nothing in it is a hole, because people would get stuck there.</li>
     </ul>
+    <p>
+      You don't have to type every story. Paste rows from a spreadsheet, Jira or Azure DevOps under “Paste or open rows”, or open this map's own CSV again.
+      Notes to Stories and Story Splitter can also send their stories here. The Backlog CSV export goes the other way, into Jira or Azure DevOps.
+    </p>
     <p>
       Story maps pair well with well-written <a href="https://avinashba.com/glossary/user-story/">user stories</a> and with
       <a href="https://avinashba.com/glossary/backlog-refinement/">backlog refinement</a>, where the slices turn into ready work.
@@ -284,6 +301,9 @@
   </div>
 </footer>
 
+<script src="../shared/import.js"></script>
+<script src="../shared/handoff.js"></script>
+<script src="../shared/backlog.js"></script>
 <script src="src/storymap.js"></script>
 <script src="src/samples.js"></script>
 <script src="src/app.js"></script>

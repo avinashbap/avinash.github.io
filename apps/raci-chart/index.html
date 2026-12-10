@@ -86,11 +86,13 @@
 
   <div id="paste-panel" class="panel" hidden>
     <label for="paste">Rows copied from a spreadsheet</label>
-    <p class="hint" id="paste-hint">Put the roles in the first row, after an empty or “Task” cell. Put one task per row below, with R, A, C, I or nothing under each role. Tabs, commas and semicolons all work. The rows replace the chart, and Undo brings it back.</p>
+    <p class="hint" id="paste-hint">Put the roles in the first row, after an empty or “Task” cell. Put one task per row below, with R, A, C, I or nothing under each role. Tabs, commas and semicolons all work, and so does this chart's own CSV. From Jira or Azure DevOps, the Summary or Title column names the tasks, and columns such as Issue key, Status or Sprint are left out. The rows replace the chart, and Undo brings it back.</p>
     <textarea id="paste" spellcheck="false" autocomplete="off" autocapitalize="off" aria-describedby="paste-hint"
       placeholder="Task&#9;Product owner&#9;Developer&#9;Tester"></textarea>
     <div class="toolbar">
       <button type="button" id="paste-import" class="primary">Import these rows</button>
+      <button type="button" id="paste-open">Open a CSV file</button>
+      <input type="file" id="paste-file" accept=".csv,.tsv,.txt" hidden tabindex="-1">
       <button type="button" id="paste-cancel">Cancel</button>
     </div>
   </div>
@@ -297,6 +299,8 @@
   </div>
 </footer>
 
+<script src="../shared/import.js"></script>
+<script src="../shared/handoff.js"></script>
 <script src="src/raci.js"></script>
 <script src="src/samples.js"></script>
 <script src="src/app.js"></script>

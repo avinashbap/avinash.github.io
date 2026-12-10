@@ -7,8 +7,14 @@
  *                      owner who is A on almost everything
  *   monthly-reporting  closing the month and sending reports: one task with
  *                      no A, and a role that is only ever informed
+ *   new-hire-onboarding  getting a new employee ready for day one: one task
+ *                      with no R, one with two A's, and a hiring manager
+ *                      who is A on six tasks
  *
  * Link straight to one with #sample=<id>.
+ *
+ * TEMPLATES are starting points, not examples: the usual roles and tasks of
+ * a team, with no letters filled in. One loads as the user's own chart.
  */
 (function (root, factory) {
   const api = factory();
@@ -50,7 +56,65 @@
         ],
       },
     },
+    {
+      id: "new-hire-onboarding",
+      label: "New-hire onboarding",
+      chart: {
+        name: "Getting a new employee ready for day one",
+        roles: ["Hiring manager", "HR advisor", "IT service desk", "Facilities", "Payroll", "New starter"],
+        tasks: [
+          { name: "Send the contract and collect the signed copy", cells: ["C", "A", "", "", "I", "R"] },
+          { name: "Set up the laptop, email and accounts", cells: ["A", "I", "R", "", "", "I"] },
+          { name: "Arrange the desk and building pass", cells: ["A", "", "", "R", "", "I"] },
+          { name: "Add the new starter to payroll", cells: ["A", "R", "", "", "A", "C"] },
+          { name: "Plan the first week", cells: ["A", "R", "", "", "", "I"] },
+          { name: "Book the 30-day check-in", cells: ["A", "R", "", "", "", "I"] },
+          { name: "Assign a buddy", cells: ["A", "C", "", "", "", "I"] },
+        ],
+      },
+    },
   ];
 
-  return { SAMPLES };
+  // Role sets with typical tasks and no letters, for the user to fill in.
+  const blank = (roles, tasks) => ({ name: "", roles, tasks: tasks.map((name) => ({ name, cells: roles.map(() => "") })) });
+  const TEMPLATES = [
+    {
+      id: "scrum-team",
+      label: "Scrum team",
+      chart: blank(["Product owner", "Scrum master", "Developers", "Stakeholders"], [
+        "Order the product backlog",
+        "Refine backlog items",
+        "Plan the sprint",
+        "Build and test the increment",
+        "Run the sprint review",
+        "Run the retrospective",
+      ]),
+    },
+    {
+      id: "project-team",
+      label: "Project team",
+      chart: blank(["Sponsor", "Project manager", "Business analyst", "Team lead", "Subject matter expert", "End users"], [
+        "Approve the business case",
+        "Write the requirements",
+        "Approve changes to the scope",
+        "Plan and track the work",
+        "Test and accept the solution",
+        "Report progress",
+      ]),
+    },
+    {
+      id: "vendor-roll-out",
+      label: "Vendor roll-out",
+      chart: blank(["Business owner", "Project manager", "Procurement", "Vendor", "IT team", "End users"], [
+        "Choose the vendor",
+        "Sign the contract",
+        "Set up and configure the system",
+        "Move the existing data",
+        "Train the users",
+        "Go live and support",
+      ]),
+    },
+  ];
+
+  return { SAMPLES, TEMPLATES };
 });

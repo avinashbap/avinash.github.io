@@ -8,6 +8,9 @@
  *   mobile-app       a first mobile app for booking appointments: a feature
  *                    list in one item, low confidence in Now, and an item
  *                    with no theme
+ *   hr-system        rolling out a new HR system: an item with no outcome,
+ *                    an outcome that describes the work, and low confidence
+ *                    in Now
  *
  * Link straight to one with #sample=<id>.
  */
@@ -61,6 +64,29 @@
           { title: "Reschedule from the reminder", column: "next", theme: "t2", outcome: "people move a booking instead of just not turning up", confidence: "medium" },
           { title: "App store rating prompt", column: "next", theme: "", outcome: "more people find the app", confidence: "medium" },
           { title: "Loyalty points", column: "later", theme: "t3", outcome: "regular visitors feel it's worth booking with us again", confidence: "low" },
+        ],
+      },
+    },
+    {
+      id: "hr-system",
+      label: "HR system roll-out",
+      roadmap: {
+        name: "HR system roll-out",
+        themes: [
+          { id: "t1", name: "Fewer manual HR tasks" },
+          { id: "t2", name: "One accurate record per person" },
+          { id: "t3", name: "Self-service for staff" },
+        ],
+        items: [
+          { title: "Move employee records to the new system", column: "now", theme: "t2", outcome: "every team sees the same, up-to-date record for each person", confidence: "high" },
+          { title: "New starter checklist", column: "now", theme: "t1", outcome: "new starters have a laptop, access and a buddy on their first day", confidence: "high" },
+          { title: "Leave requests and approvals", column: "now", theme: "t3", outcome: "staff book leave in a minute and managers approve it from one list", confidence: "medium" },
+          { title: "Monthly payroll file", column: "now", theme: "t1", outcome: "", confidence: "medium" },
+          { title: "Sign in with the usual work account", column: "now", theme: "t3", outcome: "staff don't need another password to remember", confidence: "low" },
+          { title: "Absence reports for managers", column: "next", theme: "t1", outcome: "managers spot patterns early, not at the end of the year", confidence: "medium" },
+          { title: "Training records", column: "next", theme: "t2", outcome: "migrate the training records from the old spreadsheets", confidence: "medium" },
+          { title: "Staff update their own address and contact details", column: "later", theme: "t3", outcome: "HR stops retyping change forms", confidence: "low" },
+          { title: "Yearly review cycle", column: "later", theme: "t1", outcome: "reviews finish on time with less chasing", confidence: "low" },
         ],
       },
     },

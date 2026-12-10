@@ -46,7 +46,7 @@
   const TYPES = {
     fixed: ["bug", "defect", "fix", "issue", "incident", "hotfix", "problem"],
     internal: ["task", "sub task", "subtask", "chore", "tech debt", "technical debt", "spike", "refactor", "maintenance", "internal", "devops",
-      "infrastructure", "test"],
+      "infrastructure", "test", "test case", "test plan", "test suite"],
     new: ["feature", "new", "new feature", "epic", "user story", "story", "product backlog item", "backlog item", "pbi", "requirement"],
     improved: ["improvement", "enhancement", "change", "change request", "improved"],
   };
@@ -375,20 +375,42 @@
   }
 
   // Column names, best first: a Jira export has both Summary and
-  // Description, and both Issue key and Issue id.
+  // Description, and both Issue key and Issue id. Azure DevOps calls them
+  // ID, Title and Work Item Type.
   const HEADS = {
     ref: ["issue key", "key", "id", "work item id", "ticket", "ticket id", "issue id", "ref", "reference", "number", "#"],
-    title: ["title", "summary", "name", "work item", "item", "subject", "story", "description"],
+    title: ["title", "summary", "name", "work item", "item", "subject", "story", "requirement", "feature", "task", "description"],
     type: ["issue type", "work item type", "type", "item type", "kind", "category"],
+    release: ["fix version", "fix versions", "version", "release", "target version"],
   };
 
+  // This tool's own CSV (toCSV): every item with its group, its line as
+  // edited, the ticket, the original title and the type. It reads back in
+  // as the same items, edits and groups included.
+  const OWN = { group: "group", line: "line", ref: "ticket", original: "original title", type: "type", notTechnical: "marked not technical" };
+
+  // A column name as it's compared: lower case, no byte order mark, and
+  // Jira's "Custom field (Story Points)" and "Fix Version/s" read as the
+  // plain name.
+  function headKey(cell) {
+    return String(cell == null ? "" : cell).replace(/^\uFEFF/, "").trim().toLowerCase().replace(/\s+/g, " ")
+      .replace(/^custom field\s*\((.*)\)$/, "$1").replace(/\/s\b/g, "").replace(/[\s:*]+$/, "");
+  }
+
   function findColumns(cells) {
-    const lower = cells.map((c) => c.toLowerCase().replace(/^\uFEFF/, "").trim());
+    const lower = cells.map(headKey);
     const pick = (names) => {
       for (const n of names) if (lower.includes(n)) return lower.indexOf(n);
       return -1;
     };
+    if (lower.includes(OWN.group) && lower.includes(OWN.line)) {
+      const own = {};
+      for (const [k, name] of Object.entries(OWN)) own[k] = lower.indexOf(name);
+      return { ref: own.ref, title: own.line, type: own.type, own };
+    }
     const cols = { ref: pick(HEADS.ref), title: pick(HEADS.title), type: pick(HEADS.type) };
+    const release = pick(HEADS.release);
+    if (release >= 0) cols.release = release;
     return cols.title >= 0 ? cols : null;
   }
 
@@ -452,20 +474,28 @@
   }
 
   // Reads pasted text: rows from a backlog export with a header row (id,
-  // title and type columns, tab or comma separated), or one item per line.
+  // title and type columns, tab or comma separated), this tool's own CSV,
+  // or one item per line. With a Fix Version (or Version, Release) column
+  // that holds one value, that value comes back as release.
   function parseInput(raw, opts) {
     const o = opts || {};
     const notes = [];
-    const all = String(raw || "").replace(/\r\n?/g, "\n");
+    const all = String(raw || "").replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
     const lines = all.split("\n").filter((l) => l.trim());
     if (!lines.length) return { items: [], notes: ["There's nothing to read. Paste one item per line, or rows from a backlog export."] };
     const delim = detectDelimiter(lines);
     let rows;
+    let release = "";
     if (delim) {
       const table = parseRows(all, delim);
       const head = table[0].cells;
       const cols = findColumns(head);
+      if (cols && cols.own) return readOwnCSV(table, cols.own, o);
       if (cols) {
+        if (cols.release >= 0) {
+          const values = [...new Set(table.slice(1).map((r) => text(r.cells[cols.release], 40)).filter(Boolean))];
+          if (values.length === 1) release = values[0];
+        }
         rows = table.slice(1).map((r) => {
           const c = r.cells;
           return { line: r.line, ref: cols.ref >= 0 ? c[cols.ref] || "" : "", title: c[cols.title] || "", type: cols.type >= 0 ? c[cols.type] || "" : "" };
@@ -494,7 +524,54 @@
       items.push(makeItem(r.title, r.type, r.ref, o));
     }
     if (!items.length && !notes.length) notes.push("No items were found.");
+    return release ? { items, notes, release } : { items, notes };
+  }
+
+  // This tool's CSV read back in: each row's group, line, ticket, original
+  // title, type and the words marked not technical come back as they were.
+  // A line differs from what the rules would write when it was edited, so
+  // it's kept as typed. Shown and Looks technical are worked out again.
+  function readOwnCSV(table, cols, opts) {
+    const get = (r, k) => (cols[k] >= 0 ? unguard(r.cells[cols[k]] || "") : "");
+    const byLabel = {};
+    for (const c of CATEGORIES) {
+      byLabel[LABEL[c].toLowerCase()] = c;
+      byLabel[c] = c;
+    }
+    const notes = [];
+    const items = [];
+    for (const r of table.slice(1)) {
+      const line = text(get(r, "line"), 300);
+      const original = text(get(r, "original"), 300);
+      if (!line && !original) {
+        notes.push(`Skipped line ${r.line}: it has no text.`);
+        continue;
+      }
+      if (items.length >= MAX_ITEMS) {
+        notes.push(`Only the first ${MAX_ITEMS} items were read.`);
+        break;
+      }
+      const type = text(get(r, "type"), 40);
+      const category = byLabel[get(r, "group").trim().toLowerCase()] || classify(original || line, type).category;
+      const auto = original ? rewrite(original, category, opts) : "";
+      items.push(normalizeItem({
+        ref: get(r, "ref"),
+        original,
+        type,
+        category,
+        text: line,
+        edited: !original || line !== auto,
+        notTechnical: get(r, "notTechnical").split(/\s*;\s*/).filter(Boolean),
+      }));
+    }
+    notes.unshift(`Read ${count(items.length, "item")} from a Release Notes Formatter CSV, with their groups and edits.`);
     return { items, notes };
+  }
+
+  // A leading apostrophe was added on export so a spreadsheet doesn't run
+  // the cell as a formula; it comes off again here.
+  function unguard(v) {
+    return String(v).replace(/^'(?=[=+\-@])/, "");
   }
 
   function makeItem(title, type, ref, opts) {
@@ -735,13 +812,16 @@
     return { text: f.make(w), type: f.type, name: `${name}.${f.ext}` };
   }
 
-  // Every item, shown or hidden, for a spreadsheet.
+  // Every item, shown or hidden, for a spreadsheet. It pastes back in as the
+  // same items: Marked not technical keeps the words someone said were fine.
+  const CSV_COLUMNS = ["Group", "Line", "Ticket", "Original title", "Type", "Shown", "Looks technical", "Marked not technical"];
+
   function toCSV(work) {
     const w = normalize(work);
-    const rows = [["Group", "Line", "Ticket", "Original title", "Type", "Shown", "Looks technical"]];
+    const rows = [CSV_COLUMNS];
     for (const it of w.items) {
       const shown = it.text && (it.category !== "internal" || includeInternal(w));
-      rows.push([LABEL[it.category], it.text, it.ref, it.original, it.type, shown ? "Yes" : "No", technicalFlags(it, w.audience).join("; ")]);
+      rows.push([LABEL[it.category], it.text, it.ref, it.original, it.type, shown ? "Yes" : "No", technicalFlags(it, w.audience).join("; "), it.notTechnical.join("; ")]);
     }
     return rows.map((r) => r.map(csvCell).join(",")).join("\r\n") + "\r\n";
   }
@@ -859,26 +939,47 @@
     return saved;
   }
 
-  // A sample turned into work: its pasted lines read by the same rules.
-  function fromSample(sample) {
+  // A sample turned into work: its pasted lines read by the same rules. Its
+  // release date is given as days from today (dateIn), so it's always recent.
+  function fromSample(sample, today) {
     const s = isObject(sample) ? sample : {};
-    const w = normalize({ ...s.work, items: [] });
+    const work = { ...s.work };
+    if (typeof work.dateIn === "number") work.date = addDays(isoDay(today) || todayString(), work.dateIn);
+    const w = normalize({ ...work, items: [] });
     w.items = parseInput(s.input || "", w).items;
     return w;
   }
 
   // A #sample=<id> link wins over saved work; then saved work; then the
   // default sample as a worked example.
-  function startingPoint(hash, storage, samples, defaultId) {
+  function startingPoint(hash, storage, samples, defaultId, today) {
     const list = Array.isArray(samples) ? samples : [];
     const linked = (String(hash || "").match(/^#sample=([\w-]+)$/) || [])[1];
     const sample = linked && list.find((s) => s.id === linked);
-    if (sample) return { from: "link", work: fromSample(sample), sampleId: sample.id };
+    if (sample) return { from: "link", work: fromSample(sample, today), sampleId: sample.id };
     const saved = loadWork(storage);
     if (saved) return { from: isBlankWork(saved) ? "empty" : "saved", work: saved, sampleId: null };
     const example = list.find((s) => s.id === defaultId);
-    if (example) return { from: "example", work: fromSample(example), sampleId: example.id };
+    if (example) return { from: "example", work: fromSample(example, today), sampleId: example.id };
     return { from: "empty", work: blankWork(), sampleId: null };
+  }
+
+  function isoDay(v) {
+    const m = String(v || "").match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!m) return "";
+    const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+    return d.toISOString().slice(0, 10) === v ? v : "";
+  }
+
+  function addDays(iso, n) {
+    return new Date(Date.parse(`${iso}T00:00:00Z`) + Math.round(Number(n) || 0) * 86400000).toISOString().slice(0, 10);
+  }
+
+  // Today on this computer, as YYYY-MM-DD.
+  function todayString(d) {
+    const x = d instanceof Date ? d : new Date();
+    const p = (n) => String(n).padStart(2, "0");
+    return `${x.getFullYear()}-${p(x.getMonth() + 1)}-${p(x.getDate())}`;
   }
 
   // ---------------------------------------------------------------------------
@@ -905,11 +1006,11 @@
     blankWork, blankItem, normalize, normalizeItem,
     extractRef, stripPrefixes, classify, typeCategory, wordCategory, sentenceCase, isTitleCase, untitle, cleanTitle, rewrite,
     jargonIn, technicalFlags, markNotTechnical,
-    splitRow, parseRows, detectDelimiter, findColumns, parseInput, makeItem,
+    splitRow, parseRows, detectDelimiter, headKey, findColumns, parseInput, readOwnCSV, makeItem, CSV_COLUMNS,
     setCategory, setText, resetText, setYouCanNow, addItem, addNewItems, removeItem, moveTarget, moveItem,
     sections, hiddenCount, formatDate, heading, intro, toMarkdown, toPlainText, toHTML, toHTMLDocument, toClipboardHTML, toClipboardText,
     toCSV, exportFile, counts, summaryLine,
-    openStorage, serializeWork, parseWork, loadWork, saveWork, isBlankWork, savedWork, backupWork, fromSample, startingPoint,
+    openStorage, serializeWork, parseWork, loadWork, saveWork, isBlankWork, savedWork, backupWork, fromSample, startingPoint, todayString, addDays,
     joinList, count,
   };
 });

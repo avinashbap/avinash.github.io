@@ -76,9 +76,9 @@
   </div>
 
   <div class="toolbar top-tools" role="toolbar" aria-label="Plan tools">
-    <label for="sample" class="visually-hidden">Load a sample</label>
+    <label for="sample" class="visually-hidden">Load a sample or start from a template</label>
     <select id="sample">
-      <option value="">Try a sample…</option>
+      <option value="">Try a sample or template…</option>
     </select>
     <button type="button" id="start-over">Start over</button>
     <button type="button" id="undo" disabled>Undo</button>
@@ -87,7 +87,7 @@
 
   <div id="paste-panel" class="panel" hidden>
     <label for="paste">Rows copied from a spreadsheet</label>
-    <p class="hint" id="paste-hint">Put a header row first with any of: Task, Group, Start, Working days, End, Depends on, Milestone and % done. Then one task per row. Tabs, commas and semicolons all work. Dates can be 2027-01-04, 4 Jan 2027 or 1/4/2027 (month first). If a row has both working days and an end date that disagree, the end date is used and the checks say so.</p>
+    <p class="hint" id="paste-hint">Put a header row first with any of: Task, Group, Start, Working days, End, Depends on, Milestone and % done. Then one task per row. Tabs, commas and semicolons all work. A CSV export from Jira or Azure DevOps works too: Summary or Title, Epic Link or Parent, Start date, Due date or Target Date, and Original Estimate (8 hours to a working day). This tool's own CSV pastes back in as the same plan. Dates can be 2027-01-04, 4 Jan 2027 or 1/4/2027 (month first). If a row has both working days and an end date that disagree, the end date is used and the checks say so.</p>
     <textarea id="paste" spellcheck="false" autocomplete="off" autocapitalize="off" aria-describedby="paste-hint"
       placeholder="Task&#9;Start&#9;Working days&#9;Depends on"></textarea>
     <div class="toolbar">
@@ -154,7 +154,7 @@
       <button type="button" id="download">Download</button>
       <button type="button" id="print">Print</button>
     </div>
-    <p class="hint">Copy formatted keeps the table, with its borders and header row, when you paste into Word, Outlook, Confluence, Jira, Teams or Excel.</p>
+    <p class="hint">The CSV has each task as you set it, then its planned start, end and working days, so it pastes back in as the same plan. Copy formatted keeps the table, with its borders and header row, when you paste into Word, Outlook, Confluence, Jira, Teams or Excel.</p>
     <label for="export" class="visually-hidden">Export preview</label>
     <textarea id="export" class="export" readonly spellcheck="false"></textarea>
   </section>

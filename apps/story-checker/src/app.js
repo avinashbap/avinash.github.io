@@ -15,6 +15,10 @@
   "use strict";
 
   const S = window.StoryChecker;
+  // Shared with the other tools (../shared/). A copy of this folder on its
+  // own works without them: there's just no import panel or hand-off.
+  const H = window.AvinashHandoff || null;
+  const Imp = window.AvinashImport || null;
   const $ = (id) => document.getElementById(id);
   const input = $("stories");
   const status = $("status");
@@ -103,6 +107,45 @@
   $("copy").addEventListener("click", (e) => copyReport(e.currentTarget));
   $("copy-formatted").addEventListener("click", (e) => copyFormatted(e.currentTarget));
   $("download").addEventListener("click", downloadReport);
+
+  // Rows from a spreadsheet, Jira or Azure DevOps become stories in the box.
+  // Add puts them after your stories and removes nothing; Replace puts them
+  // in place of your stories. Both can be undone. An example on screen isn't
+  // your work: the rows go with the stories saved in this browser, if any.
+  if (Imp) {
+    Imp.panel($("import-box"), {
+      idPrefix: "sc-imp",
+      fields: S.IMPORT_FIELDS,
+      hint: "Put column names in the first row. It looks for Summary or Title, Issue key or ID, Description and Acceptance criteria, the names Jira and Azure DevOps use in a CSV export. The story sentence comes from the Description when it says \"As a …\", otherwise from the Summary. Each line of Acceptance criteria becomes a criterion.",
+      onImport({ records, mode }) {
+        clearTimeout(timer);
+        const replace = mode === "replace";
+        const wasSample = sampleOn;
+        const own = wasSample ? S.savedText(store) : input.value;
+        const result = S.importStories(replace ? "" : own, records, replace ? "replace" : "add");
+        if (!result.added) return false;
+        if (wasSample && own.trim()) {
+          // Your saved stories are about to be saved over: keep a copy.
+          S.backupWork(store, own);
+          pushUndo(replace ? "replacing your stories" : "adding the rows", own, null);
+        } else {
+          pushUndo(replace ? "replacing your stories" : "adding the rows", input.value, wasSample);
+        }
+        input.value = result.text;
+        sampleOn = null;
+        update();
+        hideNote();
+        setAddress("");
+        saveNow();
+        const n = count(result.added, "story", "stories");
+        if (replace && own.trim()) return `Replaced your stories with ${n}. Undo brings back what you had.`;
+        if (wasSample && !own.trim()) return `Brought in ${n} in place of the example. Undo brings the example back.`;
+        return `Added ${n}. Undo takes ${result.added === 1 ? "it" : "them"} out again.`;
+      },
+    });
+  } else {
+    $("import-details").hidden = true;
+  }
 
   // ---------------------------------------------------------------------------
 
@@ -356,7 +399,51 @@
           h("h3", { class: "card__title", id: `${id}-title`, tabindex: "-1" }, S.displayTitle(s))),
         verdict(r.verdict, "verdict--big")),
       h("div", { class: "story__body" }, storyText(r), findings(r)),
-      invest(r));
+      invest(r),
+      nextSteps(r));
+  }
+
+  // "Split this story" and "Write criteria" send the story, with its
+  // criteria, to Story Splitter or Acceptance Criteria Generator in this
+  // browser. The one that fits the findings is listed first, in bold.
+  const NEXT = [
+    { to: "story-splitter", text: "Split this story", fits: ["two-goals", "long-story", "many-criteria"] },
+    { to: "acceptance-criteria-generator", text: "Write criteria", fits: ["no-criteria", "gwt-no-then", "no-result", "no-unhappy"] },
+  ];
+
+  function nextSteps(r) {
+    if (!H) return "";
+    const s = r.story;
+    const id = `story-${s.number}`;
+    const found = new Set(r.findings.map((f) => f.id));
+    const empty = !s.narrative.text;
+    const status = h("p", { class: "story__next-status", id: `${id}-next-status`, role: "status" });
+    const buttons = NEXT
+      .map((n) => Object.assign({ suggested: n.fits.some((f) => found.has(f)) }, n))
+      .sort((a, b) => Number(b.suggested) - Number(a.suggested))
+      .map((n) => {
+        const b = h("button", {
+          type: "button",
+          class: `handoff-card${n.suggested ? " handoff-card--suggested" : ""}`,
+          "aria-describedby": `${id}-title${empty ? ` ${id}-next-hint` : ""}`,
+        }, `${n.text} `, h("span", { "aria-hidden": "true" }, "→"));
+        b.disabled = empty;
+        b.addEventListener("click", () => sendStory(s, n.to, status));
+        return b;
+      });
+    return h("div", { class: "story__next" },
+      h("p", { class: "story__next-label" }, "Next step for this story:"),
+      ...buttons,
+      empty ? h("p", { class: "story__next-hint", id: `${id}-next-hint` }, "There's no story sentence to send yet.") : "",
+      status);
+  }
+
+  function sendStory(story, to, status) {
+    // Your latest typing is saved first, so it's here when you come back.
+    if (saveTimer) saveNow();
+    if (!H.send(S.storyPayload(story, to))) {
+      status.textContent = `${H.TOOL_NAMES[to] || "That tool"} couldn't be opened from here: this browser is blocking the storage a hand-off needs. Copy the story instead.`;
+    }
   }
 
   function storyText(r) {
@@ -594,9 +681,28 @@
   // down after the first paint. Hide it first; the lines below show it again
   // when there is something to say. Nothing is painted in between.
   hideNote();
-  const start = S.startState({ hash: location.hash, storage: store, samples: S.SAMPLES, defaultId: S.DEFAULT_SAMPLE });
-  input.value = start.text;
-  sampleOn = start.sampleId;
-  update();
-  showNote(start.note);
+  // Stories sent from another tool (#from=… in the address) are added after
+  // the stories saved in this browser, or become the stories when there are
+  // none. They're read once, so a reload doesn't add them again.
+  const incoming = H ? H.receive("story-checker") : null;
+  const merged = incoming && incoming.format === "stories" ? S.mergeStories(S.savedText(store), incoming.text) : null;
+  if (merged && merged.added) {
+    const before = S.savedText(store);
+    pushUndo(`bringing in stories from ${H.TOOL_NAMES[incoming.from] || "another tool"}`, before, null);
+    input.value = merged.text;
+    sampleOn = null;
+    update();
+    saveNow();
+    tell(`Brought in ${count(merged.added, "story", "stories")} from ${H.TOOL_NAMES[incoming.from] || "another tool"}. Undo takes ${merged.added === 1 ? "it" : "them"} out again.`);
+  } else {
+    const start = S.startState({ hash: location.hash, storage: store, samples: S.SAMPLES, defaultId: S.DEFAULT_SAMPLE });
+    input.value = start.text;
+    sampleOn = start.sampleId;
+    update();
+    showNote(start.note);
+  }
+
+  function count(n, one, many) {
+    return `${n} ${n === 1 ? one : many || `${one}s`}`;
+  }
 })();

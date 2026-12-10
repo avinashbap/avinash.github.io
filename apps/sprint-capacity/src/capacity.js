@@ -18,6 +18,12 @@
  * average velocity x (this sprint's hours / normal hours), and the range uses
  * the lowest and highest past sprints the same way.
  *
+ * Planned stories can be pasted, opened from a CSV or sent by another tool,
+ * read with ../shared/import.js:
+ *   STORY_FIELDS, importStories(plan, records, mode)
+ *   fromHandoff(saved, payload)   a "Story,Points" CSV sent by another tool,
+ *                                 such as Prioritization
+ *
  * Runs in the browser (window.Capacity) and in Node (require).
  */
 (function (root, factory) {
@@ -444,6 +450,99 @@
   }
 
   // ---------------------------------------------------------------------------
+  // Importing planned stories
+
+  const TOOL_ID = "sprint-capacity";
+
+  // The columns the import panel looks for: Jira's Summary and Story Points
+  // (or Story point estimate), Azure DevOps's Title and Story Points,
+  // Effort or Size.
+  const STORY_FIELDS = [
+    { key: "title", label: "Story", required: true, aliases: ["story", "backlog item", "work item"] },
+    { key: "points", label: "Points", aliases: ["points", "story points", "sp"] },
+  ];
+
+  // The CSV export puts an apostrophe before a value starting with =, +, -
+  // or @, so a spreadsheet doesn't run it. Reading the CSV back takes it off.
+  function unguard(v) {
+    const s = String(v == null ? "" : v);
+    return /^'[=+\-@]/.test(s) ? s.slice(1) : s;
+  }
+
+  // Adds records ({ title, points }) to the planned stories, or replaces
+  // them. Only the stories change: the sprint, team and velocity stay as
+  // they were typed. Add never removes a story, only empty rows. A total
+  // row, such as the export's "Planned total", isn't a story. Returns
+  // { plan, added, dropped, badPoints }: rows that didn't fit, and stories
+  // whose points weren't a number (left blank).
+  function importStories(plan, records, mode) {
+    const p = isObject(plan) ? plan : blankPlan();
+    const current = Array.isArray(p.stories) ? p.stories.filter((s) => isObject(s) && (text(s.name) || !isBlank(s.points))) : [];
+    const stories = mode === "replace" ? [] : current.slice();
+    const res = { added: 0, dropped: 0, badPoints: 0 };
+    for (const rec of Array.isArray(records) ? records : []) {
+      if (!isObject(rec)) continue;
+      const name = text(unguard(rec.title));
+      if (!name || /^(planned )?total$/i.test(name)) continue;
+      if (stories.length >= MAX_STORIES) {
+        res.dropped++;
+        continue;
+      }
+      const raw = unguard(rec.points).trim();
+      const n = readNumber(raw);
+      let points = "";
+      if (n === null) points = "";
+      else if (Number.isNaN(n) || n < 0) res.badPoints++;
+      else points = Math.min(n, LIMITS.points);
+      stories.push({ name, points });
+      res.added++;
+    }
+    return { plan: { ...p, stories }, ...res };
+  }
+
+  // What an import did besides adding stories, as sentences for the page.
+  function importNotes(res) {
+    const out = [];
+    if (res.badPoints) out.push(`${res.badPoints === 1 ? "1 story's points weren't" : `${res.badPoints} stories' points weren't`} a number, so ${res.badPoints === 1 ? "it's" : "they're"} blank.`);
+    if (res.dropped) out.push(`${res.dropped === 1 ? "1 row" : `${res.dropped} rows`} didn't fit: a plan can have up to ${MAX_STORIES} stories.`);
+    return out;
+  }
+
+  // The shared reader, in the browser or in Node.
+  function importer() {
+    const g = typeof globalThis !== "undefined" ? globalThis : {};
+    if (g.AvinashImport) return g.AvinashImport;
+    if (typeof module === "object" && module.exports && typeof require === "function") {
+      try {
+        return require("../../shared/import.js");
+      } catch (e) {
+        return null;
+      }
+    }
+    return null;
+  }
+
+  // Reads delimited text into records with the story fields.
+  function readRows(textValue) {
+    const Imp = importer();
+    if (!Imp) return [];
+    const table = Imp.parseTable(textValue);
+    const guess = Imp.guessColumns(table.rows[0] || [], STORY_FIELDS);
+    return Imp.toRecords(table, guess.map, guess.hasHeader, STORY_FIELDS).records;
+  }
+
+  // Adds the stories another tool sent (format "csv": Story, Points) to the
+  // saved plan. When nothing is saved, or only a blank plan is, they go into
+  // a new blank plan. Returns importStories' result with fresh, or null
+  // when the payload isn't one this tool reads.
+  function fromHandoff(saved, payload) {
+    if (!isObject(payload) || payload.format !== "csv") return null;
+    const fresh = !saved || isBlankWork(saved);
+    const base = fresh ? blankPlan() : saved;
+    return { ...importStories(base, readRows(payload.text), "add"), fresh };
+  }
+
+  // ---------------------------------------------------------------------------
   // Saving in this browser
 
   function openStorage(win) {
@@ -554,6 +653,7 @@
     blankMember, blankPlan, readNumber, readField, num, normalize, addMember, removeMember, moveMember, addStory, removeStory, memberLabel, storyLabel,
     inputNotes, memberHours, velocityStats, plannedPoints, forecast, summaryLine,
     summaryItems, exportRows, toMarkdown, toCSV, toTSV, toHTML, csvCell, tsvCell, mdCell, esc,
+    TOOL_ID, STORY_FIELDS, unguard, importStories, importNotes, readRows, fromHandoff,
     openStorage, serializeWork, parseWork, loadWork, saveWork, isBlankWork, backupWork, startingPoint,
     round, fmt,
   };

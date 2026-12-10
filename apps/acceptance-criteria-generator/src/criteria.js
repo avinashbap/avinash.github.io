@@ -6,7 +6,9 @@
  *
  * A work object looks like:
  *   { story: { asA, iWant, soThat }, rules: "one rule per line",
- *     scenarios: [{ title, kind, steps: "Given …\nWhen …\nThen …" }] }
+ *     scenarios: [{ title, kind, steps: "Given …\nWhen …\nThen …" }],
+ *     backlog: "jira" | "azure-devops" }
+ * backlog is the tool the backlog CSV is for; on its own it isn't work.
  *
  * API
  *   blankWork()                    the empty work Start over leaves
@@ -28,21 +30,41 @@
  *   toMarkdown(work), toGherkin(work), toCSV(work)
  *   toHTML(work), toPlainText(work) the two halves of "Copy formatted"
  *
+ * Hand-offs to other tools (../shared/handoff.js) and the backlog CSV
+ * (../shared/backlog.js):
+ *   storySentence(story)           "As a …, I want …, so that …."
+ *   storyCheckerText(work), storyCheckerPayload(work)
+ *                                  the story and its scenarios for Story Checker
+ *   workFromStory(text, backlog)   { work, scenarios, generated }: a story sent
+ *                                  by another tool, its criteria as rules and
+ *                                  its Given/When/Then as scenarios; scenarios
+ *                                  are generated when none came with it
+ *   backlogItem(work), toBacklogCSV(work, target)
+ *                                  one story with every scenario as a criterion
+ *
  * Runs in the browser (window.AcGen) and in Node (require).
  */
 (function (root, factory) {
-  const api = factory();
-  if (typeof module === "object" && module.exports) module.exports = api;
-  else root.AcGen = Object.assign(root.AcGen || {}, api);
-})(typeof self !== "undefined" ? self : this, function () {
+  if (typeof module === "object" && module.exports) {
+    let backlog = null;
+    try {
+      backlog = require("../../shared/backlog.js");
+    } catch (e) {
+      // A copy of this folder on its own has no backlog CSV.
+    }
+    module.exports = factory(backlog);
+  } else root.AcGen = Object.assign(root.AcGen || {}, factory(root.AvinashBacklog || null));
+})(typeof self !== "undefined" ? self : this, function (B) {
   "use strict";
 
   const KINDS = ["happy", "rule", "boundary", "negative", "edge", "question"];
   const KIND_LABEL = { happy: "Happy path", rule: "Rule", boundary: "Boundary", negative: "Negative", edge: "Edge case", question: "Check with the team" };
   const KEYWORDS = ["Given", "When", "Then", "And", "But"];
 
+  const TARGETS = ["jira", "azure-devops"];
+
   function blankWork() {
-    return { story: { asA: "", iWant: "", soThat: "" }, rules: "", scenarios: [] };
+    return { story: { asA: "", iWant: "", soThat: "" }, rules: "", scenarios: [], backlog: "jira" };
   }
 
   function clean(s) {
@@ -61,6 +83,7 @@
         kind: KINDS.includes(s.kind) ? s.kind : "rule",
         steps: typeof s.steps === "string" ? s.steps.replace(/\r\n?/g, "\n").split("\n").map((l) => l.trim()).filter(Boolean).join("\n") : "",
       })),
+      backlog: TARGETS.includes(w.backlog) ? w.backlog : "jira",
     };
   }
 
@@ -844,6 +867,121 @@
     return `${out.join("\n")}\n`;
   }
 
+  // ---------------------------------------------------------------------------
+  // Hand-offs to and from other tools
+
+  const TOOL_ID = "acceptance-criteria-generator";
+
+  // The story as one sentence, or "" when there's no "I want" yet. A missing
+  // role shows as [role], so Story Checker points it out.
+  function storySentence(story) {
+    const s = story || {};
+    const want = clean(s.iWant).replace(/^i\s+want\s+/i, "").replace(/[.!]+$/, "");
+    if (!want) return "";
+    const role = clean(s.asA).replace(/^as\s+/i, "").replace(/[,.]+$/, "");
+    const so = clean(s.soThat).replace(/^so\s+that\s+/i, "").replace(/[.!]+$/, "");
+    return `As ${role ? withArticle(role) : "a [role]"}, I want ${want}${so ? `, so that ${so}` : ""}.`;
+  }
+
+  // For Story Checker: the feature name as the title, the story sentence,
+  // then every scenario as in the Markdown export ("### AC-1: …" and
+  // "- **Given** …"), so each one is read as a named scenario of this story.
+  function storyCheckerText(work) {
+    const w = normalize(work);
+    const sentence = storySentence(w.story);
+    if (!sentence) return "";
+    const out = [featureName(w.story), sentence];
+    if (w.scenarios.length) out.push("", "Acceptance criteria:");
+    w.scenarios.forEach((s, i) => {
+      out.push("", `### AC-${i + 1}: ${s.title || "Untitled scenario"}`);
+      for (const l of stepLines(s.steps)) {
+        const m = l.match(/^(\w+)\s+(.*)$/);
+        out.push(m && KEYWORDS.includes(cap(m[1].toLowerCase())) ? `- **${cap(m[1].toLowerCase())}** ${m[2]}` : `- ${l}`);
+      }
+    });
+    return out.join("\n");
+  }
+
+  function storyCheckerPayload(work) {
+    const text = storyCheckerText(work);
+    if (!text) return null;
+    const name = featureName(normalize(work).story);
+    return { from: TOOL_ID, to: "story-checker", label: name, format: "stories", text, data: { title: name } };
+  }
+
+  const STEP_RE = /^(?:[-*•]\s*)?(?:\*\*)?(given|when|then|and|but)(?:\*\*)?\s+(.+)$/i;
+  const SCENARIO_RE = /^(?:scenario(?:\s+outline)?\s*:|#+\s*(?:scenario\s*:|ac-?\d+\s*[:.\-–—]))\s*(.*)$/i;
+  const HEADING_RE = /^(?:#+\s*)?(?:acceptance criteria|business rules|rules|notes)\s*:?$/i;
+
+  // A story sent by another tool, such as a card in Story Checker or a kept
+  // story in Story Splitter: the sentence first, then its criteria. Plain
+  // criteria become rules; Given/When/Then steps become scenarios, named by
+  // a "Scenario:" or "### AC-1:" line above them. When no scenarios came
+  // with the story, they're generated from it and the rules. Returns null
+  // when there's nothing in it.
+  function workFromStory(text, backlog) {
+    const raw = String(text == null ? "" : text).replace(/\r\n?/g, "\n").trim();
+    if (!raw) return null;
+    const lines = raw.split("\n");
+    // A short title line above the sentence is left out: there's no field for it.
+    const parsed = parseStoryText(raw) || (lines.length > 1 && /^\s*as\s/i.test(lines[1]) ? parseStoryText(lines.slice(1).join("\n")) : null);
+    const story = parsed ? { asA: parsed.asA, iWant: parsed.iWant, soThat: parsed.soThat } : { asA: "", iWant: clean(lines[0]), soThat: "" };
+    const rest = parsed ? parsed.rest : lines.slice(1).join("\n");
+    const rules = [];
+    const scenarios = [];
+    let current = null;
+    for (const line of rest.split("\n")) {
+      const l = clean(line);
+      if (!l || HEADING_RE.test(l)) continue;
+      const named = l.match(SCENARIO_RE);
+      if (named) {
+        current = { title: clean(named[1]), steps: [] };
+        scenarios.push(current);
+        continue;
+      }
+      const step = l.match(STEP_RE);
+      if (step) {
+        const kw = cap(step[1].toLowerCase());
+        if (!current || (kw === "Given" && current.steps.some((x) => /^(?:When|Then)\b/.test(x)))) {
+          current = { title: "", steps: [] };
+          scenarios.push(current);
+        }
+        current.steps.push(`${kw} ${clean(step[2])}`);
+        continue;
+      }
+      current = null;
+      const rule = l.replace(/^(?:[-*•]|\d+[.)]|\[[ x]\])\s*/i, "").replace(/^ac-?\d+\s*[:.)\-–—]\s*/i, "").trim();
+      if (rule) rules.push(rule);
+    }
+    const given = scenarios.filter((x) => x.steps.length).map((x, i) => ({ title: x.title || `Scenario ${i + 1}`, kind: "rule", steps: x.steps.join("\n") }));
+    const work = normalize({ story, rules: rules.join("\n"), scenarios: given, backlog });
+    const generated = !given.length;
+    if (generated) work.scenarios = normalize({ scenarios: generate(work.story, work.rules) }).scenarios;
+    return { work, scenarios: work.scenarios.length, generated };
+  }
+
+  // ---------------------------------------------------------------------------
+  // Backlog CSV for Jira or Azure DevOps: one story, with every scenario as a
+  // criterion on one line ("Title: Given … When … Then …").
+
+  function backlogItem(work) {
+    const w = normalize(work);
+    return {
+      title: featureName(w.story),
+      story: storySentence(w.story),
+      description: "",
+      criteria: w.scenarios.map((s, i) => `${s.title || `AC-${i + 1}`}: ${stepLines(s.steps).join(" ")}`),
+      type: "story",
+      parent: "",
+      priority: "",
+      labels: [],
+    };
+  }
+
+  function toBacklogCSV(work, target) {
+    return B ? B.toCSV([backlogItem(work)], target) : "";
+  }
+
   function escapeHtml(s) {
     return String(s === null || s === undefined ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   }
@@ -870,5 +1008,7 @@
     readNumberRule, readRule, boundaryValues, formatValue, generate,
     findVague, vagueReport, checkSteps, toMarkdown, toGherkin, toCSV, csvCell,
     article, parseStoryText, ruleLineRanges, wordRange, badStepRange, toHTML, toPlainText, escapeHtml,
+    storySentence, storyCheckerText, storyCheckerPayload, workFromStory, backlogItem, toBacklogCSV,
+    hasBacklog: Boolean(B),
   };
 });

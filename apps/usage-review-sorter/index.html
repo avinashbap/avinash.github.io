@@ -120,6 +120,14 @@
         <label class="check-label"><input type="checkbox" id="opt-notes" checked> Add the reasons to Notes</label>
       </span>
     </div>
+    <section class="handoff-box" aria-labelledby="handoff-title">
+      <h3 class="handoff-title" id="handoff-title">Next step</h3>
+      <p class="handoff-text">Decide what to rebuild first: rank the items you're keeping, the ones to migrate, redesign or automate, in Prioritization Calculator.</p>
+      <div class="handoff-actions">
+        <button type="button" class="handoff-go" id="handoff-prioritization" aria-describedby="handoff-hint">Rank what you're keeping in Prioritization Calculator →</button>
+      </div>
+      <p class="handoff-hint" id="handoff-hint"></p>
+    </section>
     <p id="live" class="visually-hidden" aria-live="polite"></p>
 
     <div class="tabs" role="tablist" aria-label="Views">
@@ -207,6 +215,8 @@
       groups you picked and any changes to the rules. It never leaves your computer. On a shared computer,
       press Start over when you're done. Start over clears the rows and keeps your rules; Reset the rules,
       in the Rules view, puts the rules back to the defaults. Undo takes back either one.
+      The Next step button hands the items you're keeping to Prioritization Calculator through the same
+      storage, in this browser, so nothing is uploaded on the way.
     </p>
 
     <h2 id="how-it-works">How the suggestions work</h2>
@@ -388,6 +398,7 @@
   </div>
 </footer>
 
+<script src="../shared/handoff.js"></script>
 <script src="src/rules.js"></script>
 <script src="src/sorter.js"></script>
 <script src="src/samples.js"></script>

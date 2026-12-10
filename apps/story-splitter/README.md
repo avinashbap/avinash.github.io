@@ -18,7 +18,15 @@ Your edits to a suggestion are kept while you keep changing the original story. 
 
 Undo, in the toolbar, brings back what Start over, loading a sample, removing a story or "Undo my edits" took away, and steps back through your edits.
 
-Exports you can copy or download: Markdown (the original, the kept stories with pattern, reason and warning, and the dropped ones) and CSV for Excel (downloaded with a UTF-8 byte order mark, so Excel shows every character). **Copy formatted** puts the kept stories on the clipboard as a table (HTML for Word, Outlook, Confluence, Jira and Teams, plus tab-separated text, so a paste into Excel fills columns). Print gives a clean list of the kept stories.
+Exports you can copy or download: Markdown (the original, the kept stories with pattern, reason and warning, and the dropped ones), CSV for Excel (downloaded with a UTF-8 byte order mark, so Excel shows every character) and a **backlog CSV for Jira or Azure DevOps**, with the columns their CSV import expects: a story per kept story, its "I want" part as the summary or title, and the original story (its title, or the start of its "I want" part) as the parent. The For choice, Jira or Azure DevOps, is saved with your work. The backlog CSV comes from the shared [`../shared/backlog.js`](../shared/backlog.js). **Copy formatted** puts the kept stories on the clipboard as a table (HTML for Word, Outlook, Confluence, Jira and Teams, plus tab-separated text, so a paste into Excel fills columns). Print gives a clean list of the kept stories.
+
+## Pass the stories on
+
+The hand-offs go through this browser's storage only, with the shared [`../shared/handoff.js`](../shared/handoff.js). Nothing is uploaded, and the other tool reads a hand-off once.
+
+- **Write criteria**, on each kept story, opens that story in [Acceptance Criteria Generator](https://avinashba.com/apps/acceptance-criteria-generator/), which drafts Given/When/Then scenarios for it.
+- **Lay them out in User Story Map**, under the export, sends the kept stories to [User Story Map](https://avinashba.com/apps/story-map/) as a CSV with the columns Activity, Step, Story and Release: the original story is the activity, the pattern that found each one is the step, and each story's "I want" part is a card. The release is left for you to choose there. It's greyed out until a story is kept.
+- **From Story Checker**: Split this story, on a story card in [Story Checker](https://avinashba.com/apps/story-checker/), opens the story here with its title, criteria and notes, in place of the story you had. Your earlier work is copied to `avinashba.story-splitter.v1.backup` first, and Undo brings it back.
 
 ## Your data never leaves your computer
 
@@ -35,7 +43,7 @@ Story Splitter is one static web page with no server behind it. Your story stays
 - Offline: download the repository (Code, then Download ZIP) and open `apps/story-splitter/index.html`.
 - The first time you open it, it shows the `online-checkout` sample as a worked example. Press Start over to clear it and use your own.
 - After that, it opens with the story you were working on, saved in this browser under the key `avinashba.story-splitter.v1`.
-- Link straight to a sample with `#sample=<id>`, for example `index.html#sample=manage-customer-accounts`. The ids are `online-checkout` and `manage-customer-accounts`, defined in [`src/samples.js`](src/samples.js).
+- Link straight to a sample with `#sample=<id>`, for example `index.html#sample=manage-customer-accounts`. The ids are `online-checkout`, `manage-customer-accounts`, `expense-claims` (internal: submit, approve and pay an expense claim) and `customer-returns`, defined in [`src/samples.js`](src/samples.js).
 - A sample, linked or picked from the list, is never saved by itself. While one is showing, "Back to my work" in the note opens your saved work again. When you change a sample, it becomes your work: your earlier saved work is first copied to `avinashba.story-splitter.v1.backup`, and Undo brings it back.
 
 ## Develop
@@ -55,13 +63,14 @@ node scripts/serve.mjs
 | `styles.css` | The page's styles, light theme only, with a print layout |
 | `test/splitter.test.js` | Tests for reading the story, every pattern, warnings, edits, exports and every sample |
 | `test/storage.test.js` | Tests for saving and choosing what the page opens with, including blocked storage |
+| `test/exchange.test.js` | Tests for the hand-offs both ways, the backlog CSV and the new samples |
 | `scripts/serve.mjs` | A small local server for development, on port 4325 by default |
 
 Contributions are welcome. Please keep the logic in `src/splitter.js` and add a test for each change.
 
 ## About the samples
 
-The samples are made up. They only illustrate how story splitting works.
+The samples are made up. They only illustrate how story splitting works. The customer returns sample shares its story line (a customer and a returns desk agent, returns within 30 days of delivery, a $4.95 label fee, refunds within 5 working days and approval for refunds over $500) with the customer returns samples in Notes to Stories, Story Checker and Acceptance Criteria Generator.
 
 ## License
 

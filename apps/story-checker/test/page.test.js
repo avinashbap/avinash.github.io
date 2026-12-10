@@ -43,3 +43,26 @@ test("the example note has a hidden Back to my work button next to Start over", 
 test("Copy formatted sits next to Copy report", () => {
   assert.match(html, /<button type="button" id="copy">Copy report<\/button>\s*<button type="button" id="copy-formatted">Copy formatted<\/button>/);
 });
+
+test("the shared import and hand-off scripts load before the tool's own, and exchange.js after check.js", () => {
+  const order = [...html.matchAll(/<script src="([^"]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(order, ["../shared/import.js", "../shared/handoff.js", "src/rules.js", "src/parse.js", "src/check.js", "src/exchange.js", "src/report.js", "src/samples.js", "src/state.js", "src/app.js"]);
+});
+
+test("the import panel sits in a Paste or open rows box under the stories", () => {
+  assert.match(html, /<details class="imp-details" id="import-details">\s*<summary>Paste or open rows<\/summary>\s*<div id="import-box"><\/div>\s*<\/details>/);
+  assert.ok(html.indexOf('id="stories"') < html.indexOf('id="import-details"'));
+});
+
+test("every id the page script uses exists", () => {
+  const app = readFileSync(join(__dirname, "..", "src", "app.js"), "utf8");
+  for (const [, id] of app.matchAll(/\$\("([\w-]+)"\)/g)) assert.match(html, new RegExp(`id="${id}"`), id);
+});
+
+test("the page receives hand-offs before it picks a sample or saved work, and sends each story card on", () => {
+  const app = readFileSync(join(__dirname, "..", "src", "app.js"), "utf8");
+  assert.ok(app.indexOf('H.receive("story-checker")') > 0 && app.indexOf('H.receive("story-checker")') < app.indexOf("S.startState("));
+  assert.match(app, /"Split this story"/);
+  assert.match(app, /"Write criteria"/);
+  assert.match(app, /class: `handoff-card/);
+});

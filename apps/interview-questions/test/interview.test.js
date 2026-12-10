@@ -403,7 +403,7 @@ test("CSV guards against spreadsheet formulas", () => {
 // Samples
 
 test("samples have ids, labels and only real bank ids", () => {
-  assert.deepEqual(SAMPLES.map((s) => s.id), ["returns-workshop", "reporting-interview"]);
+  assert.deepEqual(SAMPLES.map((s) => s.id), ["returns-workshop", "reporting-interview", "invoice-walkthrough"]);
   for (const s of SAMPLES) {
     assert.ok(s.label);
     for (const item of s.agenda.items) if (item.qid) assert.ok(QUESTIONS.some((q) => q.id === item.qid), item.qid);

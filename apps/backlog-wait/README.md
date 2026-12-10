@@ -44,7 +44,7 @@ Its limits, also explained on the page: it works with long-run averages, assumes
 - Offline: download the repository (Code, then Download ZIP) and open `apps/backlog-wait/index.html`.
 - The first time you open it, it shows the `sign-off` sample as an example. After that it opens with your own numbers from last time. Start over clears the form.
 - A link that carries numbers or names a sample always wins over your saved numbers, and opening one doesn't change what's saved until you edit it.
-- Link straight to a sample with `#sample=<id>`, for example `index.html#sample=sign-off`. The ids are in [`src/samples.js`](src/samples.js).
+- Link straight to a sample with `#sample=<id>`, for example `index.html#sample=sign-off`. The ids are `sign-off`, `triage`, `access` and `invoices` (supplier invoices waiting for approval, a finance queue counted by the month), defined in [`src/samples.js`](src/samples.js).
 - Link to your own numbers with the keys `q` (waiting), `done` (finished per period), `per` (`week`, `sprint`, `month` or `custom` with `days`), `in` (arriving per period), `more`, `fewer`, `stale` (the what-if levers) and `name`.
 
 ## Develop

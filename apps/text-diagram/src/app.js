@@ -57,6 +57,11 @@
   // Setup
 
   for (const s of T.SAMPLES) $("sample").append(h("option", { value: s.id }, s.label));
+  // Templates are skeletons to start your own diagram from, so they sit in
+  // their own group below the samples.
+  const templateGroup = h("optgroup", { label: "Start from a template" });
+  for (const t of T.TEMPLATES) templateGroup.append(h("option", { value: `template:${t.id}` }, t.label));
+  $("sample").append(templateGroup);
 
   // Redraw shortly after typing stops, so fast typing stays smooth.
   input.addEventListener("input", () => {
@@ -68,8 +73,11 @@
   // A sample isn't saved: the address holds it, and the work saved earlier
   // stays as it was until the sample is edited.
   $("sample").addEventListener("change", (e) => {
-    const s = T.SAMPLES.find((x) => x.id === e.target.value);
+    const value = e.target.value;
     e.target.value = "";
+    const template = value.startsWith("template:") && T.TEMPLATES.find((x) => `template:${x.id}` === value);
+    if (template) return useTemplate(template);
+    const s = T.SAMPLES.find((x) => x.id === value);
     if (!s) return;
     const had = showExample(s.text, `the sample “${s.label}”`, `sample=${s.id}`, "example");
     tell(`Loaded the sample “${s.label}”. It's made up, and it isn't saved until you change it.${had ? " Undo brings back what you had." : ""}`, "ok");
@@ -225,6 +233,40 @@
     T.writeWork(storage, "");
     input.focus();
     if (had) tell("Started over with an empty box. Undo brings back what you had.", "ok");
+  }
+
+  // A template is a start for your own diagram, unlike a sample: it becomes
+  // your work at once and is saved. Undo brings back what was there: the
+  // saved work, when an example was showing over it.
+  function useTemplate(t) {
+    clearTimeout(timer);
+    const label = `starting from the template “${t.label}”`;
+    let had = false;
+    if (showing) {
+      const earlier = T.backupWork(storage);
+      if (earlier !== null) {
+        pushUndo(label, earlier, null, "Your earlier work is back.");
+        had = true;
+      } else {
+        had = record(label);
+      }
+    } else {
+      flushSave();
+      had = record(label);
+    }
+    clearTimeout(saveTimer);
+    saveTimer = null;
+    input.value = t.text;
+    showing = null;
+    lastHash = "";
+    history.replaceState(null, "", location.pathname + location.search);
+    update();
+    hideNote();
+    saveNow();
+    input.focus();
+    input.setSelectionRange(0, 0);
+    input.scrollTop = 0;
+    tell(`Started from the template “${t.label}”. It's your diagram now, saved in this browser.${had ? " Undo brings back what you had." : ""}`, "ok");
   }
 
   // Shown on an example or a link when work is saved in this browser.

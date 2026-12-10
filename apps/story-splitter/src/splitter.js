@@ -6,7 +6,9 @@
  * The work being edited is:
  *   { input: { title, story, criteria, notes },
  *     edits: { "<proposal id>": { text?: "...", keep?: false } },
- *     custom: [{ id: "c1", text: "...", keep: true }] }
+ *     custom: [{ id: "c1", text: "...", keep: true }],
+ *     backlog: "jira" | "azure-devops" }
+ * backlog is the tool the backlog CSV is for; on its own it isn't work.
  *
  * Proposals are worked out again from the input after every change. Each one
  * has a stable id made from its pattern and what it was found from, so the
@@ -14,13 +16,29 @@
  * the proposal's position within its pattern ("pos"), so it can still be
  * found when the original story changes and the id with it.
  *
+ * Hand-offs to other tools (../shared/handoff.js) and the backlog CSV
+ * (../shared/backlog.js):
+ *   workFromStory(text, data, backlog)  a story sent by another tool as work:
+ *                                  the sentence, its criteria, title and notes
+ *   criteriaPayload(work, id)      one kept story for Acceptance Criteria
+ *                                  Generator, or null
+ *   storyMapCSV(work), storyMapPayload(work)  the kept stories for User Story Map
+ *   backlogItems(work), toBacklogCSV(work, target)  the kept stories as a
+ *                                  CSV Jira or Azure DevOps can import
+ *
  * Runs in the browser (window.Splitter) and in Node (require).
  */
 (function (root, factory) {
-  const api = factory();
-  if (typeof module === "object" && module.exports) module.exports = api;
-  else root.Splitter = Object.assign(root.Splitter || {}, api);
-})(typeof self !== "undefined" ? self : this, function () {
+  if (typeof module === "object" && module.exports) {
+    let backlog = null;
+    try {
+      backlog = require("../../shared/backlog.js");
+    } catch (e) {
+      // A copy of this folder on its own has no backlog CSV.
+    }
+    module.exports = factory(backlog);
+  } else root.Splitter = Object.assign(root.Splitter || {}, factory(root.AvinashBacklog || null));
+})(typeof self !== "undefined" ? self : this, function (B) {
   "use strict";
 
   const PATTERNS = {
@@ -355,8 +373,10 @@
     return { title: "", story: "", criteria: "", notes: "" };
   }
 
+  const TARGETS = ["jira", "azure-devops"];
+
   function blankWork() {
-    return { input: blankInput(), edits: {}, custom: [] };
+    return { input: blankInput(), edits: {}, custom: [], backlog: "jira" };
   }
 
   function normalizeInput(i) {
@@ -388,7 +408,7 @@
       text: long(c.text),
       keep: c.keep !== false,
     }));
-    return { input: normalizeInput(w.input), edits, custom };
+    return { input: normalizeInput(w.input), edits, custom, backlog: TARGETS.includes(w.backlog) ? w.backlog : "jira" };
   }
 
   // Which saved edit belongs to each proposal. An edit is found by the
@@ -631,6 +651,117 @@
   }
 
   // ---------------------------------------------------------------------------
+  // Hand-offs to and from other tools
+
+  const TOOL_ID = "story-splitter";
+
+  // The "I want" part of a story as a short card name: "Pay by card". Text
+  // that isn't a story is used as it is.
+  function wantTitle(text) {
+    const want = clean(parseStory(text).want).replace(/^to\s+/i, "");
+    return clip(want ? want.charAt(0).toUpperCase() + want.slice(1) : "", 100);
+  }
+
+  // What the original story is called: its title, or the start of its
+  // "I want" part, up to the first comma or step.
+  function storyName(work) {
+    const w = normalize(work);
+    if (w.input.title) return w.input.title;
+    const want = clean(parseStory(w.input.story).want).replace(/^to\s+/i, "").split(/,|\s+(?:and then|then)\s+/i)[0];
+    return want ? clip(want.charAt(0).toUpperCase() + want.slice(1), 60) : "Story split";
+  }
+
+  function kept(work) {
+    return resolve(work).items.filter((x) => x.keep && clean(x.text));
+  }
+
+  // A criterion, a scenario or its heading: where the story sentence ends.
+  const CRITERION_START = /^(?:[-*•]\s|\d+[.)]\s|\[[ x]\]|scenario\b|given\b|when\b|then\b|and\b|but\b|#+\s|ac-?\d+\b|acceptance criteria\b)/i;
+
+  // A story sent by another tool, such as a card in Story Checker: the
+  // sentence first, then one line per criterion. A short line above an
+  // "As a" sentence is its title. data.title and data.notes fill the title
+  // and notes. Returns null when there's no story in it.
+  function workFromStory(text, data, backlog) {
+    const d = isObject(data) ? data : {};
+    const lines = String(text == null ? "" : text).replace(/\r\n?/g, "\n").split("\n");
+    let i = 0;
+    while (i < lines.length && !lines[i].trim()) i++;
+    const head = [];
+    for (; i < lines.length; i++) {
+      const l = clean(lines[i]);
+      if (!l || CRITERION_START.test(l)) break;
+      head.push(l);
+    }
+    let title = "";
+    if (head.length > 1 && !/^as\s/i.test(head[0]) && head.slice(1).some((l) => /^as\s/i.test(l))) title = head.shift();
+    const story = head.join(" ");
+    const criteria = lines.slice(i)
+      .map((l) => clean(l.replace(/^\s*(?:[-*•]|\d+[.)])\s+/, "").replace(/\*\*(given|when|then|and|but)\*\*/i, "$1")))
+      .filter((l) => l && !/^acceptance criteria:?$/i.test(l));
+    if (!story && !criteria.length) return null;
+    return normalize({
+      input: { title: line(d.title) || title, story, criteria: criteria.join("\n"), notes: typeof d.notes === "string" ? d.notes : "" },
+      edits: {},
+      custom: [],
+      backlog,
+    });
+  }
+
+  // One kept story, for Acceptance Criteria Generator to write criteria for.
+  function criteriaPayload(work, id) {
+    const x = resolve(work).items.find((i) => i.id === id);
+    if (!x || !x.keep || !clean(x.text)) return null;
+    const name = wantTitle(x.text);
+    return {
+      from: TOOL_ID,
+      to: "acceptance-criteria-generator",
+      label: name,
+      format: "story",
+      text: clean(x.text),
+      data: { title: name },
+    };
+  }
+
+  // User Story Map: the original story is the activity, the pattern that
+  // found each smaller story is the step, and each kept story's "I want"
+  // part is a card. The release is left for the person to choose.
+  function storyMapCSV(work) {
+    const name = storyName(work);
+    const rows = [["Activity", "Step", "Story", "Release"], ...kept(work).map((x) => [name, PATTERNS[x.pattern].name, wantTitle(x.text), ""])];
+    return rows.map((r) => r.map(csvCell).join(",")).join("\r\n") + "\r\n";
+  }
+
+  function storyMapPayload(work) {
+    const n = kept(work).length;
+    if (!n) return null;
+    const name = storyName(work);
+    return {
+      from: TOOL_ID,
+      to: "story-map",
+      label: `${count(n, "smaller story", "smaller stories")} from ${name}`,
+      format: "csv",
+      text: storyMapCSV(work),
+      data: { title: name },
+    };
+  }
+
+  // ---------------------------------------------------------------------------
+  // Backlog CSV for Jira or Azure DevOps: a story per kept story, with the
+  // original story as its parent.
+
+  function backlogItems(work) {
+    const parent = storyName(work);
+    return kept(work).map((x) => ({
+      title: wantTitle(x.text), story: clean(x.text), description: "", criteria: [], type: "story", parent, priority: "", labels: [],
+    }));
+  }
+
+  function toBacklogCSV(work, target) {
+    return B ? B.toCSV(backlogItems(work), target) : "";
+  }
+
+  // ---------------------------------------------------------------------------
   // Saving in this browser. The storage object is passed in, and every call
   // is wrapped in try/catch: storage can be missing, full or blocked.
 
@@ -783,6 +914,8 @@
     suggest, valueWarning,
     blankWork, normalize, matchEdits, resolve, editText, setKeep, resetEdit, addCustom, removeCustom, summaryLine,
     toMarkdown, toCSV, csvCell, toHTML, toTSV, htmlEscape,
+    wantTitle, storyName, workFromStory, criteriaPayload, storyMapCSV, storyMapPayload, backlogItems, toBacklogCSV,
+    hasBacklog: Boolean(B),
     openStorage, serializeWork, parseWork, loadWork, saveWork, isBlankWork, loadOwnWork, backupWork, startingPoint,
     clean, count,
   };

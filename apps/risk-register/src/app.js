@@ -11,7 +11,9 @@
  * made. A sample, whether picked, linked to or shown on a first visit, is
  * never saved by itself: the saved register stays as it was until the
  * sample is changed, and then it's kept as a backup and on the Undo list.
- * Anything that throws risks away can be undone with the Undo button.
+ * A template and imported rows are the user's own work from the start, so
+ * they're saved at once. Anything that throws risks away can be undone
+ * with the Undo button.
  */
 (function () {
   "use strict";
@@ -40,13 +42,18 @@
   // ---------------------------------------------------------------------------
   // Toolbar
 
-  for (const s of R.SAMPLES) $("sample").append(h("option", { value: s.id }, s.label));
+  $("sample").append(
+    h("optgroup", { label: "Examples" }, ...R.SAMPLES.map((s) => h("option", { value: s.id }, s.label))),
+    h("optgroup", { label: "Start from a template" }, ...R.TEMPLATES.map((t) => h("option", { value: `template:${t.id}` }, t.label))));
 
   // A sample is named in the address (#sample=<id>) and isn't saved, so the
   // register saved in this browser stays as it was until the sample is changed.
+  // A template is different: it becomes the user's own register.
   $("sample").addEventListener("change", (e) => {
-    const s = R.SAMPLES.find((x) => x.id === e.target.value);
+    const value = e.target.value;
     e.target.value = "";
+    if (value.startsWith("template:")) return loadTemplate(R.TEMPLATES.find((x) => `template:${x.id}` === value));
+    const s = R.SAMPLES.find((x) => x.id === value);
     if (!s) return;
     flushSave();
     const had = !R.isBlankWork(reg);
@@ -75,6 +82,65 @@
     if (first) first.focus();
   }
 
+  // A template replaces what's on screen as the user's own register, saved at
+  // once. Undo brings back what was there: the user's register, or the
+  // example that was showing.
+  function loadTemplate(t) {
+    if (!t) return;
+    const next = R.templateRegister(t);
+    bringIn(next, `loading the template “${t.label}”`, true);
+    say(`Loaded the template “${t.label}” as your own register. Rate each risk's likelihood and impact, and give it an owner. Undo brings back what you had.`, "ok");
+    $("risks-title").focus();
+  }
+
+  // Puts a new register in place as the user's own work, saved at once, with
+  // an Undo step back to what the user had. When an example is showing, the
+  // user's own register is their saved one (kept as a backup when it's
+  // replaced); with nothing saved, Undo brings the example back.
+  function bringIn(next, label, replacing) {
+    flushSave();
+    const mine = sampleShowing ? R.savedWork(storage) : reg;
+    if (sampleShowing && mine && replacing) R.backupWork(storage);
+    pushUndo(label, sampleShowing && !mine, mine ? JSON.stringify(mine) : undefined);
+    if (sampleShowing && !mine) undoStack[undoStack.length - 1].clearSaved = true;
+    sampleShowing = false;
+    load(next);
+    hideNote();
+    if (/^#sample=/.test(location.hash)) history.replaceState(null, "", location.pathname + location.search);
+    saveNow();
+  }
+
+  // The register imported rows go into: the user's own (the saved one when
+  // an example is showing), or an empty one.
+  function ownRegister() {
+    if (!sampleShowing) return reg;
+    return R.savedWork(storage) || { name: "", risks: [] };
+  }
+
+  // ---------------------------------------------------------------------------
+  // Import panel (../shared/import.js): rows from a spreadsheet, Jira, Azure
+  // DevOps or this tool's own CSV.
+
+  if (window.AvinashImport) {
+    window.AvinashImport.panel($("import-box"), {
+      idPrefix: "rr-imp",
+      fields: R.IMPORT_FIELDS,
+      hint: "Put column names in the first row, such as Risk, Cause, Likelihood, Impact, Owner, Response, Action, Due and Status. Likelihood and impact can be 1 to 5, High, Medium or Low, or a percentage. Probability, Severity, Mitigation and Assigned to work too, as do CSV exports from Jira and Azure DevOps and this tool's own CSV download.",
+      onImport({ records, skipped, mode }) {
+        const read = R.importRisks(records, window.AvinashImport.readLevel);
+        const res = R.mergeImport(ownRegister(), read.risks, mode);
+        if (!res.added) {
+          say(`There's no room for more risks: a register can have up to ${R.MAX_RISKS}.`, "warn");
+          return false;
+        }
+        bringIn(res.register, mode === "replace" ? "replacing the register" : `adding ${R.plural(res.added, "risk")}`, mode === "replace");
+        return R.importMessage({ ...read, added: res.added, over: res.over }, mode, skipped.length);
+      },
+    });
+  } else {
+    $("import-details").hidden = true;
+  }
+
   function backToMyWork() {
     const saved = R.savedWork(storage);
     if (!saved) return hideNote();
@@ -96,6 +162,8 @@
       saveTimer = null;
       load(JSON.parse(last.json));
       sampleShowing = true;
+      // Nothing was saved before the import or template: forget its save too.
+      if (last.clearSaved) forgetSaved();
       history.replaceState(null, "", location.pathname + location.search);
       showSampleNote();
     } else {
@@ -145,10 +213,10 @@
     };
     const select = (f, options) => {
       const el = h("select", { id: id(f), "data-f": f }, ...options.map(([v, t]) => h("option", { value: String(v) }, t)));
-      el.value = String(risk[f]);
+      el.value = risk[f] === null ? "" : String(risk[f]);
       return el;
     };
-    const ratings = (words) => [1, 2, 3, 4, 5].map((n) => [n, `${n} ${words[n]}`]);
+    const ratings = (words) => [["", "Not rated"], ...[1, 2, 3, 4, 5].map((n) => [n, `${n} ${words[n]}`])];
 
     return h("li", { class: "risk", "data-i": i },
       h("div", { class: "risk-head" },
@@ -224,7 +292,7 @@
       const badge = $(`r${i}-score`);
       if (!badge) return;
       const b = R.riskBand(risk);
-      badge.textContent = `Score ${R.score(risk)}, ${b.label}`;
+      badge.textContent = R.isRated(risk) ? `Score ${R.score(risk)}, ${b.label}` : "Not rated yet";
       badge.className = `score-badge band--${b.id}`;
       const box = $(`r${i}-flags`);
       box.replaceChildren(...result.byRisk[i].filter((x) => x.level !== "info").map((x) => {
@@ -245,7 +313,7 @@
   }
 
   function shortFlag(x) {
-    return { "no-owner-action": "Needs an owner or action", "accepted-high": "Accepted, but high", overdue: "Overdue" }[x.kind] || LEVEL[x.level];
+    return { "no-owner-action": "Needs an owner or action", "accepted-high": "Accepted, but high", overdue: "Overdue", "not-rated": "Not rated" }[x.kind] || LEVEL[x.level];
   }
 
   function shown() {
@@ -259,8 +327,8 @@
   function renderMap() {
     const list = shown();
     const grid = R.heatCounts(list);
-    const bc = R.bandCounts(list);
-    $("band-line").textContent = `${R.plural(list.length, `${filterWord()}risk`)}: ${bc.critical} critical, ${bc.high} high, ${bc.medium} medium, ${bc.low} low`;
+    const unrated = R.unratedCount(list);
+    $("band-line").textContent = `${R.plural(list.length, `${filterWord()}risk`)}: ${R.bandSummary(list)}${unrated ? ` (not on the map until ${unrated === 1 ? "it's" : "they're"} rated)` : ""}`;
 
     // The SVG: impact across (1 to 5), likelihood up (5 at the top).
     const cell = 56;
@@ -269,7 +337,7 @@
     const size = cell * 5;
     const svg = s("svg", { viewBox: `0 0 ${left + size + 8} ${top + size + 52}`, role: "img", "aria-labelledby": "heat-svg-title heat-svg-desc", class: "heat-svg" });
     svg.append(s("title", { id: "heat-svg-title" }, "Risk heat map"),
-      s("desc", { id: "heat-svg-desc" }, `Likelihood up the side, impact along the bottom. ${R.plural(list.length, "risk")} in total. The same counts are in the table next to it.`));
+      s("desc", { id: "heat-svg-desc" }, `Likelihood up the side, impact along the bottom. ${R.plural(list.length - unrated, "rated risk")} in total. The same counts are in the table next to it.`));
     for (let l = 5; l >= 1; l--) {
       const y = top + (5 - l) * cell;
       svg.append(s("text", { x: left - 8, y: y + cell / 2 + 5, "text-anchor": "end", class: "axis-num" }, String(l)));
@@ -310,7 +378,7 @@
         h("td", { class: "num" }, String(n + 1)),
         h("th", { scope: "row" }, R.label(x.risk, x.index)),
         h("td", { class: "print-only long-text" }, x.risk.cause),
-        h("td", { class: "num" }, h("span", { class: `score-badge band--${x.band.id}` }, `${x.score} ${x.band.label}`)),
+        h("td", { class: "num" }, h("span", { class: `score-badge band--${x.band.id}` }, x.score === null ? x.band.label : `${x.score} ${x.band.label}`)),
         h("td", null, x.risk.owner || h("span", { class: "muted" }, "None")),
         h("td", null, R.RESPONSE_LABEL[x.risk.response]),
         h("td", { class: "long-text" }, x.risk.action || h("span", { class: "muted" }, "None")),
@@ -321,7 +389,7 @@
   function renderChecks() {
     const box = $("checks");
     if (!result.counted) return box.replaceChildren(h("p", { class: "empty" }, "Add a risk to check the register."));
-    if (!result.issues.length) return box.replaceChildren(h("p", { class: "check check--ok" }, h("span", { class: "check__mark", "aria-hidden": "true" }, "✓"), " Every high or critical risk has an owner and an action, nothing is overdue, and no big risk is simply accepted."));
+    if (!result.issues.length) return box.replaceChildren(h("p", { class: "check check--ok" }, h("span", { class: "check__mark", "aria-hidden": "true" }, "✓"), " Every risk is rated, every high or critical risk has an owner and an action, nothing is overdue, and no big risk is simply accepted."));
     box.replaceChildren(h("ul", { class: "issues" }, ...result.issues.map((x) =>
       h("li", { class: `issue issue--${x.level}` },
         h("p", { class: "issue__title" }, h("span", { class: "issue__level" }, `${LEVEL[x.level]}: `), x.title),
@@ -504,6 +572,14 @@
 
   function flushSave() {
     if (saveTimer !== null) saveNow();
+  }
+
+  function forgetSaved() {
+    try {
+      if (storage) storage.removeItem(R.STORAGE_KEY);
+    } catch (e) {
+      // Blocked storage has nothing saved to forget.
+    }
   }
 
   window.addEventListener("pagehide", flushSave);

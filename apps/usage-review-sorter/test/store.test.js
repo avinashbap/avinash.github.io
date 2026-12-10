@@ -277,7 +277,7 @@ test("the page has the how-to steps, the note, Start over, and loads the store b
   assert.doesNotMatch(html, />Clear</);
   assert.match(html, /saved only in this browser's own storage/);
   const scripts = [...html.matchAll(/<script src="([^"]+)"><\/script>/g)].map((m) => m[1]);
-  assert.deepEqual(scripts, ["src/rules.js", "src/sorter.js", "src/samples.js", "src/store.js", "src/app.js"]);
+  assert.deepEqual(scripts, ["../shared/handoff.js", "src/rules.js", "src/sorter.js", "src/samples.js", "src/store.js", "src/app.js"]);
 });
 
 // ---------------------------------------------------------------------------

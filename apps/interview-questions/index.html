@@ -183,6 +183,14 @@
     </div>
     <label for="export" class="visually-hidden">Export preview</label>
     <textarea id="export" class="export" readonly spellcheck="false"></textarea>
+    <section class="handoff-box" id="handoff" aria-labelledby="handoff-title">
+      <h3 class="handoff-title" id="handoff-title">Next step</h3>
+      <p class="handoff-text">Send the notes you typed under the questions, without the questions, to Notes to Stories. It sorts them into user stories, decisions, actions and open questions.</p>
+      <div class="handoff-actions">
+        <button type="button" class="handoff-go" id="to-notes-to-stories" aria-describedby="handoff-hint">Turn these notes into stories →</button>
+      </div>
+      <p class="handoff-hint" id="handoff-hint"></p>
+    </section>
   </section>
 
   <section class="about" aria-labelledby="how-it-works">
@@ -335,6 +343,7 @@
   </div>
 </footer>
 
+<script src="../shared/handoff.js"></script>
 <script src="src/questions.js"></script>
 <script src="src/interview.js"></script>
 <script src="src/samples.js"></script>

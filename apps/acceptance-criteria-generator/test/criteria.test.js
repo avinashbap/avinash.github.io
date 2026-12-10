@@ -560,11 +560,11 @@ test("the page code uses no unsafe HTML APIs or network calls, and links only to
 
 test("the page has the content security policy and only classic scripts", () => {
   assert.match(html, /default-src 'none'; script-src 'self'; style-src 'self';[^"]*connect-src 'none'; form-action 'none'/);
-  for (const tag of html.match(/<script\b[^>]*>/g)) assert.ok(/\ssrc="src\/[\w-]+\.js"/.test(tag) || tag === '<script type="application/ld+json">', tag);
+  for (const tag of html.match(/<script\b[^>]*>/g)) assert.ok(/\ssrc="(?:src|\.\.\/shared)\/[\w-]+\.js"/.test(tag) || tag === '<script type="application/ld+json">', tag);
   const blocks = html.match(JSON_LD);
   assert.equal(blocks.length, 1);
   assert.equal(JSON.parse(blocks[0].replace(/^<script[^>]*>|<\/script>$/g, "")).name, "Acceptance Criteria Generator");
-  assert.match(html, /<script src="src\/criteria\.js"><\/script>\s*<script src="src\/samples\.js"><\/script>\s*<script src="src\/storage\.js"><\/script>\s*<script src="src\/app\.js"><\/script>/);
+  assert.match(html, /<script src="\.\.\/shared\/handoff\.js"><\/script>\s*<script src="\.\.\/shared\/backlog\.js"><\/script>\s*<script src="src\/criteria\.js"><\/script>\s*<script src="src\/samples\.js"><\/script>\s*<script src="src\/storage\.js"><\/script>\s*<script src="src\/app\.js"><\/script>/);
   for (const marker of ["share", "fonts", "site-bar", "more-tools"]) {
     assert.ok(html.includes(`<!-- ${marker}:start -->`) && html.includes(`<!-- ${marker}:end -->`), marker);
   }

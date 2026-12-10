@@ -60,8 +60,9 @@ State diagrams are laid out in layers, by each state's longest distance from the
 - Offline: download the repository (Code, then Download ZIP) and open `apps/text-diagram/index.html`.
 - The first time you open it, it shows the online order sample, so you can see how it works. Start over clears it. After that, it opens with the diagram you had last time, saved in this browser under `avinashba.text-diagram.v1`.
 - A sample or share link in the address always wins over saved work, and opening one doesn't replace your saved diagram until you edit. While it shows, Back to my work brings your diagram back. Your first edit makes it your work; the diagram saved before is copied to `avinashba.text-diagram.v1.backup`, and Undo brings it back.
-- Undo takes back Start over, loading a sample or an example, and Back to my work. Inside the text box, Ctrl+Z is the browser's own undo, as usual.
-- Link straight to a sample with `#sample=<id>`, for example `index.html#sample=online-order`. The ids are in [`src/samples.js`](src/samples.js).
+- Undo takes back Start over, loading a sample or an example, starting from a template, and Back to my work. Inside the text box, Ctrl+Z is the browser's own undo, as usual.
+- Link straight to a sample with `#sample=<id>`, for example `index.html#sample=online-order`. The ids are in [`src/samples.js`](src/samples.js). The samples are an online order, a leave request, an expense claim approval and a library loan.
+- **Start from a template**, at the bottom of Try a sample, has a sequence diagram skeleton and a state diagram skeleton. Unlike a sample, a template is your own work straight away: it's saved, the example note goes, and Undo brings back what you had.
 - Copy link makes a link with the diagram text inside it: `#t=` followed by the text in base64url, or `#z=` for longer text, compressed with the browser's built-in `CompressionStream`. Browsers without it make uncompressed links.
 
 ## Develop
@@ -81,14 +82,14 @@ The server listens on port 4307; pass another port as an argument if you need to
 | `src/layout.js` | Works out every position, size and path. It is pure (no DOM), so the tests can check that nothing overlaps. |
 | `src/render.js` | Turns a layout into SVG: as a file, with all text escaped, or as elements on the page |
 | `src/share.js` | Packs the text into a share link and unpacks it again |
-| `src/samples.js` | Made-up samples |
+| `src/samples.js` | Made-up samples, and the two templates |
 | `src/storage.js` | Saves your work in this browser, reads it back, and decides what the page shows when it opens |
 | `src/app.js` | The page. It builds everything with DOM methods, never `innerHTML`, because the diagram text may come from someone else's link. |
-| `test/*.test.js` | Tests for the parser, layout, SVG, share links and saved work |
+| `test/*.test.js` | Tests for the parser, layout, SVG, share links, saved work, and the expense claim sample and templates (`templates.test.js`) |
 
 Contributions are welcome, especially ideas for keeping the text format small and forgiving, and layouts that look wrong. Please include the diagram text that shows the problem.
 
-The samples (an online shop, a leave request and a library loan) are made up. Any resemblance to real companies, people or processes is a coincidence.
+The samples (an online shop, a leave request, an expense claim and a library loan) are made up. Any resemblance to real companies, people or processes is a coincidence.
 
 ## License
 

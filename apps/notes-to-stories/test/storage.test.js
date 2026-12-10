@@ -88,7 +88,7 @@ test("after Start over the page opens empty, not with the example", () => {
 test("a first visit opens the example, already sorted", () => {
   const p = S.startingPoint("", memoryStorage(), SAMPLES, "returns-workshop");
   assert.equal(p.from, "example");
-  assert.equal(p.work.title, "Returns process workshop");
+  assert.equal(p.work.title, "Customer returns workshop");
   assert.ok(p.work.items.some((i) => i.type === "question"));
 });
 test("with no samples it opens empty", () => {

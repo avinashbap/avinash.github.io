@@ -56,7 +56,7 @@
     <p class="lede">Set your goals as themes, put each item in Now, Next or Later with the result it should bring, and let the checks find items with no outcome, an overloaded Now and goals nothing is moving.</p>
     <ol class="how-to" aria-label="How to use it">
       <li><strong>Add your themes.</strong> A theme is a goal, such as “Fewer support calls”.</li>
-      <li><strong>Add the items.</strong> Pick Now, Next or Later, a theme and a confidence, and finish the sentence “so that …”.</li>
+      <li><strong>Add the items.</strong> Type them, or paste rows from a spreadsheet, Jira or Azure DevOps. Pick Now, Next or Later, a theme and a confidence, and finish the sentence “so that …”.</li>
       <li><strong>Fix what the checks find.</strong> Then copy or download the roadmap, or print it on a landscape page.</li>
     </ol>
     <p class="privacy" id="privacy">
@@ -125,6 +125,10 @@
     <div class="toolbar">
       <button type="button" id="add-item">Add an item</button>
     </div>
+    <details class="imp-details" id="import-details">
+      <summary>Paste or open rows</summary>
+      <div id="import-box"></div>
+    </details>
   </section>
 
   <section class="block" aria-labelledby="board-title">
@@ -308,6 +312,8 @@
   </div>
 </footer>
 
+<script src="../shared/import.js"></script>
+<script src="../shared/handoff.js"></script>
 <script src="src/roadmap.js"></script>
 <script src="src/samples.js"></script>
 <script src="src/app.js"></script>

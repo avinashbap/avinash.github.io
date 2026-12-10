@@ -1,6 +1,9 @@
 /*
  * Sample stories for trying the checker. They are made up: the shop, the
- * library and the leave request are generic examples, not real products.
+ * library, the leave request, the supplier invoices and the customer returns
+ * are generic examples, not real products. The customer returns stories
+ * follow the same roles and rules as the returns samples in Notes to
+ * Stories, Story Splitter, Acceptance Criteria Generator and User Story Map.
  *
  * Each sample has a stable id, so a page can link to it with #sample=<id>.
  * The first one is shown in screenshots, so it shows all three verdicts.
@@ -87,6 +90,69 @@
       text: [
         "Request time off",
         "As an employee, I want to request time off from my phone so that my manager can approve it before I book travel.",
+        "",
+      ].join("\n"),
+    },
+    {
+      id: "supplier-invoices",
+      label: "Supplier invoices: matching, approval and payment",
+      text: [
+        "Match invoices to orders",
+        "As an accounts payable clerk, I want each supplier invoice matched to its purchase order and goods receipt so that we only pay for what we ordered and received.",
+        "",
+        "Acceptance criteria:",
+        "- An invoice within 2% of its purchase order and goods receipt is marked Ready to approve.",
+        "- An invoice that differs by more than 2% is marked On hold, and the lines that differ are shown.",
+        "- An invoice with no purchase order number goes to the Exceptions list with the reason \"No PO number\".",
+        "- A duplicate invoice number from the same supplier is rejected with an error.",
+        "",
+        "Approve large invoices",
+        "As a finance manager, I want to approve invoices over $10,000 so that large payments get a second check.",
+        "",
+        "Acceptance criteria:",
+        "- Invoices over $10,000 can't be paid until a finance manager approves them.",
+        "- A rejected invoice needs a reason, and it goes back to the clerk who matched it.",
+        "- The clerk gets an email when an invoice is approved or rejected.",
+        "",
+        "Weekly payment run",
+        "As a finance manager, I want to run the weekly payment run and send remittance advice to suppliers as needed so that suppliers are paid on time.",
+        "",
+      ].join("\n"),
+    },
+    {
+      id: "customer-returns",
+      label: "Customer returns: four stories",
+      text: [
+        "Start a return",
+        "As a customer, I want to start a return within 30 days of delivery so that I don't have to phone the shop.",
+        "",
+        "Acceptance criteria:",
+        "- I can start a return up to 30 days after the delivery date.",
+        "- I pick a reason from a list: wrong size, damaged on arrival, not as described, changed my mind or other.",
+        "- If the reason is damaged on arrival, I must add a photo before I can continue.",
+        "- Opened hygiene items, such as earrings and swimwear, can't be returned, and the page says why.",
+        "- I get an email saying the return has started.",
+        "",
+        "Send the item back",
+        "As a customer, I want to get a prepaid label or a QR code to show at a drop-off point and track the item until it arrives back so that I know my return is on its way.",
+        "",
+        "Acceptance criteria:",
+        "- Returns of items damaged on arrival are free.",
+        "- Other returns show a $4.95 label fee, taken from the refund.",
+        "- I get an email when the item is received.",
+        "",
+        "Get the refund",
+        "As a customer, I want my refund on my original payment method within 5 working days after the item arrives back so that I know when the money will arrive.",
+        "",
+        "Acceptance criteria:",
+        "- The refund goes to the payment method used for the order.",
+        "- The refund is sent within 5 working days after the item arrives back.",
+        "- The refund is the item price minus the $4.95 label fee, unless the item was damaged on arrival.",
+        "- If the refund fails, a returns desk agent sees it in a list to sort out.",
+        "- I get an email when the refund is sent.",
+        "",
+        "Approve large refunds",
+        "As a returns desk agent, I want to approve refunds over $500 so that large refunds are checked before the money goes out.",
         "",
       ].join("\n"),
     },

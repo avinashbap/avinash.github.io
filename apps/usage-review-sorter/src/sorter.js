@@ -23,7 +23,12 @@
  * headline(summary)          -> one plain sentence for the top of the results
  * inventoryTable(analyses, { header, reasonsInNotes }) -> rows for the Inventory sheet
  * toTsv(table), toCsv(table) -> text, with spreadsheet formula injection guarded
- * csvExport(analyses, format, options) -> CSV with the sorter's columns added
+ * csvExport(analyses, format, options) -> CSV: every column as typed, your own
+ *                               groups in Group, then the sorter's columns.
+ *                               parseInventory reads it back to the same rows.
+ * handoff(analyses)          -> { payload, sent, retire, undecided }: the items
+ *                               to migrate, redesign or automate, as "Item,Notes"
+ *                               CSV for Prioritization Calculator
  * markdownSummary(analyses)  -> a short summary for a steering meeting
  * summaryHtml(analyses)      -> the same summary as an HTML fragment with bordered
  *                               tables, for pasting into Word, Outlook, Confluence,
@@ -199,24 +204,32 @@
       return { keys, hasHeader, extraHeaders };
     }
 
+    // The sorter's own columns, from its CSV download, are worked out again
+    // from the answers, so they aren't kept: the file reads back as it was.
+    const computed = computedColumns(firstRow, recognized);
+    if (computed.size) {
+      issues.push({ level: "info", message: `${list(SORTER_HEADERS)} come from this sorter's CSV download. They're worked out again from your answers, so they aren't kept as columns.` });
+    }
+
     const seen = new Set();
     firstRow.forEach((cell, i) => {
       const key = recognized[i];
-      if (key && !seen.has(key)) { seen.add(key); keys.push(key); }
+      if (computed.has(i)) keys.push(null);
+      else if (key && !seen.has(key)) { seen.add(key); keys.push(key); }
       else { keys.push(`extra:${extraHeaders.length}`); extraHeaders.push(cell.trim() || `Column ${i + 1}`); }
     });
 
     if (!seen.has("item")) {
       // Without an Item column there is nothing to sort, so borrow the first
       // column the header didn't recognize.
-      const i = keys.findIndex((k) => k.startsWith("extra:"));
+      const i = keys.findIndex((k) => k && k.startsWith("extra:"));
       if (i > -1) {
         issues.push({ level: "warning", message: `There's no Item column, so the column “${firstRow[i].trim() || `Column ${i + 1}`}” is used as the item name.` });
         const slot = Number(keys[i].slice(6));
         keys[i] = "item";
         extraHeaders.splice(slot, 1);
         let n = 0;
-        for (let k = 0; k < keys.length; k++) if (keys[k].startsWith("extra:")) keys[k] = `extra:${n++}`;
+        for (let k = 0; k < keys.length; k++) if (keys[k] && keys[k].startsWith("extra:")) keys[k] = `extra:${n++}`;
       } else {
         issues.push({ level: "error", message: "The header row has no Item column, so the items have no names. Add an Item column first." });
       }
@@ -235,6 +248,25 @@
 
   function headerKey(cell) {
     return HEADER_INDEX.get(headerText(cell)) || null;
+  }
+
+  // Suggested group, Confidence, Why and Checks side by side, as the CSV
+  // download writes them. One of them on its own is the user's own column.
+  function computedColumns(firstRow, recognized) {
+    const names = SORTER_HEADERS.map(headerText);
+    for (let i = 0; i + names.length <= firstRow.length; i++) {
+      if (names.every((n, j) => !recognized[i + j] && headerText(firstRow[i + j]) === n)) {
+        return new Set(names.map((_, j) => i + j));
+      }
+    }
+    return new Set();
+  }
+
+  // Work saved before the columns above were left out may still hold them
+  // as extra columns; the CSV writes them once, at the end.
+  function computedExtras(headers) {
+    const at = SORTER_HEADERS.map((name) => headers.findIndex((h) => headerText(h) === headerText(name)));
+    return new Set(at.every((i) => i >= 0) ? at : []);
   }
 
   function isExampleRow(row) {
@@ -783,20 +815,27 @@
   }
 
   // The full picture as CSV: the template's columns, any optional and extra
-  // columns that came in, then the sorter's own columns.
+  // columns that came in, then the sorter's own columns. Every answer is
+  // written as typed and Group holds only your own groups, with the rules'
+  // suggestion in Suggested group, so opening the file here again brings back
+  // the same rows: nothing becomes your choice on the way.
   function csvExport(analyses, format, options) {
     // The sorter's reasons have their own columns here, so Notes only gets
     // them when asked for.
-    const opts = Object.assign({ reasonsInNotes: false }, options, { header: false });
+    const opts = Object.assign({ reasonsInNotes: false }, options);
     const optional = optionalShown(analyses.map((a) => a.row), format);
-    const extras = ((format && format.extraHeaders) || []).map((h, i) => ({ h, i })).filter(({ h }) => !SORTER_HEADERS.includes(h));
+    const extraHeaders = (format && format.extraHeaders) || [];
+    const drop = computedExtras(extraHeaders);
+    const extras = extraHeaders.map((h, i) => ({ h, i })).filter(({ i }) => !drop.has(i));
     const header = HEADERS.concat(optional.map((c) => c.header), extras.map((e) => e.h), SORTER_HEADERS);
     const rows = analyses.filter((a) => a.excluded !== "empty").map((a) => {
       const s = a.suggestion;
+      const r = a.row;
+      const own = KEYS.map((k) => (k === "notes" && opts.reasonsInNotes && !a.excluded ? notesWithReason(r.notes, reasonNote(a)) : r[k] || ""));
       const tail = a.excluded
         ? ["", "", a.excluded === "example" ? "The template's example row" : "No item name", ""]
         : [s.group, s.confidence || "", s.because, a.flags.map((f) => f.text).join(" ")];
-      return inventoryRow(a, opts).concat(optional.map((c) => a.row[c.key] || ""), extras.map((e) => (a.row.extra || [])[e.i] || ""), tail);
+      return own.concat(optional.map((c) => r[c.key] || ""), extras.map((e) => (r.extra || [])[e.i] || ""), tail);
     });
     return toCsv([header].concat(rows));
   }
@@ -817,6 +856,60 @@
       const s = String(v);
       return /["\t\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
     }).join("\t")).join("\n") + "\n";
+  }
+
+  // ---------------------------------------------------------------------------
+  // Next step: rank what you're keeping in Prioritization Calculator
+
+  const KEPT_GROUPS = ["Migrate", "Redesign", "Automate"];
+
+  // The items to migrate, redesign or automate, in the sheet's order, as
+  // "Item,Notes" CSV. Notes give the group and a short reason, so the ranking
+  // keeps the why. Retire and Not decided stay here, and so do groups the
+  // template doesn't list. Plain CSV, without the formula guard: it goes to
+  // another tool, not to a spreadsheet.
+  function handoff(analyses) {
+    const items = analyses.filter((a) => !a.excluded);
+    const kept = items.filter((a) => KEPT_GROUPS.includes(a.final.group));
+    const retire = items.filter((a) => a.final.group === "Retire").length;
+    const rows = [["Item", "Notes"]].concat(kept.map((a) => [flat(a.name), keptNote(a)]));
+    return {
+      payload: {
+        from: "usage-review-sorter",
+        to: "prioritization",
+        label: "Items to keep",
+        format: "csv",
+        text: rows.map((r) => r.map(plainCsvCell).join(",")).join("\n") + "\n",
+        data: { title: "Usage review: what to keep" },
+      },
+      sent: kept.length,
+      retire,
+      undecided: items.length - kept.length - retire,
+    };
+  }
+
+  // "Redesign (suggested): complaints or workarounds (“slow”, “times out”)",
+  // from the strongest reasons for the group, or "Migrate (your choice,
+  // confirmed by …)".
+  function keptNote(a) {
+    const g = a.final.group;
+    if (a.final.source === "yours") return flat(`${g} (your choice${a.confirmed ? `, confirmed by ${a.confirmed}` : ""})`);
+    const sides = g === "Migrate" ? ["Need"] : [g, g === "Automate" ? "Redesign" : "Automate"];
+    const top = a.suggestion.reasons
+      .filter((r) => sides.includes(r.toward))
+      .sort((x, y) => sides.indexOf(x.toward) - sides.indexOf(y.toward) || y.points - x.points)
+      .slice(0, 2)
+      .map((r) => r.text);
+    return flat(`${g} (suggested)${top.length ? `: ${short(top.join("; "), 120)}` : ""}`);
+  }
+
+  function plainCsvCell(value) {
+    const s = String(value == null ? "" : value);
+    return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  }
+
+  function flat(text) {
+    return String(text == null ? "" : text).replace(/\s+/g, " ").trim();
   }
 
   function markdownSummary(analyses) {
@@ -1039,7 +1132,7 @@
 
   return {
     parseInventory, normalize, parseCount, findPhrases, assess, analyze, summarize, headline,
-    inventoryTable, toTsv, toCsv, csvExport, markdownSummary, summaryHtml, summaryText, sortItems, escapeHtml,
+    inventoryTable, toTsv, toCsv, csvExport, handoff, markdownSummary, summaryHtml, summaryText, sortItems, escapeHtml,
     serializeInventory, blankRow, cloneRules,
     guardCell, notesWithReason, isExampleRow, splitDelimited, detectDelimiter,
     KEYS, OPTIONAL_KEYS, HEADERS,

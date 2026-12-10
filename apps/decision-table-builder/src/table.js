@@ -976,9 +976,15 @@
     return rows;
   }
 
-  const RULE_HEADER = /^(rule|rule ?#|rule no\.?|rule number|#)$/i;
-  const KNOWN_HEADER = /^(handled by|outcome|what happens|notes?|condition ?\d+)$/i;
-  const OUTCOME_HEADER = /^(outcome|what happens|result|action|decision|then)$/i;
+  // Column names, including the ones Jira and Azure DevOps use for the same
+  // things (see FIELD_ALIASES in ../shared/import.js): an ID or Issue key
+  // column numbers the rules, Comments or Remarks are notes, and Assignee
+  // or Assigned To is an owner, which a decision table doesn't use.
+  const RULE_HEADER = /^(rule|rule ?#|rule no\.?|rule number|rule id|#|id|ref|reference|key|issue key|work item id)$/i;
+  const NOTES_HEADER = /^(notes?|comments?|remarks?)$/i;
+  const OWNER_HEADER = /^(owner|assignee|assigned to|responsible)$/i;
+  const KNOWN_HEADER = /^(handled by|outcome|what happens|notes?|comments?|remarks?|owner|assignee|assigned to|condition ?\d+)$/i;
+  const OUTCOME_HEADER = /^(outcome|outcomes|what happens|result|action|decision|then)$/i;
 
   // Reads a CSV file or rows copied from Excel. The header row names the
   // columns; without one, the columns are matched to `current` (the table on
@@ -1144,8 +1150,8 @@
     const rule = RULE_HEADER.test(h[0]) ? 0 : -1;
     const find = (re) => h.findIndex((x, i) => i !== rule && re.test(x));
     const hb = find(/^handled by$/);
-    const notes = find(/^(notes?|comments?)$/);
-    const owner = find(/^owner$/);
+    const notes = find(NOTES_HEADER);
+    const owner = find(OWNER_HEADER);
     const skip = new Set([rule, hb, notes, owner].filter((i) => i >= 0));
     let out = hb > 0 && !skip.has(hb - 1) ? hb - 1 : h.findIndex((x, i) => !skip.has(i) && OUTCOME_HEADER.test(x));
     if (out < 0) for (let i = h.length - 1; i >= 0 && out < 0; i--) if (!skip.has(i)) out = i;

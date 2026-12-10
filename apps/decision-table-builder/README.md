@@ -30,7 +30,8 @@ You don't have to take that on trust:
 It fits the free [decision table template for Excel](https://avinashba.com/templates/decision-table/):
 
 - The CSV export uses the template's columns: Rule, your conditions, the outcome, Handled by and Notes, followed by the hit policy.
-- You can paste rows copied from the template's Example or Template sheet, or open a CSV. Commas, semicolons and tabs all work, with or without a header row.
+- You can paste rows copied from the template's Example or Template sheet, or open a CSV. Commas, semicolons and tabs all work, with or without a header row. The table's own CSV opens again with the same rules, even on a blank page. An Excel workbook gets a note asking for a CSV instead.
+- A rule column can also be called ID, Ref, Issue key or Work Item ID, and a notes column Comments or Remarks, as in a Jira or Azure DevOps export. Owner, Assignee and Assigned To aren't part of a decision table, so they're left out with a note.
 - Any means the condition doesn't matter. Handled by is one of Rule, AI recommends, person decides, or Person decides.
 
 "Generate all combinations" starts a blank table with one row per combination, up to 256 rows. The checks test up to 50,000 combinations.
@@ -41,7 +42,7 @@ It fits the free [decision table template for Excel](https://avinashba.com/templ
 - Offline: download the repository (Code, then Download ZIP) and open `apps/decision-table-builder/index.html`.
 - The first time you open it, it shows the `late-orders` sample as a worked example. Press Start over to clear it and build your own table.
 - After that, it opens with the table you were working on, saved in this browser under the key `avinashba.decision-table-builder.v1`. Start over saves an empty table in its place.
-- Link straight to a sample with `#sample=<id>`, for example `index.html#sample=late-orders`. A sample, from a link or the sample list, is never saved by itself: your saved table stays as it was, and "Back to my work" in the note brings it back. Your first change to a sample makes it your work. The table saved before is then copied to `avinashba.decision-table-builder.v1.backup`, and Undo brings it back. The ids are `late-orders`, `free-shipping` and `leave-requests`, defined in [`src/samples.js`](src/samples.js).
+- Link straight to a sample with `#sample=<id>`, for example `index.html#sample=late-orders`. A sample, from a link or the sample list, is never saved by itself: your saved table stays as it was, and "Back to my work" in the note brings it back. Your first change to a sample makes it your work. The table saved before is then copied to `avinashba.decision-table-builder.v1.backup`, and Undo brings it back. The ids are `late-orders`, `free-shipping`, `leave-requests` and `invoice-approval`, defined in [`src/samples.js`](src/samples.js).
 
 ## Develop
 
@@ -56,12 +57,14 @@ node scripts/serve.mjs
 | --- | --- |
 | `src/table.js` | The table model, the checks (gaps, overlaps, hit policy), Simplify, the summary, the exports and the CSV import. Pure functions with no DOM. |
 | `src/samples.js` | Made-up sample tables |
+| `../shared/import.js` | Shared with the other tools; used here for the Excel check. See [`../shared/README.md`](../shared/README.md). |
 | `src/storage.js` | Saving the table in this browser, and choosing what the page opens with: a sample link, the saved table or the example |
 | `src/app.js` | The page. It builds everything with DOM methods, never `innerHTML`, because imported rows are untrusted text. |
 | `styles.css` | The page's styles, light theme only |
 | `test/table.test.js` | Tests for `src/table.js`, every sample and the page's links |
+| `test/import.test.js` | Tests for the Jira and Azure DevOps column names, the own-CSV round trip of every sample and the supplier invoice sample |
 | `test/storage.test.js` | Tests for `src/storage.js`, including storage that is blocked or full |
-| `scripts/serve.mjs` | A small local server for development, on port 4303 by default |
+| `scripts/serve.mjs` | A small local server for development, on port 4303 by default. It serves this folder only, so the shared script needs a server started in `apps/` instead. |
 
 Contributions are welcome. Please keep the logic in `src/table.js` and add a test for each change.
 

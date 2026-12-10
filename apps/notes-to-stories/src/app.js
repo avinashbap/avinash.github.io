@@ -17,6 +17,9 @@
   "use strict";
 
   const N = window.NotesToStories;
+  // Shared with the other tools (../shared/). A copy of this folder on its
+  // own works without it: there's just no Next step box.
+  const H = window.AvinashHandoff || null;
   const $ = (id) => document.getElementById(id);
   const DEFAULT_SAMPLE = "returns-workshop";
   const SAVE_DELAY = 400;
@@ -44,6 +47,8 @@
   const undoStack = [];
 
   for (const s of N.SAMPLES) $("sample").append(h("option", { value: s.id }, s.label));
+  if (!N.hasBacklog) $("format").querySelector('option[value="backlog"]').remove();
+  $("next-step").hidden = !H;
 
   // A sample is named in the address (#sample=<id>) and isn't saved, so the
   // work saved in this browser stays as it was until the sample is edited.
@@ -156,6 +161,16 @@
   });
 
   $("format").addEventListener("change", renderExport);
+  // The backlog CSV's target is remembered with the work. On an example
+  // it's only saved once the example becomes your work.
+  $("backlog-target").addEventListener("change", () => {
+    work.backlog = $("backlog-target").value;
+    renderExport();
+    if (!sampleShowing) {
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(saveNow, SAVE_DELAY);
+    }
+  });
   // The copied text is the preview as shown: a CSV copy has no byte order
   // mark, which only the downloaded file needs.
   $("copy").addEventListener("click", async () => {
@@ -174,7 +189,7 @@
   // columns. Browsers that can't do that get the plain text.
   $("copy-formatted").addEventListener("click", async () => {
     const btn = $("copy-formatted");
-    const f = N.formatted(work.items, exportTitle(), $("format").value);
+    const f = N.formatted(work.items, exportTitle(), $("format").value, work.backlog);
     if (window.ClipboardItem && navigator.clipboard && navigator.clipboard.write) {
       try {
         await navigator.clipboard.write([new ClipboardItem({
@@ -197,7 +212,8 @@
   });
 
   $("download").addEventListener("click", () => {
-    const file = N.downloadFile($("export").value, $("format").value, fileName());
+    const format = $("format").value;
+    const file = N.downloadFile($("export").value, format, format === "backlog" ? `${fileName()}-${work.backlog}` : fileName());
     const blob = new Blob([file.body], { type: file.type });
     const a = h("a", { href: URL.createObjectURL(blob), download: file.name });
     document.body.append(a);
@@ -215,6 +231,17 @@
   });
 
   window.addEventListener("pagehide", flushSave);
+
+  // Next step: the stories go to another tool in this browser.
+  for (const to of ["story-checker", "story-map", "prioritization"]) {
+    $(`send-${to}`).addEventListener("click", () => {
+      const payload = N.handoffPayload(to, work.items, exportTitle());
+      if (!payload) return;
+      // Your latest typing is saved first, so it's here when you come back.
+      flushSave();
+      if (!H.send(payload)) say(`${H.TOOL_NAMES[to]} couldn't be opened from here: this browser is blocking the storage a hand-off needs. Copy the export instead.`, true);
+    });
+  }
 
   // ---------------------------------------------------------------------------
 
@@ -237,6 +264,7 @@
     $("title").value = work.title;
     $("notes").value = work.notes;
     $("roles").value = work.roles;
+    $("backlog-target").value = work.backlog;
     renderItems();
     renderExport();
   }
@@ -404,15 +432,28 @@
   function renderExport() {
     const f = $("format").value;
     const title = exportTitle();
-    $("export").value = f === "csv" ? N.toCSV(work.items) : f === "txt" ? N.toPlainText(work.items, title) : N.toMarkdown(work.items, title);
+    $("export").value = f === "csv" ? N.toCSV(work.items) : f === "backlog" ? N.toBacklogCSV(work.items, work.backlog)
+      : f === "txt" ? N.toPlainText(work.items, title) : N.toMarkdown(work.items, title);
+    $("backlog-for").hidden = f !== "backlog";
     // Say what the export leaves out, rather than drop it silently.
     const out = N.leftOut(work.items, f);
     const parts = [];
     if (out.notes) parts.push(`${out.notes} ${plural(out.notes, "line")} left out of the export: ${out.notes === 1 ? "it's" : "they're"} under Other notes. Change the type to include ${out.notes === 1 ? "it" : "them"}.`);
     if (out.orphans) parts.push(`${out.orphans} ${plural(out.orphans, "decision or question", "decisions and questions")} left out of the CSV: ${out.orphans === 1 ? "it goes" : "they go"} in the Notes column of a story or task row, and there are none.`);
+    if (out.skipped) parts.push(`${out.skipped} ${plural(out.skipped, "decision or question", "decisions and questions")} left out of the backlog CSV: ${out.skipped === 1 ? "it isn't a work item" : "they aren't work items"}. Markdown or plain text keeps them.`);
     $("export-note-text").textContent = parts.join(" ");
     $("export-note-go").hidden = !out.notes;
     $("export-note").hidden = !parts.length;
+    renderNext();
+  }
+
+  // The Next step buttons need at least one user story to send.
+  function renderNext() {
+    const n = N.counts(work.items).story;
+    for (const b of document.querySelectorAll("#next-step .handoff-go")) b.disabled = !n;
+    $("next-step-hint").textContent = n
+      ? `Sends the ${n === 1 ? "user story" : `${n} user stories`}. Decisions, action items and questions stay here.`
+      : "There are no user stories to send yet. Sort the notes, or change an item's type to User story.";
   }
 
   function fileName() {
@@ -551,8 +592,22 @@
   // tool down after the first paint. Hide it first; the lines below show it
   // again when there is something to say.
   hideNote();
-  const start = N.startingPoint(location.hash, storage, N.SAMPLES, DEFAULT_SAMPLE);
-  load(start.work);
-  if (start.from === "example" || start.from === "link") showSample();
-  else if (start.from === "saved") showNote(NOTE.saved);
+  // Notes sent from another tool (#from=… in the address) are added after
+  // the notes saved in this browser, or become the notes when there are
+  // none. They're read once, so a reload doesn't add them again.
+  const incoming = H ? H.receive("notes-to-stories") : null;
+  const base = N.savedWork(storage) || N.blankWork();
+  const merged = incoming && incoming.format === "notes" ? N.mergeNotes(base, incoming.text, incoming.data && incoming.data.title) : null;
+  if (merged && merged.added) {
+    const from = H.TOOL_NAMES[incoming.from] || "another tool";
+    addUndo(`bringing in notes from ${from}`, JSON.stringify(base));
+    load(merged.work);
+    saveNow();
+    say(`Brought in ${merged.added} ${plural(merged.added, "note line")} from ${from} and sorted ${merged.added === 1 ? "it" : "them"}. Undo takes ${merged.added === 1 ? "it" : "them"} out again.`);
+  } else {
+    const start = N.startingPoint(location.hash, storage, N.SAMPLES, DEFAULT_SAMPLE);
+    load(start.work);
+    if (start.from === "example" || start.from === "link") showSample();
+    else if (start.from === "saved") showNote(NOTE.saved);
+  }
 })();

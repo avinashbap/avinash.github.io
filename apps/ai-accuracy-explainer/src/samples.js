@@ -65,6 +65,43 @@
       costs: { unit: "minutes", falseAlarm: 12, miss: 30 },
       targets: { precision: 85, recall: 90 },
     },
+    {
+      // Duplicates are rare (2.5%), so the accuracy trap shows. Precision
+      // clears its target even at the low end of the likely range; recall
+      // falls short. A clerk's check costs a few dollars; a duplicate paid
+      // twice costs the invoice amount, which is often hard to get back.
+      id: "duplicate-invoices",
+      label: "Duplicate supplier invoices caught before payment",
+      words: {
+        flags: "invoices that are likely duplicates",
+        action: "an accounts payable clerk checks the invoice before it's paid",
+        one: "invoice",
+        many: "invoices",
+        real: "duplicated",
+      },
+      counts: { tp: 135, fp: 27, fn: 15, tn: 5823 },
+      costs: { unit: "dollars", falseAlarm: 6, miss: 850 },
+      targets: { precision: 75, recall: 95 },
+    },
+    {
+      // A small pilot: both targets are met on these 40 tickets, but with a
+      // test this size the true figures could be well below them. "Met, but
+      // not for certain" is the point of this sample.
+      id: "it-ticket-pilot",
+      label: "IT tickets routed to the network team: a 40-ticket pilot",
+      words: {
+        flags: "tickets that belong to the network team",
+        action: "the ticket goes straight to the network team's queue",
+        one: "ticket",
+        many: "tickets",
+        real: "for the network team",
+      },
+      counts: { tp: 11, fp: 1, fn: 1, tn: 27 },
+      // A wrong ticket is bounced back and re-routed; a missed one waits in
+      // the general queue until someone notices.
+      costs: { unit: "minutes", falseAlarm: 20, miss: 45 },
+      targets: { precision: 85, recall: 85 },
+    },
   ];
 
   return { SAMPLES };

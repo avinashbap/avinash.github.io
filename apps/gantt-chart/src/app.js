@@ -11,8 +11,10 @@
  * Every change is saved in this browser's own storage shortly after it's
  * made. A sample, whether picked, linked to or shown on a first visit, is
  * never saved by itself: the saved plan stays as it was until the sample is
- * changed, and then it's kept as a backup and on the Undo list. Anything
- * that throws tasks away can be undone with the Undo button.
+ * changed, and then it's kept as a backup and on the Undo list. A template
+ * and pasted rows are the user's own work from the start, so they're saved
+ * at once. Anything that throws tasks away can be undone with the Undo
+ * button.
  */
 (function () {
   "use strict";
@@ -41,13 +43,18 @@
   // ---------------------------------------------------------------------------
   // Toolbar
 
-  for (const s of G.SAMPLES) $("sample").append(h("option", { value: s.id }, s.label));
+  $("sample").append(
+    h("optgroup", { label: "Examples" }, ...G.SAMPLES.map((s) => h("option", { value: s.id }, s.label))),
+    h("optgroup", { label: "Start from a template" }, ...G.TEMPLATES.map((t) => h("option", { value: `template:${t.id}` }, t.label))));
 
   // A sample is named in the address (#sample=<id>) and isn't saved, so the
   // plan saved in this browser stays as it was until the sample is changed.
+  // A template is different: it becomes the user's own plan.
   $("sample").addEventListener("change", (e) => {
-    const s = G.SAMPLES.find((x) => x.id === e.target.value);
+    const value = e.target.value;
     e.target.value = "";
+    if (value.startsWith("template:")) return loadTemplate(G.TEMPLATES.find((x) => `template:${x.id}` === value));
+    const s = G.SAMPLES.find((x) => x.id === value);
     if (!s) return;
     flushSave();
     const had = !G.isBlankWork(plan);
@@ -75,6 +82,43 @@
     if (first) first.focus();
   }
 
+  // A template replaces what's on screen as the user's own plan, starting
+  // next Monday, saved at once. Undo brings back what was there.
+  function loadTemplate(t) {
+    if (!t) return;
+    const next = G.templatePlan(t, G.todayDay());
+    const had = sampleShowing || !G.isBlankWork(plan);
+    bringIn(next, `loading the template “${t.label}”`, true);
+    say(`Loaded the template “${t.label}” as your own plan, starting ${G.niceDate(G.nextMonday(G.todayDay()))}. Change the lengths and dates to fit.${had ? " Undo brings back what you had." : ""}`, "ok");
+    $("tasks-title").focus();
+  }
+
+  // Puts a new plan in place as the user's own work, saved at once, with an
+  // Undo step back to what the user had. When an example is showing, that's
+  // the saved plan (kept as a backup when it's replaced); with nothing saved,
+  // Undo brings the example back.
+  function bringIn(next, label, replacing) {
+    flushSave();
+    if (sampleShowing) {
+      const saved = G.savedWork(storage);
+      if (saved && replacing) G.backupWork(storage);
+      pushUndo(label, !saved, saved ? JSON.stringify(saved) : undefined);
+      if (!saved) undoStack[undoStack.length - 1].clearSaved = true;
+      sampleShowing = false;
+    } else pushUndo(label, false);
+    load(next);
+    hideNote();
+    if (/^#sample=/.test(location.hash)) history.replaceState(null, "", location.pathname + location.search);
+    saveNow();
+  }
+
+  // The plan pasted rows go into: the one on screen, or the saved one when
+  // an example is showing (an empty plan when nothing is saved).
+  function ownPlan() {
+    if (!sampleShowing) return plan;
+    return G.savedWork(storage) || G.blankPlan();
+  }
+
   function backToMyWork() {
     const saved = G.savedWork(storage);
     if (!saved) return hideNote();
@@ -96,6 +140,8 @@
       saveTimer = null;
       load(JSON.parse(last.json));
       sampleShowing = true;
+      // Nothing was saved before the import or template: forget its save too.
+      if (last.clearSaved) forgetSaved();
       history.replaceState(null, "", location.pathname + location.search);
       showSampleNote();
     } else {
@@ -120,7 +166,9 @@
   $("paste-add").addEventListener("click", () => importRows(true));
 
   // Replace the plan puts the pasted tasks in place of the ones there are
-  // (Undo brings them back); Add to the plan puts them after them.
+  // (Undo brings them back); Add to the plan puts them after them. While an
+  // example is showing, "the plan" is the user's own saved plan, not the
+  // example.
   function importRows(add) {
     const out = G.importPlan($("paste").value);
     showNotes(out.notes);
@@ -128,22 +176,19 @@
       say(out.notes[out.notes.length - 1] || "Nothing to import.", "warn");
       return;
     }
-    const used = plan.tasks.some(G.isUsed);
+    const mine = ownPlan();
+    const used = mine.tasks.some(G.isUsed);
     let message;
     if (add) {
-      const res = G.appendPlan(plan, out.plan);
+      const res = G.appendPlan(mine, out.plan);
       if (!res.added) return say(`There's no room for more tasks: a plan can have up to ${G.MAX_TASKS}.`, "warn");
-      record(`adding ${count(res.added, "task")}`);
-      load(res.plan);
-      message = `Added ${count(res.added, "task")} to the plan${res.over ? `, and left out ${res.over} over the limit of ${G.MAX_TASKS}` : ""}.${used ? " Undo takes them out again." : ""}`;
+      bringIn(res.plan, `adding ${count(res.added, "task")}`, false);
+      message = `Added ${count(res.added, "task")} to the plan${res.over ? `, and left out ${res.over} over the limit of ${G.MAX_TASKS}` : ""}. Undo takes them out again.`;
     } else {
-      if (used) record("replacing the plan");
-      out.plan.name = plan.name;
-      load(out.plan);
+      bringIn({ ...out.plan, name: mine.name }, "replacing the plan", true);
       message = `Imported ${count(out.plan.tasks.length, "task")}.${used ? " Undo brings back the plan you had." : ""}`;
     }
     showNotes(out.notes);
-    changed();
     $("paste").value = "";
     togglePaste(false);
     say(message, "ok");
@@ -574,6 +619,14 @@
 
   function flushSave() {
     if (saveTimer !== null) saveNow();
+  }
+
+  function forgetSaved() {
+    try {
+      if (storage) storage.removeItem(G.STORAGE_KEY);
+    } catch (e) {
+      // Blocked storage has nothing saved to forget.
+    }
   }
 
   window.addEventListener("pagehide", flushSave);

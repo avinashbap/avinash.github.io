@@ -273,6 +273,42 @@
     } else refocus(act.dataset.act, i + (act.dataset.act === "item-up" ? -1 : 1));
   });
 
+  // ---------------------------------------------------------------------------
+  // Paste or open rows (../shared/import.js draws the panel)
+
+  // Add puts the rows after the items and never removes any; Replace swaps
+  // the items for them and keeps the themes. An example on screen isn't the
+  // person's roadmap, so the rows start one of their own instead of joining
+  // it. Either way there's an Undo step and the roadmap is saved at once.
+  if (window.AvinashImport) {
+    window.AvinashImport.panel($("import-box"), {
+      idPrefix: "rm-imp",
+      fields: R.IMPORT_FIELDS,
+      hint: "Put column names in the first row: Item, Column, Theme, Outcome and Confidence. A Jira or Azure DevOps status works as the column: In Progress or Active goes to Now, To Do, New or Ready to Next, Backlog or Open to Later, and done or closed items are left out. Themes are matched by name, and new names become new themes. Tabs, commas and semicolons all work, and a CSV downloaded from here reads back in.",
+      onImport({ records, mode }) {
+        flushSave();
+        const wasSample = showingSample;
+        const res = R.importRecords(wasSample ? R.blankRoadmap() : map, records, mode);
+        const notes = R.importNotes(res);
+        if (!res.added) {
+          say(`Nothing was added. ${notes.join(" ")}`.trim(), "warn");
+          return false;
+        }
+        record(mode === "replace" ? "replacing the items" : "adding the rows");
+        const kept = adoptSample(true);
+        load(res.roadmap);
+        changed();
+        saveNow();
+        let message = mode === "replace" && !wasSample ? `Replaced the items with ${count(res.added, "item")}.` : `Added ${count(res.added, "item")}.`;
+        if (notes.length) message += ` ${notes.join(" ")}`;
+        message += kept ? " Your earlier work is kept: Undo brings it back."
+          : mode === "replace" || wasSample ? " Undo brings back what you had." : " Undo takes them out again.";
+        say(message, "ok");
+        return message;
+      },
+    });
+  }
+
   // After a row is removed its button is gone; the row that took its place,
   // or the one above, gets the focus instead.
   function focusAfterRemove(selector, i) {
@@ -542,16 +578,20 @@
   window.addEventListener("pagehide", flushSave);
 
   // The first change to a sample makes it the person's work: the work saved
-  // before goes to the backup key and on top of the undo stack.
-  function adoptSample() {
-    if (!showingSample) return;
+  // before goes to the backup key and on top of the undo stack. quiet leaves
+  // the message to the caller. Returns true when there was saved work.
+  function adoptSample(quiet) {
+    if (!showingSample) return false;
     showingSample = false;
     const earlier = R.backupWork(storage);
-    if (!earlier) return;
+    if (!earlier) return false;
     pushUndo("your changes to the example", JSON.stringify(earlier), false);
-    say(ADOPT);
-    holdStatus = true;
-    setTimeout(() => (holdStatus = false), 0);
+    if (!quiet) {
+      say(ADOPT);
+      holdStatus = true;
+      setTimeout(() => (holdStatus = false), 0);
+    }
+    return true;
   }
 
   function pushUndo(label, json, sample) {
@@ -628,11 +668,36 @@
   // ---------------------------------------------------------------------------
   // Start. The note starts visible in the page; hide it first, then show it
   // again when there's something to say. Nothing is painted in between.
+  //
+  // Another tool may have sent items here (#from=<tool>). They're added to
+  // the saved roadmap, or become the roadmap when nothing is saved, with an
+  // Undo step that takes them out again.
   hideNote();
+  const incoming = window.AvinashHandoff ? window.AvinashHandoff.receive(R.TOOL_ID) : null;
   const start = R.startingPoint(location.hash, storage, R.SAMPLES, DEFAULT_SAMPLE);
-  load(start.roadmap);
-  if (start.from === "example" || start.from === "link") {
-    showingSample = true;
-    showSampleNote();
-  } else if (start.from === "saved") showNote(NOTE.saved);
+  const got = incoming ? R.fromHandoff(start.from === "saved" ? start.roadmap : null, incoming) : null;
+  if (got && got.added) {
+    const before = start.from === "saved" ? start.roadmap : R.blankRoadmap();
+    pushUndo(`bringing in the items from ${toolName(incoming.from)}`, JSON.stringify(before), false);
+    load(got.roadmap);
+    saveNow();
+    const notes = R.importNotes(got);
+    say(`Brought in ${count(got.added, "item")} from ${toolName(incoming.from)}.${notes.length ? ` ${notes.join(" ")}` : ""} Undo takes them out again.`, "ok");
+  } else {
+    load(start.roadmap);
+    if (start.from === "example" || start.from === "link") {
+      showingSample = true;
+      showSampleNote();
+    } else if (start.from === "saved") showNote(NOTE.saved);
+    if (incoming) say(`Nothing came in from ${toolName(incoming.from)}: it sent no items this roadmap can use.`, "warn");
+  }
+
+  function toolName(id) {
+    const names = window.AvinashHandoff ? window.AvinashHandoff.TOOL_NAMES : {};
+    return names[id] || "another tool";
+  }
+
+  function count(n, word) {
+    return `${n} ${word}${n === 1 ? "" : "s"}`;
+  }
 })();

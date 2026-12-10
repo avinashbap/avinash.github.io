@@ -4,7 +4,7 @@ const assert = require("node:assert/strict");
 const { parse } = require("../src/parse.js");
 const { layout } = require("../src/layout.js");
 const { render, toSvgString, toDom, SVG_NS } = require("../src/render.js");
-const { SAMPLES } = require("../src/samples.js");
+const { SAMPLES, TEMPLATES } = require("../src/samples.js");
 
 const svgOf = (text, meta) => {
   const d = parse(text);
@@ -24,8 +24,8 @@ function assertWellFormed(svg) {
   assert.equal(open, close, "every element is closed");
 }
 
-test("every sample renders a standalone SVG file", () => {
-  for (const s of SAMPLES) {
+test("every sample and template renders a standalone SVG file", () => {
+  for (const s of SAMPLES.concat(TEMPLATES)) {
     const { L, svg } = svgOf(s.text);
     assert.ok(svg.startsWith('<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg"'), s.id);
     assert.ok(svg.includes(`width="${L.width}" height="${L.height}" viewBox="0 0 ${L.width} ${L.height}"`), s.id);

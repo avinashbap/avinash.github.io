@@ -380,11 +380,13 @@ test("toSVG escapes names and is well formed", () => {
 
 // --- Exports ----------------------------------------------------------------
 
-test("CSV has a header, computed dates and guards formulas", () => {
-  const r = G.schedule(plan([T("=SUM(A1)", { start: "2027-01-04", days: 2, group: "x, y" })]));
+test("CSV has a header, the task as set, the planned dates, and guards formulas", () => {
+  const r = G.schedule(plan([T("=SUM(A1)", { start: "2027-01-04", days: 2, group: "x, y" }), T("Next", { days: 3, after: "#1" })]));
   const lines = G.toCSV(r).split("\r\n");
-  assert.equal(lines[0], G.COLUMNS.join(","));
-  assert.equal(lines[1], `'=SUM(A1),"x, y",2027-01-04,2,2027-01-05,,,0,Yes`);
+  assert.equal(lines[0], G.CSV_COLUMNS.join(","));
+  assert.equal(lines[0], "Task,Group,Start,Working days,End,Depends on,Milestone,% done,Planned start,Planned end,Planned working days,Critical");
+  assert.equal(lines[1], `'=SUM(A1),"x, y",2027-01-04,2,,,,0,2027-01-04,2027-01-05,2,Yes`);
+  assert.equal(lines[2], "Next,,,3,,#1,,0,2027-01-06,2027-01-08,3,Yes");
 });
 
 test("Markdown has the dates, the table, the critical path and the checks", () => {

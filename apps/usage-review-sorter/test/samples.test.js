@@ -93,6 +93,36 @@ test("the order system sample's choices, disagreement and evidence flags", () =>
   assert.ok(by["Customer list export"].flags.some((f) => /How often is Unknown/.test(f.text)));
 });
 
+test("the reports clean-up sample: 50 business reports across every group", () => {
+  const { rows, format, issues } = S.parseInventory(sample("reports-cleanup").text);
+  assert.equal(rows.length, 50);
+  assert.equal(format.hasHeader, true);
+  assert.deepEqual(format.optional, { uses90: true, users: true });
+  assert.deepEqual(issues, []);
+  const analyses = S.analyze(rows);
+  const summary = S.summarize(analyses);
+  const g = Object.fromEntries(summary.byGroup.map((x) => [x.group, x.count]));
+  assert.deepEqual(g, { Migrate: 13, Redesign: 9, Automate: 9, Retire: 12, "Not decided": 7 });
+  assert.equal(summary.byType.find((t) => t.type === "Report").count, 42);
+  assert.equal(summary.yours, 6);
+  assert.equal(summary.confirmed, 4);
+  assert.equal(summary.disagreements, 2);
+  const by = Object.fromEntries(analyses.map((a) => [a.name, a]));
+  assert.equal(by["Weekly sales pack"].final.group, "Automate");
+  assert.equal(by["Project cost report"].final.group, "Redesign");
+  assert.equal(by["Branch league table"].final.group, "Retire");
+  assert.equal(by["Margin by product report"].suggestion.group, "Not decided", "the answers point both ways");
+  assert.match(by["Margin by product report"].suggestion.because, /point both ways/);
+  // Your Retire stays, and the rules' Migrate is there to discuss.
+  assert.equal(by["Supplier performance scorecard"].final.group, "Retire");
+  assert.equal(by["Supplier performance scorecard"].disagreement.group, "Migrate");
+  // Quarterly work with no uses in 90 days is a check, not a reason to retire.
+  assert.equal(by["VAT return workings"].final.group, "Migrate");
+  assert.ok(by["VAT return workings"].flags.some((f) => /full business cycle/.test(f.text)));
+  // Generic, made-up names only.
+  assert.doesNotMatch(sample("reports-cleanup").text, /\b(Inc|Ltd|LLC|GmbH|SAP|Oracle|Salesforce|Power BI|Tableau)\b/);
+});
+
 test("the thin HR sample is mostly Not decided and skips the template's example row", () => {
   const { rows, format, issues } = S.parseInventory(sample("hr-thin").text);
   assert.equal(format.hasHeader, false);

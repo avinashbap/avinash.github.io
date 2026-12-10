@@ -37,6 +37,8 @@ test("every sample gets the verdicts it was written for", () => {
     "online-shop": ["work", "ready", "rework"],
     "library-loan": ["rework"],
     "leave-request": ["rework"],
+    "supplier-invoices": ["ready", "ready", "rework"],
+    "customer-returns": ["work", "work", "work", "rework"],
   });
 });
 

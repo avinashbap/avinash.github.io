@@ -55,7 +55,7 @@
     <p class="lede">Paste user stories with their acceptance criteria. Story Checker points out missing parts, vague words,
       stories that are too big and criteria nobody could test, with a suggestion for each.</p>
     <ol class="how-to" aria-label="How to use it">
-      <li><strong>Paste your stories.</strong> One or more, each with its acceptance criteria, or press Open a file.</li>
+      <li><strong>Paste your stories.</strong> One or more, each with its acceptance criteria, or press Open a file. Rows from Jira or Azure DevOps go under Paste or open rows.</li>
       <li><strong>Read the findings.</strong> Each story gets a verdict, and each finding says what to try instead.</li>
       <li><strong>Copy the report.</strong> Press Copy report for Markdown, or Copy formatted for Word, Outlook, Confluence, Jira or Teams.</li>
     </ol>
@@ -94,6 +94,10 @@
     <textarea id="stories" spellcheck="true" autocomplete="off" aria-describedby="hint status"
       placeholder="As a returning shopper, I want to save an item for later so that I can buy it another time.&#10;&#10;Acceptance criteria:&#10;- …"></textarea>
     <p id="status" class="status" aria-live="polite"></p>
+    <details class="imp-details" id="import-details">
+      <summary>Paste or open rows</summary>
+      <div id="import-box"></div>
+    </details>
   </section>
 
   <section id="output" class="output" aria-labelledby="results-title" hidden>
@@ -293,9 +297,12 @@
   </div>
 </footer>
 
+<script src="../shared/import.js"></script>
+<script src="../shared/handoff.js"></script>
 <script src="src/rules.js"></script>
 <script src="src/parse.js"></script>
 <script src="src/check.js"></script>
+<script src="src/exchange.js"></script>
 <script src="src/report.js"></script>
 <script src="src/samples.js"></script>
 <script src="src/state.js"></script>

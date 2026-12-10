@@ -730,7 +730,7 @@ function urls(text) {
 test("the only inline script is the JSON-LD data block, and it's valid JSON", () => {
   const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
   const tags = html.match(/<script\b[^>]*>/g) || [];
-  for (const tag of tags) assert.ok(/\ssrc="src\/[\w-]+\.js"/.test(tag) || tag === '<script type="application/ld+json">', tag);
+  for (const tag of tags) assert.ok(/\ssrc="(src|\.\.\/shared)\/[\w-]+\.js"/.test(tag) || tag === '<script type="application/ld+json">', tag);
   const blocks = html.match(JSON_LD) || [];
   assert.equal(blocks.length, 1);
   const data = JSON.parse(blocks[0].replace(/^<script[^>]*>|<\/script>$/g, ""));

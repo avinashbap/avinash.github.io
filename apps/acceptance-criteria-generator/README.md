@@ -13,11 +13,18 @@ Write a [user story](https://avinashba.com/glossary/user-story/) (As a, I want, 
 - **Vague words** such as fast, easy and user-friendly are flagged, with a suggestion for each.
 - **Step checks**: each scenario is checked for a Given, a When and a Then, in that order.
 
-You can edit, delete, move and add scenarios, then export Markdown, Gherkin (`.feature`) or CSV. The CSV starts with a UTF-8 marker so Excel shows every character. **Copy formatted** puts headings, lists and bold Given/When/Then on the clipboard, for Word, Outlook, Confluence, Jira or Teams, with plain text alongside.
+You can edit, delete, move and add scenarios, then export Markdown, Gherkin (`.feature`), CSV, or a **backlog CSV for Jira or Azure DevOps**: one story, with the story sentence as its description and every scenario as an acceptance criterion on one line ("Refund at $500.01 (just over): Given … When … Then …"), in the columns their CSV import expects. It comes from the shared [`../shared/backlog.js`](../shared/backlog.js), and the For choice is saved with your work. Every CSV starts with a UTF-8 marker so Excel shows every character. **Copy formatted** puts headings, lists and bold Given/When/Then on the clipboard, for Word, Outlook, Confluence, Jira or Teams, with plain text alongside.
 
 Paste a whole "As a …, I want … so that …" story into the As a field and it's split into the three fields; lines after it go into the rules. Each vague-word check has a "Go to" button that selects the word in the field to fix. Undo brings back anything that Start over, a sample, Generate, Delete or a paste replaced.
 
 It's rule-based, not AI: it reads your rules with simple patterns, so it never makes up rules you didn't write. Always read the draft and fix the wording.
+
+## Pass the story on
+
+The hand-offs go through this browser's storage only, with the shared [`../shared/handoff.js`](../shared/handoff.js). Nothing is uploaded, and the other tool reads a hand-off once.
+
+- **Check it in Story Checker**, under the export, sends the story to [Story Checker](https://avinashba.com/apps/story-checker/): the feature name as its title, the story sentence and every scenario as in the Markdown export. It's added after the stories there. The button is greyed out until I want is filled in.
+- **From Story Checker or Story Splitter**: Write criteria, on a story card in [Story Checker](https://avinashba.com/apps/story-checker/) or a kept story in [Story Splitter](https://avinashba.com/apps/story-splitter/), opens that story here in place of yours. Plain criteria go into the rules; Given/When/Then scenarios come in as they are. When none came with it, the scenarios are generated from the story and rules. Your earlier work is copied to `avinashba.acceptance-criteria-generator.v1.backup` first, and Undo brings it back.
 
 ## Your data never leaves your computer
 
@@ -34,7 +41,7 @@ Acceptance Criteria Generator is one static web page with no server behind it.
 - Offline: download the repository (Code, then Download ZIP) and open `apps/acceptance-criteria-generator/index.html`.
 - The first time you open it, it shows the `online-order` sample as a worked example. Press Start over to clear it.
 - After that, it opens with your work, saved in this browser under the key `avinashba.acceptance-criteria-generator.v1`.
-- Link straight to a sample with `#sample=<id>`. The ids are `online-order` and `password-reset`, defined in [`src/samples.js`](src/samples.js). A sample, from a link or the picker, is never saved by itself: while it's showing, "Back to my work" opens your saved work again. When you change the sample, it becomes your work, and the work saved before it is copied to `avinashba.acceptance-criteria-generator.v1.backup` first. Undo brings it back.
+- Link straight to a sample with `#sample=<id>`. The ids are `online-order`, `password-reset`, `expense-claim` (internal: an expense claim with an approval limit) and `customer-returns`, defined in [`src/samples.js`](src/samples.js). A sample, from a link or the picker, is never saved by itself: while it's showing, "Back to my work" opens your saved work again. When you change the sample, it becomes your work, and the work saved before it is copied to `avinashba.acceptance-criteria-generator.v1.backup` first. Undo brings it back.
 
 ## Develop
 
@@ -54,13 +61,14 @@ node scripts/serve.mjs
 | `styles.css` | The page's styles, light theme only |
 | `test/criteria.test.js` | Tests for `src/criteria.js`, the samples and the page |
 | `test/storage.test.js` | Tests for `src/storage.js`, including blocked or full storage |
+| `test/exchange.test.js` | Tests for the hand-offs both ways, the backlog CSV and the new samples |
 | `scripts/serve.mjs` | A small local server for development, on port 4321 by default |
 
 Contributions are welcome. Please keep the logic in `src/criteria.js` and add a test for each change.
 
 ## About the samples
 
-The samples are made up. Their amounts and limits only illustrate how acceptance criteria work.
+The samples are made up. Their amounts and limits only illustrate how acceptance criteria work. The customer returns sample shares its story line (a 30-day window, a reason, a photo and no fee for damaged items, a $4.95 label fee, hygiene items, refunds over $500 approved by a returns desk agent, refunds within 5 working days) with the customer returns samples in Notes to Stories, Story Checker and Story Splitter.
 
 ## License
 

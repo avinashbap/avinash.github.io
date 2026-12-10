@@ -10,6 +10,78 @@
 })(typeof self !== "undefined" ? self : this, function () {
   "use strict";
 
+  // Dates relative to today, so the sample never looks old: n months back
+  // on a given day of the month (most days are above 12, so it's clear the
+  // old system writes the month first), and n days back.
+  const pad = (n) => String(n).padStart(2, "0");
+  function monthsAgo(n, day) {
+    const now = new Date();
+    return new Date(now.getFullYear(), now.getMonth() - n, day);
+  }
+  function daysAgo(n) {
+    const d = new Date();
+    d.setDate(d.getDate() - n);
+    return d;
+  }
+  const iso = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const us = (d) => `${pad(d.getMonth() + 1)}/${pad(d.getDate())}/${d.getFullYear()}`;
+
+  // The HR migration: the old system writes US dates, thousands separators,
+  // whole numbers and empty cells; the new one writes ISO dates, plain
+  // amounts with two decimals and NULL. Each rule hides one kind of
+  // difference, and three real changes are left when they're all on.
+  const HR = [
+    // id, first, last, email, department, job title, hired, FTE, salary, manager
+    ["E-1001", "Amara", "Okafor", "amara.okafor@example.com", "Finance", "Head of finance", monthsAgo(98, 14), "1", "98,000", ""],
+    ["E-1002", "Ben", "Hughes", "ben.hughes@example.com", "Finance", "Payroll officer", monthsAgo(77, 3), "1", "46,500", "E-1001"],
+    ["E-1003", "Chloe", "Martin", "chloe.martin@example.com", "Finance", "Accounts assistant", monthsAgo(41, 22), "0.6", "31,200", "E-1001"],
+    ["E-1004", "Dev", "Patel", "dev.patel@example.com", "People", "HR adviser", monthsAgo(64, 17), "1", "42,000", "E-1006"],
+    ["E-1005", "Elena", "Rossi", "elena.rossi@example.com", "Warehouse", "Stock controller", monthsAgo(29, 9), "1", "35,750", "E-1009"],
+    ["E-1006", "Femi", "Adeyemi", "femi.adeyemi@example.com", "People", "Head of people", monthsAgo(120, 25), "1", "91,000", ""],
+    ["E-1007", "Grace", "Lee", "grace.lee@example.com", "Sales", "Account manager", monthsAgo(52, 13), "1", "48,000", "E-1010"],
+    ["E-1008", "Hassan", "Ali", "hassan.ali@example.com", "Warehouse", "Picker", monthsAgo(14, 28), "0.5", "24,600", "E-1009"],
+    ["E-1009", "Ines", "Moreau", "ines.moreau@example.com", "Warehouse", "Warehouse manager", monthsAgo(88, 19), "1", "61,500", ""],
+    ["E-1010", "Jonas", "Berg", "jonas.berg@example.com", "Sales", "Sales manager", monthsAgo(70, 27), "1", "72,000", ""],
+    ["E-1011", "Kofi", "Mensah", "kofi.mensah@example.com", "Sales", "Sales assistant", monthsAgo(7, 16), "0.8", "27,300", "E-1010"],
+    ["E-1012", "Lina", "Haddad", "lina.haddad@example.com", "Finance", "Credit controller", monthsAgo(33, 24), "1", "38,900", "E-1001"],
+  ];
+  const HR_LEFT = "E-1007"; // left before the move, so not migrated
+  const HR_NEW = ["E-1013", "Maya", "Novak", "maya.novak@example.com", "People", "HR assistant", daysAgo(2), "1", "29,500", "E-1006"];
+  const HR_BEFORE_HEAD = "Employee ID,First name,Last name,Email,Department,Job title,Hire date,FTE,Annual salary,Manager ID,Status";
+  const HR_AFTER_HEAD = "employee_id;first_name;last_name;email;department;job_title;hire_date;fte;annual_salary;manager_id;status;cost_centre";
+
+  function hrBefore() {
+    return HR.map((r) => {
+      const row = r.slice();
+      if (r[0] === "E-1003") row[2] = "Martin "; // a trailing space
+      row[6] = us(r[6]);
+      return [...row.map(csvCell), r[0] === HR_LEFT ? "Left" : "Active"].join(",");
+    });
+  }
+
+  function hrAfter() {
+    const changes = {
+      "E-1002": { 5: "Senior payroll officer" }, // promoted after the extract: a real change
+      "E-1005": { 3: "Elena.Rossi@example.com" }, // letter case only
+      "E-1008": { 4: "Logistics" }, // department renamed: a real change
+      "E-1011": { 8: "2,730" }, // a typing mistake: a real change
+    };
+    return HR.filter((r) => r[0] !== HR_LEFT).concat([HR_NEW]).map((r) => {
+      const row = r.slice();
+      Object.assign(row, changes[r[0]] || {});
+      row[6] = iso(r[6]);
+      row[7] = Number(r[7]).toFixed(2);
+      row[8] = `${String(row[8]).replace(/,/g, "")}.00`;
+      row[9] = r[9] || "NULL";
+      return [...row, "Active", `CC-${r[4] === "Finance" ? 100 : r[4] === "People" ? 200 : r[4] === "Sales" ? 300 : 400}`].join(";");
+    });
+  }
+
+  function csvCell(v) {
+    const s = String(v);
+    return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  }
+
   const SAMPLES = [
     {
       // Shows the most at once: renamed headers, an extra column, quoted
@@ -120,6 +192,21 @@
           "INV-2046,Farah Haddad,301.00,2026-04-08,No",
           "INV-2047,Grace Kim,75.00,2026-04-15,No",
         ].join("\n") + "\n",
+      },
+    },
+    {
+      // An HR system migration check. Every matching rule has something to
+      // hide: dates written two ways, thousands separators, 1 against 1.00,
+      // an empty manager against NULL, a trailing space and a capital letter.
+      id: "hr-migration",
+      label: "HR system migration (employees)",
+      before: {
+        name: "employees-old-hr-system.csv",
+        text: [HR_BEFORE_HEAD, ...hrBefore()].join("\r\n") + "\r\n",
+      },
+      after: {
+        name: "employees-new-hr-system.csv",
+        text: [HR_AFTER_HEAD, ...hrAfter()].join("\n") + "\n",
       },
     },
   ];

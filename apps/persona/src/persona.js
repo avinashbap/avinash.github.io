@@ -520,6 +520,239 @@
   }
 
   // ---------------------------------------------------------------------------
+  // Importing rows (the panel itself is ../shared/import.js). The shape is
+  // this tool's own CSV: Persona, Section, Item, one row per item. Section
+  // names are matched loosely, so research notes kept elsewhere come in too.
+
+  const IMPORT_FIELDS = [
+    { key: "persona", label: "Persona", aliases: ["persona name", "name", "user type", "user", "segment", "epic", "epic name", "epic link", "parent", "parent summary"] },
+    { key: "section", label: "Section", required: true, aliases: ["field", "category", "heading", "quadrant", "kind of note", "tags", "tag", "labels", "label", "component", "components"] },
+    { key: "item", label: "Item", required: true, aliases: ["text", "value", "note", "notes", "detail", "details", "content", "entry", "finding", "summary", "title", "description"] },
+  ];
+
+  // The words a section goes by, for each field. Pain points are
+  // frustrations; pains are the empathy map's pains.
+  const SECTION_WORDS = {
+    role: ["role", "job", "job title", "position", "occupation"],
+    basedOn: ["based on", "research", "evidence", "source", "sources", "data source"],
+    quote: ["quote", "quotes", "quotation", "in their words"],
+    context: ["context", "environment", "context and environment", "setting", "situation"],
+    goals: ["goal", "goals", "need", "needs", "motivation", "motivations", "objective", "objectives", "jobs to be done", "jtbd"],
+    frustrations: ["frustration", "frustrations", "pain point", "pain points", "problem", "problems", "challenge", "challenges", "annoyance", "annoyances", "complaint", "complaints"],
+    tasks: ["task", "tasks", "activity", "activities", "responsibility", "responsibilities", "jobs"],
+    tools: ["tool", "tools", "tools used", "system", "systems", "software", "device", "devices", "apps used"],
+    behaviours: ["behaviour", "behaviours", "behavior", "behaviors", "habit", "habits"],
+    says: ["say", "says", "said", "heard"],
+    thinks: ["think", "thinks", "thought", "thoughts"],
+    does: ["do", "does", "did", "doing", "action", "actions", "seen"],
+    feels: ["feel", "feels", "feeling", "feelings", "emotion", "emotions"],
+    pains: ["pain", "pains", "fear", "fears", "obstacle", "obstacles", "risk", "risks"],
+    gains: ["gain", "gains", "hope", "hopes", "success", "benefit", "benefits"],
+  };
+  const SECTION_OF = new Map();
+  for (const [key, list] of Object.entries(SECTION_WORDS)) for (const w of list) SECTION_OF.set(w, key);
+  // Longest first, so "pain points" wins over "pain".
+  const SECTION_PHRASES = [...SECTION_OF.keys()].sort((a, b) => b.split(" ").length - a.split(" ").length || b.length - a.length);
+
+  function sectionText(s) {
+    return String(s == null ? "" : s).toLowerCase().replace(/&/g, " and ").replace(/[^a-z0-9]+/g, " ").trim();
+  }
+
+  // "Pain points" -> "frustrations", "Empathy map: Says" -> "says",
+  // "Tools used" -> "tools". null when it's none of them.
+  function sectionKey(name) {
+    const whole = sectionText(name);
+    if (!whole) return null;
+    if (SECTION_OF.has(whole)) return SECTION_OF.get(whole);
+    // Tags such as "goals; research": the first part that names a section.
+    for (const part of String(name).split(/[;,|/]+/)) {
+      const p = sectionText(part);
+      if (SECTION_OF.has(p)) return SECTION_OF.get(p);
+    }
+    // "Key frustrations", "Empathy map: thinks": a section name inside, as
+    // whole words.
+    const padded = ` ${whole} `;
+    for (const phrase of SECTION_PHRASES) if (padded.includes(` ${phrase} `)) return SECTION_OF.get(phrase);
+    return null;
+  }
+
+  // Our CSV exports put an apostrophe before a value that starts like a
+  // formula; reading it back takes the apostrophe off again.
+  function unguard(v) {
+    const s = String(v == null ? "" : v).trim();
+    return /^'[=+\-@]/.test(s) ? s.slice(1) : s;
+  }
+
+  // Puts one item in a persona. Lists skip a line that's already there; a
+  // second quote goes under Says; a second role, source or context is added
+  // after a semicolon. Returns true when something changed.
+  function putItem(p, key, value) {
+    const v = text(value);
+    if (!v) return false;
+    const has = (list) => list.some((x) => x.toLowerCase() === v.toLowerCase());
+    if (LISTS.includes(key)) {
+      if (has(p[key]) || p[key].length >= MAX_ITEMS) return false;
+      p[key].push(v);
+      return true;
+    }
+    if (!p[key]) {
+      p[key] = text(v, MAX_TEXT);
+      return true;
+    }
+    if (p[key].toLowerCase().includes(v.toLowerCase())) return false;
+    if (key === "quote") return putItem(p, "says", v);
+    p[key] = text(`${p[key]}; ${v}`, MAX_TEXT);
+    return true;
+  }
+
+  // records: [{ persona, section, item }] from the panel.
+  // mode "add" keeps every persona and adds to the one with the same name
+  // (or makes a new one); "replace" makes the rows the whole set. A row with
+  // no persona name goes to the persona of the row above, or, for the first
+  // rows, to the persona being edited (opts.current).
+  // Returns { set, added (new personas), items, unknown: [section names],
+  // full (rows left out because 12 personas is the most), first (index of
+  // the first persona that got something) }.
+  function importRows(set, records, mode, opts) {
+    const base = normalize(set);
+    const blank = isBlankWork(base);
+    const fresh = mode === "replace" || blank;
+    const out = { name: base.name, personas: fresh ? [] : base.personas.map(normalizePersona) };
+    const current = opts && Number.isInteger(opts.current) && opts.current >= 0 && opts.current < out.personas.length ? opts.current : 0;
+    const unknown = [];
+    let added = 0;
+    let items = 0;
+    let full = 0;
+    let last = -1;
+    let first = -1;
+    const make = (label) => {
+      if (out.personas.length >= MAX_PERSONAS) return -1;
+      const p = blankPersona(out.personas.length + 1);
+      if (label) p.label = text(label, 80);
+      out.personas.push(p);
+      added += 1;
+      return out.personas.length - 1;
+    };
+    for (const r of Array.isArray(records) ? records : []) {
+      const rec = isObject(r) ? r : {};
+      const item = unguard(rec.item);
+      if (!text(item)) continue;
+      const key = sectionKey(unguard(rec.section));
+      if (!key) {
+        const s = text(rec.section, 60);
+        if (s && !unknown.includes(s)) unknown.push(s);
+        continue;
+      }
+      const label = text(unguard(rec.persona), 80);
+      let at;
+      if (label) {
+        at = out.personas.findIndex((p, i) => personaName(p, i).toLowerCase() === label.toLowerCase());
+        if (at === -1) at = make(label);
+      } else if (last !== -1) at = last;
+      else if (out.personas.length) at = fresh ? 0 : current;
+      else at = make("");
+      if (at === -1) {
+        full += 1;
+        continue;
+      }
+      last = at;
+      if (putItem(out.personas[at], key, item)) {
+        items += 1;
+        if (first === -1) first = at;
+      }
+    }
+    const next = normalize(out);
+    if (!next.personas.length) next.personas.push(blankPersona(1));
+    return { set: next, added, items, unknown, full, first: first === -1 ? 0 : first };
+  }
+
+  // ---------------------------------------------------------------------------
+  // Hand-off to Story Checker (see ../shared/handoff.js): one story per goal
+  // for the persona being edited, "As a <persona>, I want <goal>", with no
+  // "so that" (that's for the team to add, and Story Checker asks for it).
+
+  const HANDOFF_FROM = "persona";
+  const HANDOFF_TO = "story-checker";
+  const HANDOFF_BUTTON = "Write stories for this persona →";
+
+  // Words that name a kind of person, so "Finance Lead" is a role, not a name.
+  const ROLE_NOUNS = new Set(("manager clerk officer lead leader user customer shopper agent admin administrator analyst accountant approver " +
+    "assistant owner supervisor receptionist director head member employee staff buyer planner controller engineer developer " +
+    "nurse doctor teacher student driver operator technician coordinator specialist executive representative rep advisor adviser " +
+    "auditor partner supplier vendor contractor worker team person visitor guest patient client parent applicant candidate " +
+    "reviewer editor author reader viewer caller seller traveller traveler newcomer starter hire joiner leaver payer").split(" "));
+
+  // "Busy store manager" -> "busy store manager", "HR Admin" -> "HR admin",
+  // "Maria" -> "Maria" (a name stays as it is). A leading "a", "an" or "the"
+  // is dropped. proper is true for a name.
+  function storyRole(label) {
+    const words = text(label).replace(/^(?:an?|the)\s+/i, "").split(" ").filter(Boolean);
+    if (!words.length) return { text: "user", proper: false };
+    const capital = (w) => /^\p{Lu}/u.test(w);
+    const acronym = (w) => /^[\p{Lu}\d&]{2,}s?$/u.test(w);
+    const proper = words.length <= 2 && words.every((w) => capital(w) && !acronym(w)) &&
+      !words.some((w) => ROLE_NOUNS.has(w.toLowerCase().replace(/s$/, "")) || ROLE_NOUNS.has(w.toLowerCase()));
+    if (proper) return { text: words.join(" "), proper: true };
+    return { text: words.map((w) => (acronym(w) ? w : /^\p{Lu}[\p{Ll}'’-]*$/u.test(w) ? w.toLowerCase() : w)).join(" "), proper: false };
+  }
+
+  // "a" or "an" for the role, by its sound: "an HR admin", "a user".
+  function article(role) {
+    const first = role.split(" ")[0];
+    if (/^[\p{Lu}\d&]{2,}s?$/u.test(first)) return /^[AEFHILMNORSX8]/.test(first) ? "an" : "a";
+    const w = first.toLowerCase();
+    if (/^(?:uni|use|usu|uti|ure|eu|one|once)/.test(w)) return "a";
+    if (/^(?:hour|honest|honou?r|heir)/.test(w)) return "an";
+    return /^[aeiou]/.test(w) ? "an" : "a";
+  }
+
+  // Words a goal can start with when it names a thing to have rather than
+  // something to do: "Fewer manual steps", "A delivery date that holds".
+  const NOUN_START = new Set(("a an the my our their his her its your this that these those fewer less more no one all every each some any " +
+    "clear quick quicker faster better easier simple accurate reliable visible full real up-to-date same").split(" "));
+
+  // "Know when an order will arrive." -> "to know when an order will arrive",
+  // "Wants a dashboard" -> "a dashboard", "Fewer missed appointments" stays.
+  function goalPhrase(goal) {
+    let g = text(goal).replace(/[.!;:]+$/, "").trim();
+    g = g.replace(/^(?:i\s+)?(?:wants?|needs?|would like|likes?)\s+(?=\S)/i, "");
+    const words = g.split(" ");
+    if (words[0] && /^\p{Lu}[\p{Ll}'’-]*$/u.test(words[0]) && words[0] !== "I") words[0] = words[0].toLowerCase();
+    g = words.join(" ");
+    if (!g) return "";
+    const first = words[0].toLowerCase();
+    // "SAP access" and "24-hour support" are things to have, too.
+    const thing = /^[\p{Lu}\d&]{2,}s?$/u.test(words[0]) || /^\d/.test(first);
+    return first === "to" || NOUN_START.has(first) || thing ? g : `to ${g}`;
+  }
+
+  function storyLine(label, goal) {
+    const r = storyRole(label);
+    const who = r.proper ? `As ${r.text}` : `As ${article(r.text)} ${r.text}`;
+    return `${who}, I want ${goalPhrase(goal)}`;
+  }
+
+  // The stories for persona i, one per goal, a blank line between them.
+  function storiesFor(set, i) {
+    const s = normalize(set);
+    const p = s.personas[i];
+    if (!p) return "";
+    const name = personaName(p, i);
+    return p.goals.map((g) => storyLine(name, g)).filter((x) => !/I want $/.test(x)).join("\n\n");
+  }
+
+  // The payload for AvinashHandoff.send, or null when the persona has no goals.
+  function handoffPayload(set, i) {
+    const s = normalize(set);
+    const p = s.personas[i];
+    const text = storiesFor(s, i);
+    if (!p || !text) return null;
+    const n = text.split("\n\n").length;
+    const name = personaName(p, i);
+    return { from: HANDOFF_FROM, to: HANDOFF_TO, label: `${n} ${n === 1 ? "story" : "stories"} for ${name}`, format: "stories", text, data: { persona: name } };
+  }
+
+  // ---------------------------------------------------------------------------
   // Helpers
 
   function isObject(x) {
@@ -544,5 +777,7 @@
     toMarkdown, toCSV, csvCell, escapeHTML, toHTML, toPlainText,
     openStorage, serializeWork, parseWork, loadWork, saveWork, saveBackup, clearBackup, keepableWork, isBlankWork, startingPoint,
     joinList,
+    IMPORT_FIELDS, SECTION_WORDS, sectionKey, unguard, importRows,
+    HANDOFF_FROM, HANDOFF_TO, HANDOFF_BUTTON, storyRole, article, goalPhrase, storyLine, storiesFor, handoffPayload,
   };
 });

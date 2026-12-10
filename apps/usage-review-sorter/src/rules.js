@@ -35,14 +35,18 @@
 
   // ---------------------------------------------------------------------------
   // Columns. The first ten match the template's Inventory sheet, in its order,
-  // because the export has to paste straight back into that sheet.
+  // because the export has to paste straight back into that sheet. The
+  // aliases include the names Jira and Azure DevOps give the same columns
+  // (Summary, Title, Issue Type, Work Item Type, Description), so an
+  // inventory kept as tickets reads too. "Task" stays with the decision or
+  // task column, where the template uses it.
 
   const COLUMNS = [
-    { key: "item", header: "Item", aliases: ["item", "items", "name", "item name", "screen report or job", "feature", "function"] },
-    { key: "type", header: "Type", aliases: ["type", "kind", "item type"] },
+    { key: "item", header: "Item", aliases: ["item", "items", "name", "item name", "screen report or job", "feature", "function", "title", "summary", "story", "requirement"] },
+    { key: "type", header: "Type", aliases: ["type", "kind", "item type", "issue type", "work item type"] },
     { key: "who", header: "Who uses it", aliases: ["who uses it", "who", "used by", "who uses it by name or role", "user roles", "who uses this"] },
     { key: "often", header: "How often", aliases: ["how often", "frequency", "how often is it used", "usage frequency", "how often used"] },
-    { key: "decision", header: "Decision or task it supports", aliases: ["decision or task it supports", "decision or task", "decision", "task", "purpose", "what decision or task does it support", "what it supports", "supports"] },
+    { key: "decision", header: "Decision or task it supports", aliases: ["decision or task it supports", "decision or task", "decision", "task", "purpose", "what decision or task does it support", "what it supports", "supports", "description", "details"] },
     { key: "impact", header: "What happens if it disappears", aliases: ["what happens if it disappears", "what happens if it disappeared", "what would happen if it disappeared", "what would happen if it disappeared tomorrow", "if it disappears", "if it disappeared", "impact", "impact if removed", "impact if it disappears"] },
     { key: "evidence", header: "Evidence", aliases: ["evidence", "source", "sources", "evidence source"] },
     { key: "group", header: "Group", aliases: ["group", "decision group", "outcome", "recommendation", "category"] },

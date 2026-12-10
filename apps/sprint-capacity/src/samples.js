@@ -8,6 +8,9 @@
  *   holiday-sprint    a website relaunch sprint over the holidays, 8 days
  *                     instead of 10: one person off all sprint, capacity
  *                     well below 70% of normal and too much planned
+ *   shared-team       the first sprint of an internal expense claims tool,
+ *                     with a part-time developer and people shared with
+ *                     other teams: no past velocity yet, so it plans by hours
  *
  * Link straight to one with #sample=<id>.
  */
@@ -66,6 +69,31 @@
           { name: "Move the appointment booking page", points: 8 },
           { name: "Redirect the old links", points: 3 },
           { name: "Check the new pages on phones", points: 5 },
+        ],
+      },
+    },
+    {
+      id: "shared-team",
+      label: "Part-time team, first sprint",
+      plan: {
+        name: "Expense claims tool: first sprint",
+        days: 10,
+        normalDays: 10,
+        meetingHours: 6,
+        lowCapacity: 70,
+        members: [
+          { name: "Kai", role: "Developer, half time on payroll", availability: 50, daysOff: 0, hoursPerDay: 8 },
+          { name: "Lena", role: "Developer, mornings only", availability: 80, daysOff: 0, hoursPerDay: 4 },
+          { name: "Omar", role: "Tester, shared with two teams", availability: 40, daysOff: 1, hoursPerDay: 8 },
+          { name: "Priya", role: "Business analyst", availability: 50, daysOff: 0, hoursPerDay: 7.5 },
+        ],
+        velocity: ["", "", ""],
+        stories: [
+          { name: "Submit a claim with a photo of the receipt", points: 5 },
+          { name: "Manager approves or rejects a claim", points: 3 },
+          { name: "Finance sees every approved claim in one list", points: 5 },
+          { name: "Reminder when a claim waits more than 5 days", points: 2 },
+          { name: "Export approved claims for payroll", points: 8 },
         ],
       },
     },

@@ -1,6 +1,11 @@
 /*
- * Samples for trying the tool. The shop, the leave policy and the library are
- * made up. Each sample has a stable id, so #sample=<id> links keep working.
+ * Samples for trying the tool. The shop, the leave policy, the library and
+ * the expense policy are made up. Each sample has a stable id, so
+ * #sample=<id> links keep working.
+ *
+ * TEMPLATES are skeletons to start from. Unlike a sample, a template becomes
+ * your own work straight away: it's saved, and Undo brings back what you
+ * had. They have no #sample= link.
  */
 (function (root, factory) {
   const api = factory();
@@ -55,6 +60,36 @@ Cancelled -> [*]
 `,
     },
     {
+      id: "expense-claim",
+      label: "Expense claim approval (sequence)",
+      text: `title Expense claim approval
+actor Employee
+participant "Expense app" as App
+actor "Line manager" as Manager
+participant "Finance team" as Finance
+participant Payroll
+
+Employee -> App: Submit claim with receipts
+App -> App: Check against the expense policy
+alt within the policy limits
+  App -> Manager: Ask for approval
+  alt manager approves
+    Manager --> App: Approved
+    App -> Finance: Send for a receipt check
+    Finance --> App: Receipts match
+    App -> Payroll: Add to the next pay run
+    App --> Employee: Approved, paid with your next salary
+  else manager rejects
+    Manager --> App: Rejected, with a reason
+    App --> Employee: Returned to you for changes
+  end
+else over a limit or a receipt is missing
+  App --> Employee: Ask for the receipt or a reason
+end
+note over Employee, App: Claims older than 90 days can't be submitted
+`,
+    },
+    {
       id: "library-loan",
       label: "Library loan (sequence)",
       text: `title Borrowing books at a self-service kiosk
@@ -78,5 +113,45 @@ note right of Library: Loans last 21 days
     },
   ];
 
-  return { SAMPLES };
+  const TEMPLATES = [
+    {
+      id: "sequence-skeleton",
+      label: "Sequence diagram skeleton",
+      text: `# A skeleton to start from: rename the participants and change the messages.
+title Sequence diagram title
+actor User
+participant System
+participant "Other system" as Other
+
+User -> System: Ask for something
+System -> Other: Request the data
+Other --> System: The data
+alt it works
+  System --> User: Show the result
+else something goes wrong
+  System --> User: Say what to do next
+end
+note over User, System: One line per message: Sender -> Receiver: text
+`,
+    },
+    {
+      id: "state-skeleton",
+      label: "State diagram skeleton",
+      text: `state diagram
+# A skeleton to start from: rename the states and the events on the arrows.
+title State diagram title
+
+[*] -> New
+New -> In progress: start
+In progress -> Waiting: needs input
+Waiting -> In progress: input received
+In progress -> Done: finish
+New -> Cancelled: cancel
+Done -> [*]
+Cancelled -> [*]
+`,
+    },
+  ];
+
+  return { SAMPLES, TEMPLATES };
 });

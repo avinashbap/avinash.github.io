@@ -86,7 +86,7 @@
 
   <div id="paste-panel" class="panel" hidden>
     <label for="paste">Rows copied from a spreadsheet</label>
-    <p class="hint" id="paste-hint">Put column names in the first row, such as Item, Reach, Impact, Confidence, Effort, Value, Time criticality, Risk reduction, Job size or MoSCoW. Exports from Jira or Azure DevOps work too: Summary or Title is the item, and the Issue key or ID is kept as its Ref. Without names, the columns are read as the item, then the current method's values in order. Tabs, commas and semicolons all work. Replace the list swaps your items for these rows; Add to the list puts them after your items.</p>
+    <p class="hint" id="paste-hint">Put column names in the first row, such as Item, Reach, Impact, Confidence, Effort, Value, Time criticality, Risk reduction, Job size or MoSCoW. Exports from Jira or Azure DevOps work too: Summary or Title is the item, the Issue key or ID is kept as its Ref, Story Points are the job size, and a Notes or Comment column is kept as each item's notes. A CSV downloaded from here reads back in. Without names, the columns are read as the item, then the current method's values in order. Tabs, commas and semicolons all work. Replace the list swaps your items for these rows; Add to the list puts them after your items.</p>
     <textarea id="paste" spellcheck="false" autocomplete="off" autocapitalize="off" aria-describedby="paste-hint"
       placeholder="Item&#9;Reach&#9;Impact&#9;Confidence&#9;Effort"></textarea>
     <div class="toolbar">
@@ -148,6 +148,15 @@
     </div>
     <label for="export" class="visually-hidden">Export preview</label>
     <textarea id="export" class="export" readonly spellcheck="false"></textarea>
+    <section class="handoff-box" aria-labelledby="handoff-title">
+      <h3 class="handoff-title" id="handoff-title">Next step</h3>
+      <p class="handoff-text">Take the ranked items on to a roadmap or a sprint plan. The other tool opens in this tab with the items added to what you have there.</p>
+      <div class="handoff-actions">
+        <button type="button" class="handoff-go" id="send-roadmap" aria-describedby="handoff-hint">Put them on a Now / Next / Later roadmap →</button>
+        <button type="button" class="handoff-go" id="send-sprint" aria-describedby="handoff-hint">Plan a sprint with them →</button>
+      </div>
+      <p class="handoff-hint" id="handoff-hint"></p>
+    </section>
   </section>
 
   <section class="about" aria-labelledby="how-it-works">
@@ -304,6 +313,7 @@
   </div>
 </footer>
 
+<script src="../shared/handoff.js"></script>
 <script src="src/prioritize.js"></script>
 <script src="src/samples.js"></script>
 <script src="src/app.js"></script>

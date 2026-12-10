@@ -467,7 +467,7 @@ test("toPlainText keeps tabs and line breaks in a cell from splitting the row", 
 
 test("samples have unique ids, labels and valid maps", () => {
   const ids = SAMPLES.map((s) => s.id);
-  assert.deepEqual(ids, ["ordering-system", "office-move"]);
+  assert.deepEqual(ids, ["ordering-system", "office-move", "expense-claims"]);
   for (const s of SAMPLES) {
     assert.ok(s.label);
     assert.deepEqual(M.normalize(s.map), s.map, `${s.id} is already clean`);

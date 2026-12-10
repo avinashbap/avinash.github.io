@@ -318,6 +318,7 @@ code { font-family: var(--mono); font-size: 0.88em; }
 .split__tools { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; margin-top: 0.5rem; }
 .split__tools button { padding: 0.2rem 0.6rem; font-size: 0.88rem; }
 .split__tools .delete { color: var(--bad); }
+.split__tools .handoff-card { margin-left: auto; }
 .choice { display: inline-flex; gap: 0.45rem; align-items: center; font-size: 0.95rem; cursor: pointer; }
 .split__warn {
   margin: 0.5rem 0 0;
@@ -336,6 +337,7 @@ code { font-family: var(--mono); font-size: 0.88em; }
 .split-checks button { padding: 0.15rem 0.6rem; font-size: 0.88rem; white-space: nowrap; }
 
 .export-tools label { font-weight: 600; font-size: 0.9rem; }
+.backlog-for { display: inline-flex; align-items: center; gap: 0.5rem; }
 .export { min-height: 16rem; }
 
 /* About and footer */

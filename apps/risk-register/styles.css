@@ -430,6 +430,7 @@ textarea.small-area {
 .band--medium { background: var(--warn-bg); color: var(--warn); fill: #FCE7A6; }
 .band--high { background: #FDE2CF; color: #8A3B00; fill: #F7B98C; }
 .band--critical { background: var(--bad-bg); color: var(--bad); fill: #E2867C; }
+.band--unrated { background: #EEF1F5; color: var(--muted); }
 
 /* Heat map */
 

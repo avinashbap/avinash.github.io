@@ -38,12 +38,34 @@
  *   downloadFile(text, format, base) { name, type, body } for a download
  *   escapeHtml(text)
  *
+ * Hand-offs to other tools (see ../shared/handoff.js) and the backlog CSV
+ * (../shared/backlog.js):
+ *   storiesText(items)             the stories as Story Checker reads them,
+ *                                  one per paragraph
+ *   storyMapCSV(items)             Activity,Step,Story,Release with a row per story
+ *   prioritizationCSV(items)       Item,Notes with a row per story
+ *   handoffPayload(to, items, title)  what to send to "story-checker",
+ *                                  "story-map" or "prioritization", or null
+ *                                  when there are no stories
+ *   backlogItems(items)            stories and action items as backlog items
+ *   toBacklogCSV(items, target)    a CSV Jira ("jira") or Azure DevOps
+ *                                  ("azure-devops") can import, or "" when
+ *                                  ../shared/backlog.js isn't there
+ *   backlogRows(items, target)     the same as rows, header first
+ *
  * Runs in the browser (window.NotesToStories) and in Node (require).
  */
 (function (root, factory) {
-  if (typeof module === "object" && module.exports) module.exports = factory();
-  else root.NotesToStories = Object.assign(root.NotesToStories || {}, factory());
-})(typeof self !== "undefined" ? self : this, function () {
+  if (typeof module === "object" && module.exports) {
+    let backlog = null;
+    try {
+      backlog = require("../../shared/backlog.js");
+    } catch (e) {
+      // A copy of this folder on its own has no backlog CSV.
+    }
+    module.exports = factory(backlog);
+  } else root.NotesToStories = Object.assign(root.NotesToStories || {}, factory(root.AvinashBacklog || null));
+})(typeof self !== "undefined" ? self : this, function (B) {
   "use strict";
 
   const TYPES = ["story", "decision", "action", "question", "note"];
@@ -481,27 +503,134 @@
       `<tbody>${rows.map((r) => `<tr>${r.map((c) => cell("td", c)).join("")}</tr>`).join("")}</tbody></table>`;
   }
 
-  // What "Copy formatted" puts on the clipboard. With the CSV format picked
-  // it's a table (tab-separated as plain text, so Excel pastes columns);
-  // otherwise the headed lists, with plain text alongside.
-  function formatted(items, title, format) {
+  // What "Copy formatted" puts on the clipboard. With the CSV or backlog
+  // CSV format picked it's a table (tab-separated as plain text, so Excel
+  // pastes columns); otherwise the headed lists, with plain text alongside.
+  function formatted(items, title, format, target) {
     if (format === "csv") return { html: toHTMLTable(items), text: toTSV(items) };
+    if (format === "backlog") {
+      const rows = backlogRows(items, target);
+      return { html: rowsTable(rows), text: rowsTSV(rows) };
+    }
     return { html: toHTML(items, title), text: toPlainText(items, title) };
   }
 
-  // Lines the export leaves out: Other notes always, and in the CSV the
+  // Lines the export leaves out: Other notes always; in the CSV the
   // decisions and open questions when there's no story or task row to carry
-  // them in its Notes column.
+  // them in its Notes column; in the backlog CSV the decisions and open
+  // questions always, because they aren't work items.
   function leftOut(items, format) {
     const c = counts(items);
     const orphans = format === "csv" && !(c.story + c.action) ? c.decision + c.question : 0;
-    return { notes: c.note, orphans, total: c.note + orphans };
+    const skipped = format === "backlog" ? c.decision + c.question : 0;
+    return { notes: c.note, orphans, skipped, total: c.note + orphans + skipped };
   }
 
-  // A download. CSV starts with a byte order mark, so Excel reads it as UTF-8.
+  // A download. A CSV starts with a byte order mark, so Excel reads it as UTF-8.
   function downloadFile(text, format, base) {
-    const f = { md: ["md", "text/markdown"], csv: ["csv", "text/csv"], txt: ["txt", "text/plain"] }[format] || ["txt", "text/plain"];
-    return { name: `${base || "meeting-notes"}.${f[0]}`, type: `${f[1]};charset=utf-8`, body: (format === "csv" ? "\uFEFF" : "") + text };
+    const f = { md: ["md", "text/markdown"], csv: ["csv", "text/csv"], backlog: ["csv", "text/csv"], txt: ["txt", "text/plain"] }[format] || ["txt", "text/plain"];
+    const csv = format === "csv" || format === "backlog";
+    return { name: `${base || "meeting-notes"}.${f[0]}`, type: `${f[1]};charset=utf-8`, body: (csv ? "\uFEFF" : "") + text };
+  }
+
+  // ---------------------------------------------------------------------------
+  // Hand-offs to other tools
+
+  const TOOL_ID = "notes-to-stories";
+
+  // One story per paragraph, the sentence first, as Story Checker reads
+  // them. A story with no benefit ends after the goal, so Story Checker can
+  // point out the missing "so that". Decisions, action items and questions
+  // aren't sent: they'd be read as notes on the last story.
+  function storiesText(items) {
+    return ofType(items, "story").map((it) => storyText(it, { omitEmptyBenefit: true })).join("\n\n");
+  }
+
+  // The "I want" part of a story as a short card title: "Start a return".
+  function storyTitle(it) {
+    const t = tidy(it.goal || it.text).replace(/^to\s+/i, "");
+    const cap = t ? t[0].toUpperCase() + t.slice(1) : "";
+    if (cap.length <= 100) return cap;
+    const cut = cap.slice(0, 99);
+    const space = cut.lastIndexOf(" ");
+    return `${(space > 50 ? cut.slice(0, space) : cut).replace(/[\s,;:.]+$/, "")}…`;
+  }
+
+  function rowsCSV(rows) {
+    return rows.map((r) => r.map(csvCell).join(",")).join("\r\n") + "\r\n";
+  }
+
+  // User Story Map lays the stories out; the activity, step and release
+  // are left for the person to choose there.
+  function storyMapCSV(items) {
+    return rowsCSV([["Activity", "Step", "Story", "Release"], ...ofType(items, "story").map((it) => ["", "", storyTitle(it), ""])]);
+  }
+
+  // Prioritization Calculator ranks items by their names; the whole story
+  // sentence goes with each one as its notes.
+  function prioritizationCSV(items) {
+    return rowsCSV([["Item", "Notes"], ...ofType(items, "story").map((it) => [storyTitle(it), storyText(it, { omitEmptyBenefit: true })])]);
+  }
+
+  const HANDOFFS = {
+    "story-checker": { format: "stories", make: storiesText },
+    "story-map": { format: "csv", make: storyMapCSV },
+    prioritization: { format: "csv", make: prioritizationCSV },
+  };
+
+  function handoffPayload(to, items, title) {
+    const h = HANDOFFS[to];
+    const n = ofType(items, "story").length;
+    if (!h || !n) return null;
+    const name = tidy(title) || "Meeting notes";
+    return {
+      from: TOOL_ID,
+      to,
+      label: `${n} user ${n === 1 ? "story" : "stories"} from ${name}`,
+      format: h.format,
+      text: h.make(items),
+      data: { title: name },
+    };
+  }
+
+  // ---------------------------------------------------------------------------
+  // Backlog CSV for Jira or Azure DevOps
+
+  // Stories become stories and action items become tasks, with the owner in
+  // the description. Decisions, open questions and other notes aren't work
+  // items, so they're left out (leftOut says how many).
+  function backlogItems(items) {
+    const out = [];
+    for (const it of items || []) {
+      if (it.type === "story") {
+        out.push({ title: storyTitle(it), story: storyText(it, { omitEmptyBenefit: true }), description: "", criteria: [], type: "story", parent: "", priority: "", labels: [] });
+      } else if (it.type === "action" && tidy(it.text)) {
+        const owner = tidy(it.owner);
+        const task = upperFirst(tidy(it.text));
+        out.push({ title: task, story: "", description: owner ? `${task}\n\nOwner: ${owner}` : task, criteria: [], type: "task", parent: "", priority: "", labels: [] });
+      }
+    }
+    return out;
+  }
+
+  function toBacklogCSV(items, target) {
+    return B ? B.toCSV(backlogItems(items), target) : "";
+  }
+
+  function backlogRows(items, target) {
+    return B ? B.toRows(backlogItems(items), target) : [];
+  }
+
+  function rowsTable(rows) {
+    if (!rows.length) return "";
+    const [head, ...body] = rows;
+    const cell = (tag, v) => `<${tag} style="${CELL}">${escapeHtml(v).replace(/\n/g, "<br>")}</${tag}>`;
+    return `<table style="border-collapse:collapse"><thead><tr>${head.map((c) => cell("th", c)).join("")}</tr></thead>` +
+      `<tbody>${body.map((r) => `<tr>${r.map((c) => cell("td", c)).join("")}</tr>`).join("")}</tbody></table>`;
+  }
+
+  function rowsTSV(rows) {
+    return rows.map((r) => r.map((c) => guard(String(c).replace(/\s*[\t\r\n]+\s*/g, "; "))).join("\t")).join("\n") + (rows.length ? "\n" : "");
   }
 
   return {
@@ -510,5 +639,7 @@
     makeItem, parseNotes, reclassify, mergeItems, storyText, itemText,
     missingParts, counts, toMarkdown, toCSV, toPlainText, shortTitle,
     csvRows, toTSV, toHTML, toHTMLTable, formatted, leftOut, downloadFile, escapeHtml,
+    storiesText, storyMapCSV, prioritizationCSV, handoffPayload, backlogItems, toBacklogCSV, backlogRows,
+    hasBacklog: Boolean(B),
   };
 });

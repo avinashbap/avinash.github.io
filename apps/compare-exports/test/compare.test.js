@@ -368,6 +368,7 @@ test("every sample parses cleanly and compares on the expected key", () => {
     customers: { key: "Customer ID", status: "unique", counts: { before: 12, after: 13, matched: 11, unchanged: 6, changed: 5, onlyBefore: 1, onlyAfter: 2, duplicateKeys: 0, duplicateRows: 0, blankKeys: 0, formatOnlyRows: 2 } },
     prices: { key: "SKU", status: "unique", counts: { before: 8, after: 8, matched: 7, unchanged: 2, changed: 5, onlyBefore: 1, onlyAfter: 1, duplicateKeys: 0, duplicateRows: 0, blankKeys: 0, formatOnlyRows: 3 } },
     "duplicate-key": { key: "Invoice No", status: "duplicates", counts: { before: 7, after: 8, matched: 6, unchanged: 0, changed: 6, onlyBefore: 0, onlyAfter: 0, duplicateKeys: 1, duplicateRows: 3, blankKeys: 0, formatOnlyRows: 5 } },
+    "hr-migration": { key: "Employee ID", status: "unique", counts: { before: 12, after: 12, matched: 11, unchanged: 0, changed: 11, onlyBefore: 1, onlyAfter: 1, duplicateKeys: 0, duplicateRows: 0, blankKeys: 0, formatOnlyRows: 8 } },
   };
   assert.deepEqual(SAMPLES.map((s) => s.id), Object.keys(expected));
   for (const s of SAMPLES) {
@@ -430,6 +431,52 @@ test("the duplicate sample reports the duplicate and its dates match under the d
   const dated = run(s.before.text, s.after.text, { dates: "mdy" }).result;
   assert.equal(dated.counts.changed, 1);
   assert.equal(dated.counts.unchanged, 5);
+});
+
+test("the HR migration sample has something for every matching rule to hide", () => {
+  const s = SAMPLES.find((x) => x.id === "hr-migration");
+  const { before, after, result } = run(s.before.text, s.after.text);
+  assert.equal(before.delimiter, ",");
+  assert.equal(after.delimiter, ";");
+  const cell = (d, c) => [before.rows[d.before][c.before], after.rows[d.after][c.after]];
+  const explained = (options) => {
+    const seen = new Set();
+    for (const d of result.diffs.filter((x) => x.kind === "changed")) {
+      for (const i of d.columns) {
+        const [x, y] = cell(d, result.columns[i]);
+        for (const why of X.explainDifference(x, y, options) || ["real"]) seen.add(`${result.columns[i].name}: ${why}`);
+      }
+    }
+    return [...seen].sort();
+  };
+  assert.deepEqual(explained({}), [
+    "Annual salary: number format", "Annual salary: real", "Department: real", "Email: letter case", "FTE: number format",
+    "Hire date: date format", "Job title: real", "Last name: spaces", "Manager ID: empty or missing",
+  ]);
+  // Thousands separators get a name of their own once numbers are compared as numbers.
+  assert.ok(explained({ numbers: true }).includes("Annual salary: thousands separators"));
+  const only = (kind, table, side) => result.diffs.filter((d) => d.kind === kind).map((d) => table.rows[d[side]][0]);
+  assert.deepEqual(only("removed", before, "before"), ["E-1007"]);
+  assert.deepEqual(only("added", after, "after"), ["E-1013"]);
+  // With every rule on, only the three real changes are left.
+  const tidy = run(s.before.text, s.after.text, { trim: true, ignoreCase: true, numbers: true, thousands: true, emptyEqualsMissing: true, dates: "mdy" }).result;
+  assert.equal(tidy.counts.changed, 3);
+  assert.equal(tidy.counts.unchanged, 8);
+  assert.equal(tidy.counts.formatOnlyRows, 0);
+});
+
+test("the HR migration sample's dates are relative to today", () => {
+  const s = SAMPLES.find((x) => x.id === "hr-migration");
+  const after = parse(s.after.text);
+  const d = new Date();
+  d.setDate(d.getDate() - 2);
+  const pad = (n) => String(n).padStart(2, "0");
+  const newHire = after.rows.find((r) => r[0] === "E-1013");
+  assert.equal(newHire[6], `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`);
+  const before = parse(s.before.text);
+  assert.ok(before.rows.every((r) => /^\d{2}\/\d{2}\/\d{4}$/.test(r[6])), "the old system writes month/day/year");
+  assert.ok(before.rows.some((r) => Number(r[6].slice(3, 5)) > 12), "some days are above 12, so the order is clear");
+  for (const r of before.rows) assert.ok(new Date(r[6]) < new Date(), r[6]);
 });
 
 // ---------------------------------------------------------------------------

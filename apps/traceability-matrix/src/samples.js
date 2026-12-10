@@ -116,6 +116,54 @@
         ],
       },
     },
+    {
+      id: "expense-claims",
+      label: "Expense claims",
+      matrix: {
+        name: "Expense claims",
+        extras: { design: false, release: false },
+        requirements: [
+          { id: "REQ-1", text: "An employee can submit a claim with a photo of each receipt." },
+          { id: "REQ-2", text: "A claim under $1,000 goes to the employee's manager to approve." },
+          { id: "REQ-3", text: "A claim of $1,000 or more also needs finance to approve it." },
+          { id: "REQ-4", text: "Approved claims are paid with the next payroll run." },
+          { id: "REQ-5", text: "Spending more than 90 days old can't be claimed." },
+          { id: "REQ-6", text: "Every approval and refusal is kept in an audit log." },
+        ],
+        items: {
+          story: [
+            { id: "US-1", text: "Submit a claim with receipt photos" },
+            { id: "US-2", text: "Send a claim to the manager" },
+            { id: "US-3", text: "Send large claims on to finance" },
+            { id: "US-4", text: "Add approved claims to the payroll file" },
+            { id: "US-5", text: "Show finance the audit log" },
+            { id: "US-6", text: "Pick a cost centre for each line" },
+          ],
+          test: [
+            { id: "TC-1", text: "A claim with no receipt is refused" },
+            { id: "TC-2", text: "A $999 claim goes to the manager only" },
+            { id: "TC-3", text: "A $1,000 claim goes to the manager, then finance" },
+            { id: "TC-4", text: "An approved claim is in the next payroll file" },
+            { id: "TC-5", text: "A receipt dated 91 days ago is refused" },
+            { id: "TC-6", text: "The mileage rate is applied" },
+          ],
+          design: [],
+          release: [],
+        },
+        links: [
+          ...link("REQ-1", "story", ["US-1"]),
+          ...link("REQ-1", "test", ["TC-1"]),
+          ...link("REQ-2", "story", ["US-2"]),
+          ...link("REQ-2", "test", ["TC-2"]),
+          ...link("REQ-3", "story", ["US-3"]),
+          ...link("REQ-3", "test", ["TC-3"]),
+          ...link("REQ-4", "story", ["US-4"]),
+          ...link("REQ-4", "test", ["TC-4"]),
+          ...link("REQ-5", "test", ["TC-5"]),
+          ...link("REQ-6", "story", ["US-5"]),
+        ],
+      },
+    },
   ];
 
   return { SAMPLES };

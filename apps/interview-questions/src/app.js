@@ -415,6 +415,7 @@
         ...s.missing.map((t) => button(`Go to ${Q.topicLabel(t)}`, { class: "go-to", "data-topic": t }))]
       : []));
     $("print-meta").textContent = Q.printMeta(agenda);
+    renderHandoff();
     // The printed copy of every question and its notes, and the Edited marks.
     document.querySelectorAll(".item").forEach((li) => {
       const item = agenda.items[Number(li.dataset.i)];
@@ -536,6 +537,52 @@
   $("print").addEventListener("click", () => window.print());
 
   // ---------------------------------------------------------------------------
+  // Next step: the notes, in Notes to Stories (../shared/handoff.js)
+
+  // Without the shared files (a copy of this folder on its own) there is
+  // nowhere to send to, so the box stays out of the way.
+  $("handoff").hidden = !window.AvinashHandoff;
+
+  $("to-notes-to-stories").addEventListener("click", () => {
+    const payload = Q.handoffPayload(agenda);
+    if (!payload) return;
+    flushSave();
+    if (!window.AvinashHandoff || !window.AvinashHandoff.send(payload)) {
+      say("Couldn't open Notes to Stories from here, because this browser is blocking the page's storage. Copy the notes from the export instead.", "warn");
+    }
+  });
+
+  function renderHandoff() {
+    const lines = Q.noteLines(agenda).length;
+    const questions = agenda.items.filter((x) => x.notes.trim()).length;
+    $("to-notes-to-stories").disabled = !lines;
+    $("handoff-hint").textContent = lines
+      ? `${lines === 1 ? "1 line of notes goes" : `${lines} lines of notes go`} across, from ${count(questions, "question")}.`
+      : "Type notes under at least one question first.";
+  }
+
+  // Names sent from Stakeholder Map become "Who will be there". They replace
+  // what the field held, in the work saved in this browser (or an empty
+  // agenda), never in a sample. Earlier work goes to the backup key and on
+  // the Undo list first, so Undo brings it back.
+  function bringIn(payload) {
+    const saved = Q.loadWork(storage);
+    const before = saved || Q.blankAgenda();
+    const { agenda: next, count: n } = Q.withAttendees(before, payload.text);
+    const from = (window.AvinashHandoff.TOOL_NAMES || {})[payload.from] || "another tool";
+    if (!n) return false;
+    if (!Q.isBlankWork(before)) Q.saveBackup(storage, before);
+    pushUndo(`bringing in the people from ${from}`, JSON.stringify(before));
+    sampleOnScreen = false;
+    load(next);
+    hideNote();
+    saveNow();
+    say(`Brought in ${count(n, "person", "people")} from ${from} as the people who will be there. Undo brings back what you had.`, "ok");
+    $("attendees").focus();
+    return true;
+  }
+
+  // ---------------------------------------------------------------------------
   // State
 
   function load(next) {
@@ -652,8 +699,8 @@
     return String(s).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60);
   }
 
-  function count(n, word) {
-    return `${n} ${word}${n === 1 ? "" : "s"}`;
+  function count(n, word, many) {
+    return `${n} ${n === 1 ? word : many || `${word}s`}`;
   }
 
   function button(text, attrs, disabled) {
@@ -676,9 +723,14 @@
   // Start. The note starts visible in the page; hide it first, then show it
   // again when there's something to say. Nothing is painted in between.
   hideNote();
-  const start = Q.startingPoint(location.hash, storage, Q.SAMPLES, DEFAULT_SAMPLE);
-  load(start.agenda);
-  sampleOnScreen = start.from === "example" || start.from === "link";
-  if (sampleOnScreen) showNote(NOTE.example);
-  else if (start.from === "saved") showNote(NOTE.saved);
+  // A hand-off from another tool comes first: it goes into the saved work.
+  const incoming = window.AvinashHandoff ? window.AvinashHandoff.receive("interview-questions") : null;
+  if (!incoming || !bringIn(incoming)) {
+    const start = Q.startingPoint(location.hash, storage, Q.SAMPLES, DEFAULT_SAMPLE);
+    load(start.agenda);
+    sampleOnScreen = start.from === "example" || start.from === "link";
+    if (sampleOnScreen) showNote(NOTE.example);
+    else if (start.from === "saved") showNote(NOTE.saved);
+    if (incoming) say("No names came across, so nothing changed.", "warn");
+  }
 })();

@@ -15,6 +15,7 @@ test("every sample parses with no errors", () => {
   assert.equal(parse(SAMPLES.find((s) => s.id === "online-order").text).type, "sequence");
   assert.equal(parse(SAMPLES.find((s) => s.id === "leave-request").text).type, "state");
   assert.equal(parse(SAMPLES.find((s) => s.id === "library-loan").text).type, "sequence");
+  assert.equal(parse(SAMPLES.find((s) => s.id === "expense-claim").text).type, "sequence");
 });
 
 test("sample ids are unique and safe for #sample= links", () => {

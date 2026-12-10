@@ -252,7 +252,7 @@ test("odd input doesn't throw", () => {
 });
 
 test("every sample parses into the expected stories", () => {
-  const expected = { "online-shop": [4, 5, 5], "library-loan": [3], "leave-request": [0] };
+  const expected = { "online-shop": [4, 5, 5], "library-loan": [3], "leave-request": [0], "supplier-invoices": [4, 3, 0], "customer-returns": [5, 3, 5, 0] };
   for (const sample of SAMPLES) {
     const { stories } = parseStories(sample.text);
     assert.deepEqual(stories.map((s) => s.criteria.length), expected[sample.id], sample.id);
@@ -266,7 +266,7 @@ test("every sample parses into the expected stories", () => {
 });
 
 test("sample ids are stable and unique", () => {
-  assert.deepEqual(SAMPLES.map((s) => s.id), ["online-shop", "library-loan", "leave-request"]);
+  assert.deepEqual(SAMPLES.map((s) => s.id), ["online-shop", "library-loan", "leave-request", "supplier-invoices", "customer-returns"]);
   for (const s of SAMPLES) assert.match(s.id, /^[\w-]+$/);
 });
 

@@ -39,6 +39,7 @@ You don't have to take that on trust:
 - Offline: download the repository (Code, then Download ZIP) and open `apps/compare-exports/index.html`.
 - A first visit opens with the Customer list sample, so you can see how it works. Press Start over to clear it and load your own exports.
 - Link straight to a sample with `#sample=<id>`, for example `index.html#sample=customers`. The ids are in [`src/samples.js`](src/samples.js).
+- The `hr-migration` sample is an HR system migration check: the old system writes month/day/year dates, thousands separators, whole numbers and empty cells, the new one ISO dates, plain amounts and NULL. Each matching rule hides one kind of difference, and three real changes are left with them all on. Its dates are worked out from today, so it never looks old.
 
 ## Develop
 

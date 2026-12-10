@@ -14,6 +14,10 @@
  * user's chart: the chart saved before is copied to a backup key first, and
  * Undo brings it back. Undo also brings back anything removed, replaced or
  * cleared while the tab is open.
+ *
+ * A template is a starting point, not an example: it loads as the user's
+ * own chart, saved at once. Names handed over by another tool, such as
+ * Stakeholder Map (../shared/handoff.js), join the saved chart as roles.
  */
 (function () {
   "use strict";
@@ -47,12 +51,18 @@
   // Toolbar
 
   for (const s of R.SAMPLES) $("sample").append(h("option", { value: s.id }, s.label));
+  $("sample").append(h("optgroup", { label: "Start from a template" },
+    ...R.TEMPLATES.map((t) => h("option", { value: `template:${t.id}` }, t.label))));
 
   // A sample is named in the address (#sample=<id>) and isn't saved, so the
   // chart saved in this browser stays as it was until the sample is changed.
+  // A template becomes the user's own chart at once.
   $("sample").addEventListener("change", (e) => {
-    const s = R.SAMPLES.find((x) => x.id === e.target.value);
+    const value = e.target.value;
     e.target.value = "";
+    const template = R.TEMPLATES.find((x) => `template:${x.id}` === value);
+    if (template) return useTemplate(template);
+    const s = R.SAMPLES.find((x) => x.id === value);
     if (!s) return;
     flushSave();
     const had = hasWork();
@@ -82,6 +92,27 @@
     if (first) first.focus();
   }
 
+  // The template's roles and tasks, with no letters, as the user's own
+  // chart, saved at once. Undo brings back what they had: the chart on
+  // screen, or the saved chart under a sample (copied to the backup first).
+  function useTemplate(t) {
+    flushSave();
+    const label = `starting from the ${t.label.toLowerCase()} template`;
+    if (sampleShowing) {
+      const raw = savedRaw();
+      const earlier = R.backupSavedWork(storage);
+      pushUndo(label, JSON.stringify(earlier || chart), !earlier, null, raw);
+    } else pushUndo(label, JSON.stringify(chart), false);
+    sampleShowing = false;
+    load(t.chart);
+    dropSampleLink();
+    hideNote();
+    saveNow();
+    say(`Started from the template “${t.label}”: ${count(chart.roles.length, "role")} and ${count(chart.tasks.length, "task")}, with no letters yet. It's your chart now. Undo brings back what you had.`, "ok");
+    const first = document.querySelector(".cell");
+    if (first) first.focus();
+  }
+
   // The chart saved in this browser, while a sample is showing on top of it.
   $("state-note-back").addEventListener("click", () => {
     const saved = savedWork();
@@ -104,6 +135,9 @@
     load(JSON.parse(last.json));
     dropSampleLink();
     if (last.sample) {
+      // Back to a sample: what was saved under it before the step goes back
+      // too, so a template taken out doesn't come back on the next visit.
+      if (last.saved !== undefined) restoreSaved(last.saved);
       sampleShowing = true;
       showNote(NOTE.example);
     } else {
@@ -136,6 +170,32 @@
 
   $("paste-toggle").addEventListener("click", () => togglePaste(true));
   $("paste-cancel").addEventListener("click", () => togglePaste(false));
+
+  // A CSV file goes into the box, to check before importing. An Excel
+  // workbook can't be read as text, so it gets a note instead.
+  $("paste-open").addEventListener("click", () => $("paste-file").click());
+  $("paste-file").addEventListener("change", (e) => {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = "";
+    if (!file) return;
+    const Imp = window.AvinashImport;
+    if (Imp && Imp.isExcelFile(file.name)) return say(Imp.EXCEL_MESSAGE, "warn");
+    // A workbook renamed to .csv is caught by its first bytes.
+    const head = new FileReader();
+    head.onload = () => {
+      if (Imp && Imp.isExcelFile(new Uint8Array(head.result))) return say(Imp.EXCEL_MESSAGE, "warn");
+      const reader = new FileReader();
+      reader.onload = () => {
+        $("paste").value = String(reader.result || "").replace(/^\uFEFF/, "");
+        $("paste").focus();
+        say(`Opened ${file.name}. Check the rows, then press Import these rows.`, "ok");
+      };
+      reader.onerror = () => say(`Couldn't read ${file.name}.`, "warn");
+      reader.readAsText(file);
+    };
+    head.onerror = () => say(`Couldn't read ${file.name}.`, "warn");
+    head.readAsArrayBuffer(file.slice(0, 8));
+  });
 
   function togglePaste(open) {
     $("paste-panel").hidden = !open;
@@ -598,10 +658,28 @@
     pushUndo(label, JSON.stringify(chart), sampleShowing, key);
   }
 
-  function pushUndo(label, json, sample, key) {
-    undoStack.push({ label, json, sample: Boolean(sample), key: key || null });
+  function pushUndo(label, json, sample, key, saved) {
+    undoStack.push({ label, json, sample: Boolean(sample), key: key || null, saved });
     if (undoStack.length > 100) undoStack.shift();
     $("undo").disabled = false;
+  }
+
+  function savedRaw() {
+    try {
+      return storage ? storage.getItem(R.STORAGE_KEY) : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function restoreSaved(raw) {
+    try {
+      if (!storage) return;
+      if (raw === null) storage.removeItem(R.STORAGE_KEY);
+      else storage.setItem(R.STORAGE_KEY, raw);
+    } catch (e) {
+      // Storage is blocked: nothing was saved to take back.
+    }
   }
 
   function showNote(text) {
@@ -660,10 +738,37 @@
   // Start. The note starts visible in the page; hide it first, then show it
   // again when there's something to say. Nothing is painted in between.
   // A sample, linked or shown on a first visit, isn't saved until changed.
+  //
+  // Names handed over by another tool (#from=<tool>) are looked at first.
+  // They join the saved chart as roles, or, with no saved chart, become the
+  // roles of a new one.
   hideNote();
-  const start = R.startingPoint(location.hash, storage, R.SAMPLES, DEFAULT_SAMPLE);
-  load(start.chart);
-  sampleShowing = start.from === "link" || start.from === "example";
-  if (sampleShowing) showNote(NOTE.example);
-  else if (start.from === "saved") showNote(NOTE.saved);
+  const incoming = window.AvinashHandoff ? window.AvinashHandoff.receive("raci-chart") : null;
+  const savedBefore = savedWork();
+  const received = incoming ? R.receiveHandoff(incoming, savedBefore) : null;
+  if (received && received.added.length) {
+    load(received.chart);
+    sampleShowing = false;
+    pushUndo(`bringing in the roles from ${toolName(incoming.from)}`, JSON.stringify(savedBefore || R.blankChart()), false);
+    saveNow();
+    const parts = [`Brought in ${count(received.added.length, "role")} from ${toolName(incoming.from)}: ${R.joinList(received.added)}. Undo takes them out again.`];
+    if (received.already.length) parts.push(`${R.joinList(received.already)} ${received.already.length === 1 ? "was" : "were"} already on the chart.`);
+    if (received.full) parts.push(`${count(received.full, "name")} didn't fit: a chart holds up to ${R.MAX_ROLES} roles.`);
+    say(parts.join(" "), "ok");
+    const first = document.querySelector(".cell");
+    if (first) first.scrollIntoView({ block: "nearest" });
+  } else {
+    const start = R.startingPoint(location.hash, storage, R.SAMPLES, DEFAULT_SAMPLE);
+    load(start.chart);
+    sampleShowing = start.from === "link" || start.from === "example";
+    if (sampleShowing) showNote(NOTE.example);
+    else if (start.from === "saved") showNote(NOTE.saved);
+    if (received) say(`Everyone from ${toolName(incoming.from)} is already a role on your chart: ${R.joinList(received.already)}.`, "ok");
+    else if (incoming) say(`Nothing came in from ${toolName(incoming.from)}: there were no names to add.`, "warn");
+  }
+
+  function toolName(id) {
+    const names = (window.AvinashHandoff && window.AvinashHandoff.TOOL_NAMES) || {};
+    return names[id] || "another tool";
+  }
 })();

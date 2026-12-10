@@ -185,6 +185,81 @@
   }
 
   // ---------------------------------------------------------------------------
+  // Paste or open rows (../shared/import.js draws the panel; it saves nothing)
+
+  // The list the rows go into: the map on screen, or, while an untouched
+  // sample is showing, the map saved in this browser (the sample isn't
+  // anyone's list).
+  function ownMap() {
+    return sampleOnScreen ? (M.keepableWork(storage) || M.blankMap()) : M.normalize(map);
+  }
+
+  // Makes next the user's work in one step: Undo goes back to before, the
+  // example note goes, and it's saved at once. With keep, the map saved
+  // before is also copied to the backup key, as for a sample that's changed.
+  function bringIn(next, undoLabel, before, keep) {
+    flushSave();
+    if (keep && sampleOnScreen) {
+      const earlier = M.keepableWork(storage);
+      if (earlier) M.saveBackup(storage, earlier);
+    }
+    pushUndo(undoLabel, JSON.stringify(before));
+    sampleOnScreen = false;
+    editStart = null;
+    load(next);
+    hideNote();
+    if (/^#sample=/.test(location.hash)) history.replaceState(null, "", location.pathname + location.search);
+    saveNow();
+  }
+
+  if (window.AvinashImport) {
+    window.AvinashImport.panel($("import-box"), {
+      idPrefix: "sm-imp",
+      fields: M.IMPORT_FIELDS,
+      hint: "Put column names in the first row: Name or Role, Influence, Interest, Attitude and Notes. Scores can be 1 to 5, High, Medium or Low, or a percentage. Attitudes such as champion or blocker become supportive or resistant. This tool's own CSV download reads back in too.",
+      onImport({ records, mode }) {
+        const before = ownMap();
+        const result = M.importPeople(before, records, mode, window.AvinashImport.readLevel);
+        if (!result.added) return false;
+        bringIn(result.map, mode === "replace" ? "replacing your list" : "the rows you added", before, mode === "replace");
+        const who = result.added === 1 ? "1 stakeholder" : `${result.added} stakeholders`;
+        const rate = result.unrated ? ` ${result.unrated === 1 ? "1 still needs" : `${result.unrated} still need`} an influence and an interest score.` : "";
+        return mode === "replace"
+          ? `Replaced your list with ${who}. Undo brings back what you had.${rate}`
+          : `Added ${who}. Undo takes them out again.${rate}`;
+      },
+    });
+  } else {
+    $("import-details").hidden = true;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Next step: send the names to another tool (../shared/handoff.js)
+
+  for (const btn of document.querySelectorAll("#handoff [data-to]")) {
+    btn.addEventListener("click", () => {
+      const payload = M.handoffPayload(map, btn.dataset.to);
+      if (!payload) return;
+      flushSave();
+      if (!window.AvinashHandoff || !window.AvinashHandoff.send(payload)) {
+        say("Couldn't open the other tool from here, because this browser is blocking the page's storage. Copy the names from the export instead.", "warn");
+      }
+    });
+  }
+
+  // Without the shared files (a copy of this folder on its own) there is
+  // nowhere to send to, so the box stays out of the way.
+  $("handoff").hidden = !window.AvinashHandoff;
+
+  function renderHandoff() {
+    const names = M.namedPeople(map);
+    for (const btn of document.querySelectorAll("#handoff [data-to]")) btn.disabled = !names.length;
+    $("handoff-hint").textContent = names.length
+      ? `${names.length === 1 ? "1 name goes" : `${names.length} names go`} across, in table order.`
+      : "Give at least one stakeholder a name or a role to send them.";
+  }
+
+  // ---------------------------------------------------------------------------
   // Export
 
   $("format").addEventListener("change", renderExport);
@@ -302,6 +377,7 @@
     renderRisks();
     renderPlan();
     renderExport();
+    renderHandoff();
   }
 
   function renderPeople() {

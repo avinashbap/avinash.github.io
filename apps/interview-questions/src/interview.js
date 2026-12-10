@@ -560,6 +560,68 @@
   }
 
   // ---------------------------------------------------------------------------
+  // Hand-offs (see ../shared/handoff.js)
+
+  // Receiving: names sent one per line (from Stakeholder Map) become the
+  // "Who will be there" field, joined with commas. Bullets, blank lines and
+  // repeats are dropped. The field holds up to MAX_TEXT characters.
+  function attendeeNames(text) {
+    const seen = new Set();
+    const out = [];
+    for (const raw of String(text == null ? "" : text).split(/\r\n?|\n/)) {
+      const n = line(raw.replace(/^\s*(?:[-*•·]|\d+[.)])\s+/, ""), MAX_TEXT);
+      if (!n || seen.has(n.toLowerCase())) continue;
+      seen.add(n.toLowerCase());
+      out.push(n);
+    }
+    return out;
+  }
+
+  // The agenda with its attendees replaced by the names in text. Everything
+  // else stays as it was. count is how many names came in.
+  function withAttendees(agenda, text) {
+    const names = attendeeNames(text);
+    const next = clone(agenda);
+    if (names.length) next.attendees = line(names.join(", "), MAX_TEXT);
+    return { agenda: next, count: names.length };
+  }
+
+  // Sending: the notes typed under the questions, one line per note line,
+  // without the questions, because Notes to Stories sorts lines.
+  const HANDOFF_FROM = "interview-questions";
+  const HANDOFF_TO = "notes-to-stories";
+  const HANDOFF_BUTTON = "Turn these notes into stories →";
+
+  function noteLines(agenda) {
+    const a = normalize(agenda);
+    const out = [];
+    for (const x of a.items) {
+      for (const l of x.notes.split("\n")) {
+        const t = l.trim();
+        if (t) out.push(t);
+      }
+    }
+    return out;
+  }
+
+  // The payload for AvinashHandoff.send, or null when there are no notes.
+  // data.title is the meeting's name, for Notes to Stories' title.
+  function handoffPayload(agenda) {
+    const a = normalize(agenda);
+    const lines = noteLines(a);
+    if (!lines.length) return null;
+    const questions = a.items.filter((x) => x.notes.trim()).length;
+    return {
+      from: HANDOFF_FROM,
+      to: HANDOFF_TO,
+      label: `${plural(lines.length, "note line")} from ${plural(questions, "question")}`,
+      format: "notes",
+      text: lines.join("\n"),
+      data: { title: a.title || `${meetingLabel(a.meeting)} notes` },
+    };
+  }
+
+  // ---------------------------------------------------------------------------
   // Helpers
 
   function line(v, max) {
@@ -583,5 +645,6 @@
     toMarkdown, toCSV, csvCell, mdText,
     escapeHTML, toHTML, toPlainText, toTableHTML, toTSV, tsvCell,
     openStorage, serializeWork, parseWork, loadWork, saveWork, saveBackup, clearBackup, isBlankWork, startingPoint,
+    attendeeNames, withAttendees, HANDOFF_FROM, HANDOFF_TO, HANDOFF_BUTTON, noteLines, handoffPayload,
   };
 });

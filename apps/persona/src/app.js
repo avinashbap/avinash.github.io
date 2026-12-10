@@ -162,6 +162,7 @@
     $("up-persona").disabled = current <= 0;
     $("down-persona").disabled = current >= set.personas.length - 1;
     $("del-persona").disabled = !set.personas.length;
+    renderHandoff();
   }
 
   $("persona-tabs").addEventListener("click", (e) => {
@@ -410,6 +411,87 @@
   $("print").addEventListener("click", () => window.print());
 
   // ---------------------------------------------------------------------------
+  // Paste or open rows (../shared/import.js draws the panel; it saves nothing)
+
+  // The personas the rows go into: the ones on screen, or, while an untouched
+  // sample is showing, the ones saved in this browser (a sample isn't
+  // anyone's work).
+  function ownSet() {
+    return sampleOnScreen ? (P.keepableWork(storage) || P.blankSet()) : P.normalize(set);
+  }
+
+  if (window.AvinashImport) {
+    window.AvinashImport.panel($("import-box"), {
+      idPrefix: "persona-imp",
+      fields: P.IMPORT_FIELDS,
+      hint: "One row per item, with Persona, Section and Item columns, as in this tool's CSV download. Sections such as Goals, Pain points, Quotes, Says, Thinks, Does, Feels, Tools or Context are matched loosely. A row with no persona goes to the persona above it, or to the one you're editing.",
+      onImport({ records, mode }) {
+        const before = ownSet();
+        const at = sampleOnScreen ? 0 : current;
+        const r = P.importRows(before, records, mode, { current: at });
+        const skippedNote = [
+          r.unknown.length ? ` Left out rows whose section isn't one this tool knows: ${r.unknown.slice(0, 5).join(", ")}${r.unknown.length > 5 ? " and more" : ""}.` : "",
+          r.full ? ` Left out ${count(r.full, "row")}: a set holds up to ${P.MAX_PERSONAS} personas.` : "",
+        ].join("");
+        if (!r.items) {
+          // Keep the rows in the box, so the columns can be changed.
+          say(`Nothing new to add: every item is already there, or no section matched.${skippedNote}`, "warn");
+          return false;
+        }
+        flushSave();
+        if (mode === "replace" && sampleOnScreen) {
+          const earlier = P.keepableWork(storage);
+          if (earlier) P.saveBackup(storage, earlier);
+        }
+        pushUndo(mode === "replace" ? "replacing your personas" : "the rows you added", JSON.stringify(before), at);
+        sampleOnScreen = false;
+        editStart = null;
+        set = r.set;
+        current = Math.min(r.first, set.personas.length - 1);
+        $("set-name").value = set.name;
+        hideNote();
+        if (/^#sample=/.test(location.hash)) history.replaceState(null, "", location.pathname + location.search);
+        $("editing-title").textContent = "";
+        refresh();
+        fillEditor();
+        saveNow();
+        const what = r.added ? `${count(r.added, "persona")} and ${count(r.items, "item")}` : count(r.items, "item");
+        return mode === "replace"
+          ? `Replaced your personas with ${what}. Undo brings back what you had.${skippedNote}`
+          : `Added ${what}. Undo takes them out again.${skippedNote}`;
+      },
+    });
+  } else {
+    $("import-details").hidden = true;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Next step: stories for this persona, in Story Checker (../shared/handoff.js)
+
+  // Without the shared files (a copy of this folder on its own) there is
+  // nowhere to send to, so the box stays out of the way.
+  $("handoff").hidden = !window.AvinashHandoff;
+
+  $("to-story-checker").addEventListener("click", () => {
+    const payload = P.handoffPayload(set, current);
+    if (!payload) return;
+    flushSave();
+    if (!window.AvinashHandoff || !window.AvinashHandoff.send(payload)) {
+      say("Couldn't open Story Checker from here, because this browser is blocking the page's storage.", "warn");
+    }
+  });
+
+  function renderHandoff() {
+    const p = set.personas[current];
+    const payload = p ? P.handoffPayload(set, current) : null;
+    $("to-story-checker").disabled = !payload;
+    const name = p ? P.personaName(p, current) : "this persona";
+    $("handoff-hint").textContent = payload
+      ? `${payload.label.replace(/ for .*$/, "")} for ${name}, one per goal. Add the “so that” part in Story Checker.`
+      : `Add a goal to ${name} first: each goal becomes a story.`;
+  }
+
+  // ---------------------------------------------------------------------------
   // State
 
   function load(next) {
@@ -501,6 +583,10 @@
     status.textContent = message;
     clearTimeout(statusTimer);
     statusTimer = setTimeout(() => (status.textContent = ""), tone === "warn" ? 15000 : 8000);
+  }
+
+  function count(n, word) {
+    return `${n} ${word}${n === 1 ? "" : "s"}`;
   }
 
   function slug(s) {

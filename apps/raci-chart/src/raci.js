@@ -9,13 +9,25 @@
  *     tasks: [{ name: "Approve the release", cells: ["A", "R", "", ...] }] }
  * cells has one entry per role: "R", "A", "C", "I" or "".
  *
+ * The import knows the column names Jira and Azure DevOps use, from
+ * ../shared/import.js (loaded first in the page, required in Node).
+ *
  * Runs in the browser (window.Raci) and in Node (require).
  */
 (function (root, factory) {
-  const api = factory();
-  if (typeof module === "object" && module.exports) module.exports = api;
+  const node = typeof module === "object" && module.exports;
+  const api = factory(node ? need("../../shared/import.js") : root.AvinashImport || null);
+  if (node) module.exports = api;
   else root.Raci = Object.assign(root.Raci || {}, api);
-})(typeof self !== "undefined" ? self : this, function () {
+
+  function need(path) {
+    try {
+      return require(path);
+    } catch (e) {
+      return null;
+    }
+  }
+})(typeof self !== "undefined" ? self : this, function (Imp) {
   "use strict";
 
   const LETTERS = ["R", "A", "C", "I"];
@@ -357,38 +369,143 @@
     return rows.filter((r) => r.some((x) => x.trim() !== ""));
   }
 
-  // The first row names the roles (its first cell is the task column).
-  // Returns { chart, notes } or { chart: null, notes } when nothing usable.
+  // The column that names the tasks: the first column, unless it's called
+  // something else (such as Issue key) and another column is called Task,
+  // Summary or Title, as in an export from Jira or Azure DevOps.
+  const TASK_HEADERS = ["task", "tasks", "task or decision", "decision", "decisions", "activity", "activities", "deliverable", "deliverables", "step", "steps", "work item", "work package"];
+  // Columns that describe a task rather than a role: Issue key, Status,
+  // Sprint, Due date and the like. One is left out unless it holds R, A, C
+  // or I. Owner and Responsible aren't here: a chart may call a role that.
+  const INFO_FIELDS = ["id", "type", "status", "priority", "points", "due", "start", "end", "parent", "release", "theme", "notes", "description", "criteria"];
+  const INFO_EXTRA = ["assignee", "assigned to", "reporter", "created", "updated", "resolution", "labels", "tags", "issue id", "work item id"];
+
+  function headerKey(cell) {
+    return Imp ? Imp.headerKey(cell) : String(cell == null ? "" : cell).trim().toLowerCase();
+  }
+
+  function aliasesOf(keys) {
+    const out = new Set();
+    for (const k of keys) for (const a of (Imp && Imp.FIELD_ALIASES[k]) || []) out.add(a);
+    return out;
+  }
+
+  const TASK_NAMES = new Set([...TASK_HEADERS, ...aliasesOf(["title"])]);
+  const INFO_NAMES = new Set([...aliasesOf(INFO_FIELDS), ...INFO_EXTRA]);
+
+  function taskColumn(header) {
+    const keys = header.map(headerKey);
+    if (!keys[0] || TASK_NAMES.has(keys[0])) return 0;
+    const i = keys.findIndex((k) => TASK_NAMES.has(k));
+    return i > 0 ? i : 0;
+  }
+
+  // Whether a column's filled cells are all R, A, C, I or their words.
+  function holdsLetters(rows, col) {
+    const filled = rows.map((r) => r[col] || "").filter(Boolean);
+    return filled.length > 0 && filled.every((x) => readCell(x).value && !readCell(x).note);
+  }
+
+  // A spreadsheet runs a cell that starts with = + - or @ as a formula, so
+  // toCSV puts an apostrophe in front. It comes off again here.
+  function cleanCell(cell) {
+    const s = String(cell == null ? "" : cell).trim();
+    return /^'[=+\-@]/.test(s) ? s.slice(1) : s;
+  }
+
+  // The first row names the roles; the task column is the first one, or the
+  // one called Task, Summary or Title. Returns { chart, notes } or
+  // { chart: null, notes } when nothing usable.
   function importChart(input) {
-    const rows = parseDelimited(input);
+    const rows = parseDelimited(input).map((r) => r.map(cleanCell));
     const notes = [];
     if (rows.length < 1) return { chart: null, notes: ["There was nothing to import."] };
-    const header = rows[0].map((x) => x.trim());
-    let roles = header.slice(1);
-    while (roles.length && !roles[roles.length - 1]) roles.pop();
-    if (!roles.length) return { chart: null, notes: ["The first row needs the roles, one per column after the task column."] };
-    if (roles.length > MAX_ROLES) {
+    const header = rows[0];
+    const body = rows.slice(1);
+    const taskCol = taskColumn(header);
+    const left = [];
+    let cols = [];
+    header.forEach((h, i) => {
+      if (i === taskCol) return;
+      if (h && INFO_NAMES.has(headerKey(h)) && !holdsLetters(body, i)) left.push(i);
+      else cols.push(i);
+    });
+    while (cols.length && !header[cols[cols.length - 1]]) cols.pop();
+    if (!cols.length) return { chart: null, notes: ["The first row needs the roles, one per column after the task column."] };
+    if (left.length) notes.push(`${joinList(left.map((i) => header[i]))} ${left.length === 1 ? "describes" : "describe"} the tasks rather than a role, so ${left.length === 1 ? "it was" : "they were"} left out.`);
+    if (cols.length > MAX_ROLES) {
       notes.push(`Only the first ${MAX_ROLES} roles were kept.`);
-      roles = roles.slice(0, MAX_ROLES);
+      cols = cols.slice(0, MAX_ROLES);
     }
-    roles = roles.map((r, i) => r || `Role ${i + 1}`);
+    const roles = cols.map((c, i) => header[c] || `Role ${i + 1}`);
+    const used = new Set([taskCol, ...cols, ...left]);
     const tasks = [];
-    for (const r of rows.slice(1)) {
+    for (const r of body) {
       if (tasks.length >= MAX_TASKS) {
         notes.push(`Only the first ${MAX_TASKS} tasks were kept.`);
         break;
       }
-      const name = (r[0] || "").trim();
-      const cells = roles.map((_, i) => {
-        const read = readCell(r[i + 1]);
+      const name = r[taskCol] || "";
+      const cells = cols.map((c, i) => {
+        const read = readCell(r[c]);
         if (read.note) notes.push(`${name || `Row ${tasks.length + 2}`}, ${roles[i]}: ${read.note}`);
         return read.value;
       });
-      if (r.length > roles.length + 1 && r.slice(roles.length + 1).some((x) => x.trim())) notes.push(`${name || `Row ${tasks.length + 2}`} has more cells than there are roles. The extra cells were left out.`);
+      if (r.some((x, i) => x && !used.has(i))) notes.push(`${name || `Row ${tasks.length + 2}`} has more cells than there are roles. The extra cells were left out.`);
       tasks.push({ name, cells });
     }
     if (!tasks.length) notes.push("No task rows were found under the header row.");
     return { chart: normalize({ name: "", roles, tasks }), notes };
+  }
+
+  // ---------------------------------------------------------------------------
+  // Roles handed over by another tool (../shared/handoff.js), such as the
+  // named people in Stakeholder Map: format "lines", one name per line.
+
+  // The names in the text, in order, each once (case doesn't matter).
+  function namesFromLines(input) {
+    const out = [];
+    for (const line of String(input == null ? "" : input).split(/\r\n|\r|\n/)) {
+      const name = text(line.replace(/^\s*(?:[-*•]|\d+[.)])\s+/, ""));
+      if (name && !out.some((x) => x.toLowerCase() === name.toLowerCase())) out.push(name);
+    }
+    return out;
+  }
+
+  // Adds each name as a role column unless a role of that name is already
+  // there. Returns { chart, added, already, full }: the names added, the
+  // names already there, and how many didn't fit under MAX_ROLES.
+  function addRoles(chart, names) {
+    let c = normalize(chart);
+    const added = [];
+    const already = [];
+    let full = 0;
+    for (const name of Array.isArray(names) ? names : []) {
+      const n = text(name);
+      if (!n) continue;
+      const there = c.roles.find((r) => r.toLowerCase() === n.toLowerCase());
+      if (there) {
+        // Named as the chart has it, not as it came in.
+        if (!already.includes(there)) already.push(there);
+      } else if (c.roles.length >= MAX_ROLES) full++;
+      else {
+        c = addRole(c, n);
+        added.push(n);
+      }
+    }
+    return { chart: c, added, already, full };
+  }
+
+  // The hand-off: the names join the saved chart as roles, or, when there's
+  // no saved chart or it's blank (a first visit would only show a sample),
+  // they become the roles of a new chart with one empty task.
+  // Returns { chart, added, already, full, merged } or null when nothing came in.
+  function receiveHandoff(payload, saved) {
+    if (!isObject(payload) || payload.format !== "lines") return null;
+    const names = namesFromLines(payload.text);
+    if (!names.length) return null;
+    const base = saved && !isBlankWork(saved) ? normalize(saved) : null;
+    const start = base || { name: "", roles: [], tasks: [{ name: "", cells: [] }] };
+    return Object.assign(addRoles(start, names), { merged: Boolean(base) });
   }
 
   // ---------------------------------------------------------------------------
@@ -518,7 +635,8 @@
     blankChart, letter, readCell, cycle, normalize,
     addRole, removeRole, moveRole, addTask, removeTask, moveTask, setCell,
     isUsed, taskLabel, roleLabel, check, issueTarget, roleSummary, summaryLine,
-    toCSV, toTSV, toHTML, escapeHTML, toMarkdown, parseDelimited, importChart,
+    toCSV, toTSV, toHTML, escapeHTML, toMarkdown, parseDelimited, importChart, cleanCell,
+    namesFromLines, addRoles, receiveHandoff,
     openStorage, serializeWork, parseWork, loadWork, saveWork, isBlankWork, backupSavedWork, startingPoint,
     joinList,
   };

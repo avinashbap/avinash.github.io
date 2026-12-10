@@ -397,6 +397,28 @@ th.num { text-align: right; white-space: nowrap; }
 
 .invest .small { margin: 0.6rem 0 0; }
 
+/* Next step for one story: send it to Story Splitter or Acceptance
+   Criteria Generator. The button that fits the findings is bold. */
+.story__next {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 1rem;
+  padding-top: 0.9rem;
+  border-top: 1px solid var(--line);
+}
+
+.story__next-label { margin: 0; font-size: 0.92rem; color: var(--muted); }
+.story__next .handoff-card--suggested { font-weight: 700; border-color: var(--link); }
+.story__next-hint { flex-basis: 100%; margin: 0; font-size: 0.88rem; color: var(--muted); }
+.story__next-status { flex-basis: 100%; margin: 0; font-size: 0.9rem; color: var(--bad); }
+.story__next-status:empty { display: none; }
+
+@media print {
+  .story__next { display: none; }
+}
+
 /* About and footer */
 
 .about {

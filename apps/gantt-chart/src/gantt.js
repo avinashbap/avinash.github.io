@@ -48,10 +48,15 @@
   // is null when it can't be read. Slash dates are month/day/year unless the
   // first number is over 12.
   function readDate(value) {
-    const s = String(value == null ? "" : value).trim();
-    if (!s) return { day: null, note: null };
-    let m = s.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?:[T ].*)?$/);
-    if (m) return found(dayOf(+m[1], +m[2], +m[3]), s);
+    const raw = String(value == null ? "" : value).trim();
+    if (!raw) return { day: null, note: null };
+    let m = raw.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?:[T ].*)?$/);
+    if (m) return found(dayOf(+m[1], +m[2], +m[3]), raw);
+    // A time after the date, as Azure DevOps (1/15/2027 12:00:00 AM) and
+    // Jira (15/Jan/27 9:00 AM) write it, is left off.
+    const s = raw.replace(/\s+\d{1,2}:\d{2}(?::\d{2})?\s*(?:[AaPp][Mm])?$/, "");
+    m = s.match(/^(\d{1,2})[/.-]([A-Za-z]{3,9})[/.-](\d{2}|\d{4})$/);
+    if (m) return found(monthDay(m[2], +m[1], m[3].length === 2 ? 2000 + +m[3] : +m[3]), raw);
     m = s.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2}|\d{4})$/);
     if (m) {
       const y = m[3].length === 2 ? 2000 + +m[3] : +m[3];
@@ -641,6 +646,10 @@
   // Exports
 
   const COLUMNS = ["Task", "Group", "Start", "Working days", "End", "Depends on", "Milestone", "% done", "Critical"];
+  // The CSV holds each task as it was set (the first eight columns, as in
+  // the task table), so it reads back in as the same plan, and then the
+  // planned dates and the critical path for reading.
+  const CSV_COLUMNS = ["Task", "Group", "Start", "Working days", "End", "Depends on", "Milestone", "% done", "Planned start", "Planned end", "Planned working days", "Critical"];
 
   function exportRows(result) {
     return result.rows.filter((r) => r.used).map((r) => [
@@ -649,8 +658,24 @@
     ]);
   }
 
+  // Tasks with nothing in them are left out of the CSV, so row numbers in
+  // Depends on are renumbered to match the rows that are there.
+  function csvRows(result) {
+    const used = result.rows.filter((r) => r.used).map((r) => r.index);
+    const at = new Map(used.map((k, n) => [k, n]));
+    const p = relink(result.plan, (k) => (at.has(k) ? at.get(k) : -1)).plan;
+    return used.map((k) => {
+      const t = p.tasks[k];
+      const r = result.rows[k];
+      return [
+        t.name, t.group, t.start, t.days === null ? "" : String(t.days), t.end, t.after, t.milestone ? "Yes" : "", String(t.done),
+        isoDate(r.start), isoDate(r.end), r.start === null ? "" : r.milestone ? "0" : String(r.days), r.critical ? "Yes" : "",
+      ];
+    });
+  }
+
   function toCSV(result) {
-    return [COLUMNS, ...exportRows(result)].map((r) => r.map(csvCell).join(",")).join("\r\n") + "\r\n";
+    return [CSV_COLUMNS, ...csvRows(result)].map((r) => r.map(csvCell).join(",")).join("\r\n") + "\r\n";
   }
 
   function csvCell(v) {
@@ -741,38 +766,113 @@
     return rows.filter((r) => r.some((x) => x.trim() !== ""));
   }
 
-  const HEADERS = [
-    ["name", /^(task|tasks|task name|name|activity|item|step|what)$/],
-    ["group", /^(group|phase|stage|workstream|category|section)$/],
-    ["start", /^(start|starts|start date|begin|from)$/],
-    ["days", /^(days|working days|duration|length|work days|effort \(days\)|duration \(days\))$/],
-    ["end", /^(end|ends|end date|finish|finish date|due|due date|to)$/],
-    ["after", /^(depends on|depends|dependency|dependencies|after|predecessor|predecessors|waits for|blocked by)$/],
-    ["milestone", /^(milestone|is milestone|milestone\?)$/],
-    ["done", /^(% done|done|percent done|% complete|complete|progress|%)$/],
-    ["skip", /^(critical|critical path|notes?)$/],
-  ];
+  // Column names for each field, best first, as people, Jira and Azure
+  // DevOps write them: Summary or Title for the task, Epic Link or Parent for
+  // the group, Start date, Due date or Target Date for the dates, Original
+  // Estimate for the length. Each field takes the best column it finds, and
+  // each column is used once.
+  const FIELD_HEADS = {
+    name: ["task", "task name", "name", "tasks", "activity", "item", "step", "what", "summary", "title", "work item", "story", "feature", "requirement"],
+    group: ["group", "phase", "stage", "workstream", "category", "section", "epic", "epic link", "epic name", "parent", "parent summary", "parent link",
+      "component", "components", "area", "area path", "fix version", "release", "sprint", "iteration", "iteration path"],
+    start: ["start", "starts", "start date", "begin", "begin date", "from", "target start", "planned start", "scheduled start"],
+    days: ["working days", "days", "duration", "length", "work days", "effort (days)", "duration (days)", "planned working days"],
+    estimate: ["original estimate", "original estimate (hours)", "estimate (hours)"],
+    end: ["end", "ends", "end date", "finish", "finish date", "due", "due date", "target date", "target end", "deadline", "to", "planned end", "scheduled end"],
+    after: ["depends on", "depends", "dependency", "dependencies", "after", "predecessor", "predecessors", "waits for", "blocked by", "is blocked by"],
+    milestone: ["milestone", "is milestone", "milestone?"],
+    done: ["% done", "done", "percent done", "% complete", "percent complete", "complete", "progress", "%"],
+    status: ["status", "state"],
+  };
+  // Columns left out without a note: what the CSV adds for people to read
+  // (the planned dates and the critical path), and trackers' ids and types.
+  const QUIET = ["critical", "critical path", "notes", "note", "planned start", "planned end", "planned working days",
+    "issue key", "key", "id", "issue id", "work item id", "issue type", "work item type", "type"];
   const DEFAULT_ORDER = ["name", "group", "start", "days", "end", "after", "milestone", "done"];
+
+  // A column name as it's compared: lower case, and Jira's "Custom field
+  // (Start date)" and "Fix Version/s" read as the plain name.
+  function headKey(cell) {
+    return String(cell == null ? "" : cell).replace(/^\uFEFF/, "").trim().toLowerCase().replace(/\s+/g, " ")
+      .replace(/^custom field\s*\((.*)\)$/, "$1").replace(/\/s\b/g, "").replace(/[\s:*]+$/, "");
+  }
+
+  // { field: column } for a header row, plus the columns nothing used.
+  function pickColumns(head) {
+    const keys = head.map(headKey);
+    const cols = {};
+    const used = new Set();
+    for (const [field, names] of Object.entries(FIELD_HEADS)) {
+      for (const n of names) {
+        const i = keys.findIndex((k, j) => k === n && !used.has(j));
+        if (i >= 0) {
+          cols[field] = i;
+          used.add(i);
+          break;
+        }
+      }
+    }
+    const quiet = keys.map((k, i) => (!used.has(i) && QUIET.includes(k) ? i : -1)).filter((i) => i >= 0);
+    const unknown = keys.map((k, i) => (!used.has(i) && k && !QUIET.includes(k) ? i : -1)).filter((i) => i >= 0);
+    // This tool's own CSV: its Start, Working days and End are what was set,
+    // so they're read as they are, even when they agree.
+    const own = CSV_COLUMNS.every((c) => keys.includes(headKey(c)));
+    return { cols, recognised: used.size + quiet.length, unknown, own };
+  }
+
+  // A length from an estimate: "1w 2d 4h" (Jira's way of writing it), "16h",
+  // "3d", or a bare number. A bare number is hours (Azure DevOps), or seconds
+  // when it's 600 or more (Jira's CSV export). A working day is 8 hours and
+  // a week 5 days. Returns working days, at least 1, or null.
+  const UNIT_HOURS = { w: 40, d: 8, h: 1, m: 1 / 60 };
+
+  function readEstimate(v) {
+    const s = String(v == null ? "" : v).trim().toLowerCase();
+    if (!s) return null;
+    let hours = null;
+    if (/^\d+(?:\.\d+)?$/.test(s)) {
+      const n = Number(s);
+      hours = n >= 600 ? n / 3600 : n;
+    } else {
+      const parts = s.match(/\d+(?:\.\d+)?\s*(?:weeks?|wks?|w|days?|d|hours?|hrs?|h|minutes?|mins?|m)(?![a-z])/g);
+      if (parts && parts.join("").replace(/\s+/g, "") === s.replace(/[\s,]+/g, "")) {
+        hours = parts.reduce((sum, p) => {
+          const m = p.match(/^(\d+(?:\.\d+)?)\s*([a-z])/);
+          return sum + Number(m[1]) * UNIT_HOURS[m[2]];
+        }, 0);
+      }
+    }
+    if (hours === null || !(hours > 0)) return null;
+    return Math.min(MAX_DAYS, Math.max(1, Math.ceil(hours / 8 - 1e-9)));
+  }
+
+  function unknownNote(names) {
+    const q = names.map(quote);
+    if (q.length === 1) return `The column ${q[0]} wasn't recognised, so it was left out.`;
+    const shown = q.length > 6 ? [...q.slice(0, 5), `${q.length - 5} more`] : q;
+    return `The columns ${joinList(shown)} weren't recognised, so they were left out.`;
+  }
 
   // Returns { plan, notes } or { plan: null, notes } when nothing usable.
   function importPlan(input) {
     const rows = parseDelimited(input);
     const notes = [];
     if (!rows.length) return { plan: null, notes: ["There was nothing to import."] };
-    const head = rows[0].map((x) => x.trim().toLowerCase());
-    const mapped = head.map((h) => (HEADERS.find(([, re]) => re.test(h)) || [null])[0]);
+    const picked = pickColumns(rows[0]);
     let cols;
     let body;
-    if (mapped.includes("name") && mapped.filter(Boolean).length >= 2) {
-      cols = mapped;
+    if (picked.cols.name !== undefined && picked.recognised >= 2) {
+      cols = picked.cols;
       body = rows.slice(1);
-      head.forEach((h, i) => { if (!mapped[i] && h) notes.push(`The column “${rows[0][i].trim()}” wasn't recognised, so it was left out.`); });
+      if (picked.unknown.length) notes.push(unknownNote(picked.unknown.map((i) => rows[0][i].trim())));
     } else {
-      cols = DEFAULT_ORDER;
+      cols = Object.fromEntries(DEFAULT_ORDER.map((k, i) => [k, i]));
       body = rows;
       notes.push("There was no header row, so the columns were read as Task, Group, Start, Working days, End, Depends on, Milestone and % done.");
     }
+    const cell = (r, k) => (cols[k] !== undefined ? (r[cols[k]] || "").trim() : "");
     const tasks = [];
+    const monthFirst = [];
     for (const r of body) {
       if (tasks.length >= MAX_TASKS) {
         notes.push(`Only the first ${MAX_TASKS} tasks were kept.`);
@@ -780,27 +880,36 @@
       }
       const t = blankTask();
       t.days = null;
-      cols.forEach((c, i) => {
-        const v = (r[i] || "").trim();
-        if (!c || c === "skip" || !v) return;
-        const where = `Row ${tasks.length + 1}`;
-        if (c === "start" || c === "end") {
-          const d = readDate(v);
-          if (d.note) notes.push(`${where}, ${c}: ${d.note}`);
-          t[c] = d.day === null ? "" : isoDate(d.day);
-        } else if (c === "days") {
-          t.days = readDays(v);
-          if (t.days === null && !/^0+$/.test(v)) notes.push(`${where}: “${v}” isn't a number of working days.`);
-          if (/^0+$/.test(v)) t.milestone = true;
-        } else if (c === "milestone") t.milestone = /^(y|yes|true|x|1|milestone|✓)$/i.test(v);
-        else if (c === "done") t.done = readDone(v);
-        else t[c] = v;
-      });
+      const where = `Row ${tasks.length + 1}`;
+      for (const c of ["name", "group", "after"]) t[c] = unguard(cell(r, c));
+      for (const c of ["start", "end"]) {
+        const v = cell(r, c);
+        if (!v) continue;
+        const d = readDate(v);
+        if (d.note && /month\/day\/year/.test(d.note)) monthFirst.push(`${where}, ${c}: ${d.note}`);
+        else if (d.note) notes.push(`${where}, ${c}: ${d.note}`);
+        t[c] = d.day === null ? "" : isoDate(d.day);
+      }
+      const days = cell(r, "days");
+      if (days) {
+        t.days = readDays(days);
+        if (t.days === null && !/^0+$/.test(days)) notes.push(`${where}: “${days}” isn't a number of working days.`);
+        if (/^0+$/.test(days)) t.milestone = true;
+      } else if (cell(r, "estimate")) {
+        t.days = readEstimate(cell(r, "estimate"));
+        if (t.days === null) notes.push(`${where}: “${cell(r, "estimate")}” isn't an estimate this tool can read.`);
+      }
+      const ms = cell(r, "milestone");
+      if (ms) t.milestone = /^(y|yes|true|x|1|milestone|✓)$/i.test(ms);
+      const done = cell(r, "done");
+      if (done) t.done = readDone(done);
+      else if (/^(done|closed|resolved|complete|completed|finished)$/i.test(cell(r, "status"))) t.done = 100;
       if (!isUsed(t)) continue;
       // Working days and an end date: when they agree, the working days are
       // kept so the task moves as a block; when they don't, both are kept,
-      // the end date is used and the checks say so.
-      if (t.days !== null && t.end && !t.milestone) {
+      // the end date is used and the checks say so. This tool's own CSV has
+      // them as they were set, so it's read as it is.
+      if (t.days !== null && t.end && !t.milestone && !picked.own) {
         const from = parseDate(t.start);
         if (from !== null) {
           const span = workdaysBetween(nextWorkday(from), parseDate(t.end));
@@ -810,8 +919,17 @@
       }
       tasks.push(t);
     }
+    // A spreadsheet of US dates would give one note per cell; one says it.
+    if (monthFirst.length === 1) notes.push(monthFirst[0]);
+    else if (monthFirst.length) notes.push(`${monthFirst.length} dates, such as ${monthFirst[0].replace(/^.*?: (“[^”]*”).*$/, "$1")}, were read as month/day/year.`);
     if (!tasks.length) return { plan: null, notes: notes.concat("No task rows were found.") };
     return { plan: normalize({ name: "", tasks }), notes };
+  }
+
+  // A leading apostrophe was added on export so a spreadsheet doesn't run
+  // the cell as a formula; it comes off again here.
+  function unguard(v) {
+    return String(v).replace(/^'(?=[=+\-@])/, "");
   }
 
   // ---------------------------------------------------------------------------
@@ -904,6 +1022,27 @@
     return d - ((weekday(d) + 6) % 7);
   }
 
+  // The Monday after today, where a template starts.
+  function nextMonday(today) {
+    let d = (typeof today === "number" ? today : todayDay()) + 1;
+    while (weekday(d) !== 1) d++;
+    return d;
+  }
+
+  // A template's plan: the user's own work, starting next Monday. Its dates
+  // are days from that Monday (startIn, endIn), like a sample's.
+  function templatePlan(template, today) {
+    const base = nextMonday(today);
+    const p = isObject(template) && isObject(template.plan) ? template.plan : {};
+    const tasks = (Array.isArray(p.tasks) ? p.tasks : []).map((x) => {
+      const t = isObject(x) ? { ...x } : {};
+      if (typeof t.startIn === "number") t.start = isoDate(base + t.startIn);
+      if (typeof t.endIn === "number") t.end = isoDate(base + t.endIn);
+      return t;
+    });
+    return normalize({ ...p, tasks });
+  }
+
   function samplePlan(sample, today) {
     const base = sampleStart(today);
     const p = isObject(sample) && isObject(sample.plan) ? sample.plan : {};
@@ -963,12 +1102,13 @@
   }
 
   return {
-    MAX_TASKS, STORAGE_KEY, BACKUP_KEY, STORAGE_VERSION, COLUMNS, COLORS, FIELD_NAME,
+    MAX_TASKS, STORAGE_KEY, BACKUP_KEY, STORAGE_VERSION, COLUMNS, CSV_COLUMNS, COLORS, FIELD_NAME,
     dayOf, readDate, parseDate, isoDate, niceDate, shortDate, weekday, isWorkday, nextWorkday, prevWorkday,
     addWorkdays, workdaysBetween, todayDay,
     blankTask, blankPlan, normalize, readDays, readDone, addTask, removeTask, removeTaskReport, moveTask, relink, appendPlan, taskLabel, isUsed,
     resolveAfter, findCycles, schedule, fixField, summaryLine, layout, toSVG,
-    toCSV, toMarkdown, toHTMLTable, toTSV, exportFile, parseDelimited, importPlan,
+    toCSV, toMarkdown, toHTMLTable, toTSV, exportFile, parseDelimited, importPlan, headKey, pickColumns, readEstimate,
     openStorage, serializeWork, parseWork, loadWork, saveWork, isBlankWork, savedWork, backupWork, sampleStart, samplePlan, startingPoint,
+    nextMonday, templatePlan,
   };
 });

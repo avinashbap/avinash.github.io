@@ -330,11 +330,14 @@ test("parseNotes leaves speaker names out of the items", () => {
 
 // What the export leaves out
 test("leftOut counts Other notes, and CSV decisions with no row to carry them", () => {
-  assert.deepEqual(N.leftOut(ITEMS, "md"), { notes: 1, orphans: 0, total: 1 });
-  assert.deepEqual(N.leftOut(ITEMS, "csv"), { notes: 1, orphans: 0, total: 1 });
+  assert.deepEqual(N.leftOut(ITEMS, "md"), { notes: 1, orphans: 0, skipped: 0, total: 1 });
+  assert.deepEqual(N.leftOut(ITEMS, "csv"), { notes: 1, orphans: 0, skipped: 0, total: 1 });
   const onlyNotes = N.parseNotes("Agreed: email\nWho pays?\nLunch", R);
-  assert.deepEqual(N.leftOut(onlyNotes, "csv"), { notes: 1, orphans: 2, total: 3 });
-  assert.deepEqual(N.leftOut(onlyNotes, "txt"), { notes: 1, orphans: 0, total: 1 });
+  assert.deepEqual(N.leftOut(onlyNotes, "csv"), { notes: 1, orphans: 2, skipped: 0, total: 3 });
+  assert.deepEqual(N.leftOut(onlyNotes, "txt"), { notes: 1, orphans: 0, skipped: 0, total: 1 });
+});
+test("leftOut counts the decisions and questions the backlog CSV leaves out", () => {
+  assert.deepEqual(N.leftOut(ITEMS, "backlog"), { notes: 1, orphans: 0, skipped: 2, total: 3 });
 });
 
 // Copy formatted
@@ -429,7 +432,7 @@ test("page has the strict CSP and no inline scripts or styles", () => {
 });
 test("page loads its scripts in order", () => {
   const order = [...html.matchAll(/<script src="([^"]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(order, ["src/notes.js", "src/samples.js", "src/storage.js", "src/app.js"]);
+  assert.deepEqual(order, ["../shared/handoff.js", "../shared/backlog.js", "src/notes.js", "src/samples.js", "src/storage.js", "src/app.js"]);
 });
 test("every id the page script uses exists", () => {
   const app = fs.readFileSync(path.join(__dirname, "..", "src", "app.js"), "utf8");

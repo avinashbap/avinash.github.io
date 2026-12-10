@@ -1,7 +1,7 @@
 /*
  * Made-up samples for trying the calculator. The numbers are invented to show
- * a growing, a shrinking and a steady queue; they don't come from any real
- * team.
+ * a growing, a shrinking and a steady queue, and a finance approvals queue
+ * counted by the month; they don't come from any real team.
  *
  * Each sample has a stable id, so #sample=<id> in the address loads it, and
  * `raw` holds the form values as strings, exactly as they'd be typed.
@@ -38,6 +38,16 @@
       raw: {
         name: "Access requests waiting for approval", waiting: "24", finished: "8", period: "custom", days: "1",
         arrivals: "8", finishMore: "25", fewerIn: "0", remove: "0",
+      },
+    },
+    {
+      // A finance approvals queue counted by the month: slightly more
+      // invoices arrive than are approved, and some are duplicates.
+      id: "invoices",
+      label: "Supplier invoices waiting for approval (monthly, growing)",
+      raw: {
+        name: "Supplier invoices waiting for approval", waiting: "240", finished: "400", period: "month", days: "",
+        arrivals: "440", finishMore: "15", fewerIn: "0", remove: "30",
       },
     },
   ];
