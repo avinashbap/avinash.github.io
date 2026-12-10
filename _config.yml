@@ -25,7 +25,7 @@ linkedin: https://www.linkedin.com/in/avinash-palakurthy/
 # Optional: a square photo of you, at least 160 x 160 pixels, for the author box
 # at the end of each article, like /assets/images/avinash.jpg. Use the same photo
 # as LinkedIn so readers recognize you. Without it, your initials show instead.
-author_photo: ""
+author_photo: /assets/images/avinash-palakurthy.jpg
 
 # Profiles that belong to you. Search engines use these to connect them to this site.
 social:
