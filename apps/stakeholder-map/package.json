@@ -1,0 +1,11 @@
+{
+  "name": "stakeholder-map",
+  "version": "0.1.0",
+  "description": "Place stakeholders on a power/interest grid and get an engagement plan for each one.",
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "test": "node --test",
+    "start": "node scripts/serve.mjs"
+  }
+}

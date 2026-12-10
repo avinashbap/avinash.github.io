@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  The browser enforces this policy: the page can load its own files and
+  nothing else, and it cannot send data anywhere (connect-src 'none',
+  form-action 'none'). That is what keeps your chart on your computer.
+  Downloads are made in the page from a Blob, which needs no network access.
+-->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<title>RACI Chart Maker: who does it, who owns it, checked, privately</title>
+<meta name="description" content="Make a RACI chart of who is Responsible, Accountable, Consulted and Informed, and check it for missing owners and overloaded roles. Free, open source, and it runs entirely in your browser.">
+<!-- share:start -->
+<link rel="canonical" href="https://avinashba.com/apps/raci-chart/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Avinash Palakurthy">
+<meta property="og:title" content="RACI Chart Maker: who does it, who owns it, checked, privately">
+<meta property="og:description" content="Make a RACI chart of who is Responsible, Accountable, Consulted and Informed, and check it for missing owners and overloaded roles. Free, open source, and it runs entirely in your browser.">
+<meta property="og:url" content="https://avinashba.com/apps/raci-chart/">
+<meta property="og:image" content="https://avinashba.com/assets/images/tools/share/raci-chart.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="RACI Chart Maker: Make it clear who does what, and check it.">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"RACI Chart Maker","description":"Make a RACI chart of who is Responsible, Accountable, Consulted and Informed, and check it for missing owners and overloaded roles. Free, open source, and it runs entirely in your browser.","url":"https://avinashba.com/apps/raci-chart/","image":"https://avinashba.com/assets/images/tools/share/raci-chart.png","applicationCategory":"BusinessApplication","operatingSystem":"Any, in a web browser","browserRequirements":"A modern web browser. Works offline.","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@type":"Person","name":"Avinash Palakurthy","url":"https://avinashba.com/about/"},"license":"https://github.com/avinashbap/avinash.github.io/blob/main/apps/raci-chart/LICENSE"}</script>
+<!-- share:end -->
+<!-- fonts:start -->
+<link rel="preload" href="../../assets/fonts/literata-latin-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../../assets/fonts/atkinson-hyperlegible-next-latin-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../../assets/fonts/atkinson-hyperlegible-next-latin-700.woff2" as="font" type="font/woff2" crossorigin>
+<!-- fonts:end -->
+<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="../shared/tools.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231D2433'/%3E%3Cpath d='M7 11h18M7 16h18M7 21h12' stroke='%23BFD0E6' stroke-width='2.5'/%3E%3Cpath d='M7 6.5h18' stroke='%23CF4F45' stroke-width='2.5'/%3E%3C/svg%3E">
+</head>
+<body>
+<a class="skip-link" href="#chart-title">Skip to the chart</a>
+<!-- site-bar:start -->
+<nav class="site-bar" aria-label="avinashba.com">
+  <div class="site-bar__inner">
+    <a class="site-bar__home" href="https://avinashba.com/">avinashba.com <span>· Avinash Palakurthy</span></a>
+    <a href="https://avinashba.com/tools/">Free tools</a>
+    <a href="https://avinashba.com/">Articles</a>
+    <a href="#feedback">Feedback</a>
+  </div>
+</nav>
+<!-- site-bar:end -->
+
+<header class="site-header">
+  <div class="wrap">
+    <p class="brand">RACI Chart Maker</p>
+    <h1>Make it clear who does what</h1>
+    <p class="lede">List the tasks and the roles, mark who is Responsible, Accountable, Consulted and Informed, and let the checks find missing owners and overloaded roles.</p>
+    <ol class="how-to" aria-label="How to use it">
+      <li><strong>Add your tasks and roles.</strong> Type a task in each row and a role at the top of each column, or paste them from a spreadsheet.</li>
+      <li><strong>Fill in the letters.</strong> Click a cell to go through R, A, C and I, or select it and type the letter.</li>
+      <li><strong>Fix what the checks find.</strong> Then copy or download the chart, or print it.</li>
+    </ol>
+    <p class="privacy" id="privacy">
+      <strong>Your data stays on your computer.</strong>
+      Everything runs in this browser tab. The page is locked so it can't send anything over the network,
+      and there's no account, upload or tracking. <a href="#how-private">How this works</a>
+    </p>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="state-note" id="state-note" role="status">
+    <p id="state-note-text">This is an example, so you can see how it works. Start over to clear it and use your own.</p>
+    <button type="button" id="state-note-reset">Start over</button>
+  </div>
+
+  <div class="toolbar top-tools" role="toolbar" aria-label="Chart tools">
+    <label for="sample" class="visually-hidden">Load a sample</label>
+    <select id="sample">
+      <option value="">Try a sample…</option>
+    </select>
+    <button type="button" id="start-over">Start over</button>
+    <button type="button" id="paste-toggle" aria-expanded="false" aria-controls="paste-panel">Paste from a spreadsheet</button>
+  </div>
+
+  <div id="paste-panel" class="panel" hidden>
+    <label for="paste">Rows copied from a spreadsheet</label>
+    <p class="hint" id="paste-hint">Put the roles in the first row, after an empty or “Task” cell. Put one task per row below, with R, A, C, I or nothing under each role. Tabs, commas and semicolons all work.</p>
+    <textarea id="paste" spellcheck="false" autocomplete="off" autocapitalize="off" aria-describedby="paste-hint"
+      placeholder="Task&#9;Product owner&#9;Developer&#9;Tester"></textarea>
+    <div class="toolbar">
+      <button type="button" id="paste-import" class="primary">Import these rows</button>
+      <button type="button" id="paste-cancel">Cancel</button>
+    </div>
+  </div>
+
+  <p id="status" class="status" aria-live="polite"></p>
+  <ul id="import-notes" class="notes" aria-label="Notes about the import" hidden></ul>
+
+  <section class="block" aria-labelledby="chart-title">
+    <div class="block-head">
+      <h2 id="chart-title" tabindex="-1"><span class="step">1</span> Chart</h2>
+      <p id="check-status" class="check-status" aria-live="polite"></p>
+      <a href="#checks-title" class="check-link">See the checks</a>
+    </div>
+    <div class="field name-field">
+      <label for="name">What is this chart for?</label>
+      <input type="text" id="name" autocomplete="off" placeholder="For example: handling a customer complaint">
+    </div>
+    <p class="hint" id="cell-hint"><strong>R</strong> does the work. <strong>A</strong> owns the result and signs it off: one per task. <strong>C</strong> is asked before. <strong>I</strong> is told after. Click a cell to change it, or use the arrow keys and type R, A, C or I. Delete clears it.</p>
+    <div class="table-wrap">
+      <table id="chart" class="raci">
+        <caption class="visually-hidden">RACI chart: tasks in rows, roles in columns</caption>
+      </table>
+    </div>
+    <div class="toolbar">
+      <button type="button" id="add-task">Add a task</button>
+      <button type="button" id="add-role">Add a role</button>
+    </div>
+  </section>
+
+  <section class="block" aria-labelledby="checks-title">
+    <h2 id="checks-title" tabindex="-1"><span class="step">2</span> Checks</h2>
+    <p class="hint">Each task needs exactly one A and at least one R. The checks also point out tasks with more than 3 roles to consult, roles that never do or own anything, and roles that are A on more than 4 tasks.</p>
+    <div id="checks"></div>
+  </section>
+
+  <section class="block" aria-labelledby="summary-title">
+    <h2 id="summary-title"><span class="step">3</span> Each role at a glance</h2>
+    <p class="hint">How many tasks each role does, owns, is asked about, or is told about.</p>
+    <div id="summary"></div>
+  </section>
+
+  <section class="block" aria-labelledby="export-title">
+    <h2 id="export-title"><span class="step">4</span> Export</h2>
+    <div class="toolbar export-tools">
+      <label for="format">Format</label>
+      <select id="format">
+        <option value="csv">CSV for Excel</option>
+        <option value="md">Markdown table</option>
+      </select>
+      <button type="button" id="copy">Copy</button>
+      <button type="button" id="download">Download</button>
+      <button type="button" id="print">Print</button>
+    </div>
+    <label for="export" class="visually-hidden">Export preview</label>
+    <textarea id="export" class="export" readonly spellcheck="false"></textarea>
+  </section>
+
+  <section class="about" aria-labelledby="how-it-works">
+    <h2 id="how-it-works">How it works</h2>
+    <p>
+      A RACI chart lists the tasks or decisions down the side and the roles across the top. Each cell says what that role does for that task.
+    </p>
+    <ul>
+      <li><strong>R, Responsible:</strong> does the work. A task can have more than one R.</li>
+      <li><strong>A, Accountable:</strong> owns the result and signs it off. Exactly one per task, so it's always clear who decides.</li>
+      <li><strong>C, Consulted:</strong> asked for input before the work is done. Every C is a conversation, so too many slow things down.</li>
+      <li><strong>I, Informed:</strong> told once it's done. No reply needed.</li>
+      <li><strong>Busy roles.</strong> A role that is A on many tasks can become a bottleneck. A role with no R or A may not need to be on the chart.</li>
+    </ul>
+    <p>
+      A RACI chart pairs well with <a href="https://avinashba.com/glossary/decision-table/">decision tables</a>, which say how a decision is made, and with
+      <a href="https://avinashba.com/glossary/human-in-the-loop/">human in the loop</a>, which says where a person stays in charge.
+    </p>
+
+    <h2 id="how-private">How this keeps your data private</h2>
+    <p>
+      RACI Chart Maker is a single web page. Your chart stays in this browser and is never uploaded:
+      there's no server that could receive it.
+    </p>
+    <p>
+      Your chart is saved only in this browser's own storage, so a refresh doesn't lose it. It never leaves your computer.
+      On a shared computer, press Start over when you're done.
+    </p>
+    <p>
+      You don't have to take that on trust. The page carries a Content Security Policy that tells your browser
+      to block every network request the page might try to make, so even a bug couldn't send your chart anywhere.
+      You can see the policy at the top of the page source, check the Network tab in your browser's developer tools,
+      or download the code and open it with your Wi-Fi switched off.
+    </p>
+    <p class="small">The samples are made up. Their tasks and roles only illustrate how RACI charts work.</p>
+  </section>
+</main>
+
+<!-- more-tools:start -->
+<div class="wrap">
+  <section class="feedback" id="feedback" aria-labelledby="feedback-title">
+    <h2 id="feedback-title">Feedback or an idea?</h2>
+    <p>Tell me what worked, what didn't, or what you'd like RACI Chart Maker to do next.
+      <a href="https://www.linkedin.com/in/avinash-palakurthy/">Message me on LinkedIn</a>, or <a href="https://github.com/avinashbap/avinash.github.io/issues/new?title=RACI%20Chart%20Maker%3A%20">open an issue on GitHub</a>.
+      Please don't include real company data.</p>
+  </section>
+
+  <nav class="more-tools" aria-labelledby="more-tools-title">
+    <h2 id="more-tools-title">More free tools</h2>
+    <ul class="more-tools__list">
+      <li><a href="https://avinashba.com/apps/story-checker/">
+        <span class="more-tools__name">Story Checker</span>
+        <span class="more-tools__tagline">Check user stories before refinement.</span>
+      </a></li>
+      <li><a href="https://avinashba.com/apps/decision-table-builder/">
+        <span class="more-tools__name">Decision Table Builder</span>
+        <span class="more-tools__tagline">Find the gaps and conflicts in business rules.</span>
+      </a></li>
+      <li><a href="https://avinashba.com/apps/text-diagram/">
+        <span class="more-tools__name">Text to Diagram</span>
+        <span class="more-tools__tagline">Type a few lines, get a clean diagram.</span>
+      </a></li>
+      <li><a href="https://avinashba.com/apps/backlog-wait/">
+        <span class="more-tools__name">Backlog Wait Calculator</span>
+        <span class="more-tools__tagline">How long will a new item wait?</span>
+      </a></li>
+      <li><a href="https://avinashba.com/apps/ai-accuracy-explainer/">
+        <span class="more-tools__name">AI Accuracy Explainer</span>
+        <span class="more-tools__tagline">AI test results, in plain English.</span>
+      </a></li>
+      <li><a href="https://avinashba.com/apps/usage-review-sorter/">
+        <span class="more-tools__name">Usage Review Sorter</span>
+        <span class="more-tools__tagline">Decide what to migrate, redesign, automate or retire.</span>
+      </a></li>
+      <li><a href="https://avinashba.com/apps/compare-exports/">
+        <span class="more-tools__name">Compare Two Exports</span>
+        <span class="more-tools__tagline">Compare two CSV exports, row by row.</span>
+      </a></li>
+      <li><a href="https://avinashba.com/apps/acceptance-criteria-generator/">
+        <span class="more-tools__name">Acceptance Criteria Generator</span>
+        <span class="more-tools__tagline">Turn a user story into Given/When/Then.</span>
+      </a></li>
+      <li><a href="https://avinashba.com/apps/traceability-matrix/">
+        <span class="more-tools__name">Traceability Matrix</span>
+        <span class="more-tools__tagline">See which requirements have a story and a test.</span>
+      </a></li>
+      <li><a href="https://avinashba.com/apps/stakeholder-map/">
+        <span class="more-tools__name">Stakeholder Map</span>
+        <span class="more-tools__tagline">See who to involve, and how often.</span>
+      </a></li>
+      <li><a href="https://avinashba.com/apps/notes-to-stories/">
+        <span class="more-tools__name">Notes to Stories</span>
+        <span class="more-tools__tagline">Turn meeting notes into user stories.</span>
+      </a></li>
+      <li><a href="https://avinashbap.github.io/plain-edi/">
+        <span class="more-tools__name">Plain EDI</span>
+        <span class="more-tools__tagline">Read X12 and EDIFACT in plain English.</span>
+      </a></li>
+    </ul>
+    <p class="more-tools__all"><a href="https://avinashba.com/tools/">See every tool, with screenshots</a></p>
+  </nav>
+</div>
+<!-- more-tools:end -->
+
+<footer class="site-footer">
+  <div class="wrap">
+    <p>RACI Chart Maker is free and open source under the MIT license: <a href="https://github.com/avinashbap/avinash.github.io/tree/main/apps/raci-chart">read the code on GitHub</a>. Made by Avinash Palakurthy, <a href="https://avinashba.com/">avinashba.com</a>, where you'll find <a href="https://avinashba.com/tools/">more free tools</a>.</p>
+  </div>
+</footer>
+
+<script src="src/raci.js"></script>
+<script src="src/samples.js"></script>
+<script src="src/app.js"></script>
+</body>
+</html>

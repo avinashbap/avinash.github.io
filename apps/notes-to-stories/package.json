@@ -1,0 +1,11 @@
+{
+  "name": "notes-to-stories",
+  "version": "0.1.0",
+  "description": "Turn meeting notes into draft user stories, decisions, action items and open questions.",
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "test": "node --test",
+    "start": "node scripts/serve.mjs"
+  }
+}

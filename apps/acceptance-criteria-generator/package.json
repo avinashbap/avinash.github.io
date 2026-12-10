@@ -1,0 +1,11 @@
+{
+  "name": "acceptance-criteria-generator",
+  "version": "0.1.0",
+  "description": "Turn a user story and plain-language rules into Given/When/Then acceptance criteria.",
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "test": "node --test",
+    "start": "node scripts/serve.mjs"
+  }
+}

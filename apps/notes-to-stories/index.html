@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  The browser enforces this policy: the page can load its own files and
+  nothing else, and it cannot send data anywhere (connect-src 'none',
+  form-action 'none'). That is what keeps your notes on your computer.
+  Downloads are made in the page from a Blob, which needs no network access.
+-->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Notes to Stories: turn meeting notes into user stories, privately</title>
+<meta name="description" content="Paste meeting notes and get draft user stories, decisions, action items and open questions. Free, open source, and it runs entirely in your browser.">
+<!-- share:start -->
+<link rel="canonical" href="https://avinashba.com/apps/notes-to-stories/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Avinash Palakurthy">
+<meta property="og:title" content="Notes to Stories: turn meeting notes into user stories, privately">
+<meta property="og:description" content="Paste meeting notes and get draft user stories, decisions, action items and open questions. Free, open source, and it runs entirely in your browser.">
+<meta property="og:url" content="https://avinashba.com/apps/notes-to-stories/">
+<meta property="og:image" content="https://avinashba.com/assets/images/tools/share/notes-to-stories.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Notes to Stories: Turn meeting notes into user stories.">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"Notes to Stories","description":"Paste meeting notes and get draft user stories, decisions, action items and open questions. Free, open source, and it runs entirely in your browser.","url":"https://avinashba.com/apps/notes-to-stories/","image":"https://avinashba.com/assets/images/tools/share/notes-to-stories.png","applicationCategory":"BusinessApplication","operatingSystem":"Any, in a web browser","browserRequirements":"A modern web browser. Works offline.","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@type":"Person","name":"Avinash Palakurthy","url":"https://avinashba.com/about/"},"license":"https://github.com/avinashbap/avinash.github.io/blob/main/apps/notes-to-stories/LICENSE"}</script>
+<!-- share:end -->
+<!-- fonts:start -->
+<link rel="preload" href="../../assets/fonts/literata-latin-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../../assets/fonts/atkinson-hyperlegible-next-latin-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../../assets/fonts/atkinson-hyperlegible-next-latin-700.woff2" as="font" type="font/woff2" crossorigin>
+<!-- fonts:end -->
+<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="../shared/tools.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231D2433'/%3E%3Cpath d='M7 11h18M7 16h18M7 21h12' stroke='%23BFD0E6' stroke-width='2.5'/%3E%3Cpath d='M7 6.5h18' stroke='%23CF4F45' stroke-width='2.5'/%3E%3C/svg%3E">
+</head>
+<body>
+<a class="skip-link" href="#notes-title">Skip to the notes</a>
+<!-- site-bar:start -->
+<nav class="site-bar" aria-label="avinashba.com">
+  <div class="site-bar__inner">
+    <a class="site-bar__home" href="https://avinashba.com/">avinashba.com <span>· Avinash Palakurthy</span></a>
+    <a href="https://avinashba.com/tools/">Free tools</a>
+    <a href="https://avinashba.com/">Articles</a>
+    <a href="#feedback">Feedback</a>
+  </div>
+</nav>
+<!-- site-bar:end -->
+
+<header class="site-header">
+  <div class="wrap">
+    <p class="brand">Notes to Stories</p>
+    <h1>Turn meeting notes into user stories</h1>
+    <p class="lede">Paste your meeting notes. Get draft user stories, decisions, action items and open questions you can tidy up and export.</p>
+    <ol class="how-to" aria-label="How to use it">
+      <li><strong>Paste your notes.</strong> Under Your notes, paste bullets or plain text, one point per line, then press Sort the notes.</li>
+      <li><strong>Tidy up the items.</strong> Fill in any [placeholders], change a type, merge two items or delete what you don't need.</li>
+      <li><strong>Export.</strong> Pick Markdown, CSV for your backlog tool, or plain text, then use Copy or Download.</li>
+    </ol>
+    <p class="privacy" id="privacy">
+      <strong>Your notes stay on your computer.</strong>
+      Everything runs in this browser tab. The page is locked so it can't send anything over the network,
+      and there's no account, upload or tracking. <a href="#how-private">How this works</a>
+    </p>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="state-note" id="state-note" role="status">
+    <p id="state-note-text">This is an example, so you can see how it works. Start over to clear it and use your own.</p>
+    <button type="button" id="state-note-reset">Start over</button>
+  </div>
+
+  <div class="toolbar top-tools" role="toolbar" aria-label="Tools">
+    <label for="sample" class="visually-hidden">Load a sample</label>
+    <select id="sample">
+      <option value="">Try a sample…</option>
+    </select>
+    <button type="button" id="start-over">Start over</button>
+    <button type="button" id="undo" disabled>Undo</button>
+  </div>
+
+  <p id="status" class="status" aria-live="polite"></p>
+
+  <section class="block" aria-labelledby="notes-title">
+    <h2 id="notes-title" tabindex="-1"><span class="step">1</span> Your notes</h2>
+    <div class="field">
+      <label for="title">Meeting name</label>
+      <input type="text" id="title" autocomplete="off" placeholder="For example: returns process workshop">
+    </div>
+    <div class="field">
+      <label for="notes">Meeting notes</label>
+      <p class="hint" id="notes-hint">One point per line. Bullets and numbers are fine. Lines that say someone <em>needs</em>, <em>wants</em>, <em>should be able to</em> or <em>must</em> become user stories. Lines with <em>decided</em> or <em>agreed</em> are decisions. <em>Sam to …</em>, <em>Action:</em> and <em>TODO</em> are action items. A question mark, <em>TBD</em> or <em>not sure</em> makes an open question.</p>
+      <textarea id="notes" class="notes-box" spellcheck="true" aria-describedby="notes-hint"
+        placeholder="- Customers need to track their order so that they don't have to call us&#10;- We agreed to send a text when it ships&#10;- Sam to check the text message costs&#10;- Do we text on weekends?"></textarea>
+    </div>
+    <div class="field">
+      <label for="roles">Roles to look for</label>
+      <p class="hint" id="roles-hint">Separate them with commas. The first one a line mentions becomes the story's role. If a line names none, the story gets a [role] placeholder.</p>
+      <input type="text" id="roles" autocomplete="off" aria-describedby="roles-hint">
+    </div>
+    <div class="toolbar">
+      <button type="button" id="sort" class="primary">Sort the notes</button>
+    </div>
+    <p class="hint">Sorting again replaces the items below with a fresh list. Undo brings back your edits.</p>
+  </section>
+
+  <section class="block" aria-labelledby="items-title">
+    <h2 id="items-title" tabindex="-1"><span class="step">2</span> Items</h2>
+    <p id="counts" class="counts" aria-live="polite"></p>
+    <p id="items-empty" class="empty" hidden>No items yet. Paste some notes above and press Sort the notes, or add an item yourself.</p>
+    <div id="items"></div>
+    <div class="toolbar">
+      <button type="button" id="add-item">Add an item</button>
+    </div>
+  </section>
+
+  <section class="block" aria-labelledby="export-title">
+    <h2 id="export-title"><span class="step">3</span> Export</h2>
+    <div class="toolbar export-tools">
+      <label for="format">Format</label>
+      <select id="format">
+        <option value="md">Markdown</option>
+        <option value="csv">CSV for a backlog tool</option>
+        <option value="txt">Plain text</option>
+      </select>
+      <button type="button" id="copy">Copy</button>
+      <button type="button" id="download">Download</button>
+    </div>
+    <label for="export" class="visually-hidden">Export preview</label>
+    <textarea id="export" class="export" readonly spellcheck="false"></textarea>
+  </section>
+
+  <section class="about" aria-labelledby="how-it-works">
+    <h2 id="how-it-works">How it works</h2>
+    <p>
+      Notes to Stories reads your notes one line at a time and sorts each line by the words in it.
+      It uses plain rules, not AI, so the same notes always give the same result, and nothing is made up.
+    </p>
+    <ul>
+      <li><strong>User stories.</strong> A line where someone needs, wants, should be able to or must do something becomes a draft <a href="https://avinashba.com/glossary/user-story/">user story</a>: “As a role, I want goal, so that benefit.” Words after <em>so that</em>, <em>so they can</em> or <em>because</em> become the benefit.</li>
+      <li><strong>Placeholders.</strong> When a line doesn't name a role or a reason, the story shows [role] or [benefit], so the gap is easy to spot and ask about.</li>
+      <li><strong>Decisions</strong> are lines with decided or agreed. <strong>Action items</strong> are lines like “Sam to …”, “Action:” or “TODO”, with the name as the owner. <strong>Open questions</strong> have a question mark, TBD or not sure.</li>
+      <li><strong>Order of checks.</strong> Questions come first, then action items, then decisions, then needs. So “Should admins approve refunds?” is a question, not a story.</li>
+      <li><strong>CSV export</strong> has one row per item with Work Item Type, Title, Description, Role, Goal, Benefit and Owner columns, which most backlog tools can map on import. Other notes are left out.</li>
+    </ul>
+    <p>
+      Draft stories are a starting point. Check them against <a href="https://avinashba.com/glossary/acceptance-criteria/">acceptance criteria</a>
+      and your <a href="https://avinashba.com/templates/definition-of-ready/">definition of ready</a> before refinement.
+    </p>
+
+    <h2 id="how-private">How this keeps your notes private</h2>
+    <p>
+      Notes to Stories is a single web page. Your notes stay in this browser and are never uploaded:
+      there's no server that could receive them.
+    </p>
+    <p>
+      Your work is saved only in this browser's own storage, so a refresh doesn't lose it. It never leaves your computer.
+      On a shared computer, press Start over when you're done.
+    </p>
+    <p>
+      You don't have to take that on trust. The page carries a Content Security Policy that tells your browser
+      to block every network request the page might try to make, so even a bug couldn't send your notes anywhere.
+      You can see the policy at the top of the page source, check the Network tab in your browser's developer tools,
+      or download the code and open it with your Wi-Fi switched off.
+    </p>
+    <p class="small">The samples are made up. Any resemblance to a real meeting is a coincidence.</p>
+  </section>
+</main>
+
+<!-- more-tools:start -->
+<div class="wrap">
+  <section class="feedback" id="feedback" aria-labelledby="feedback-title">
+    <h2 id="feedback-title">Feedback or an idea?</h2>
+    <p>Tell me what worked, what didn't, or what you'd like Notes to Stories to do next.
+      <a href="https://www.linkedin.com/in/avinash-palakurthy/">Message me on LinkedIn</a>, or <a href="https://github.com/avinashbap/avinash.github.io/issues/new?title=Notes%20to%20Stories%3A%20">open an issue on GitHub</a>.
+      Please don't include real company data.</p>
+  </section>
+
+  <nav class="more-tools" aria-labelledby="more-tools-title">
+    <h2 id="more-tools-title">More free tools</h2>
+    <ul class="more-tools__list">
+      <li><a href="https://avinashba.com/apps/story-checker/">
+        <span class="more-tools__name">Story Checker</span>
+        <span class="more-tools__tagline">Check user stories before refinement.</span>
+      </a></li>
+      <li><a href="https://avinashba.com/apps/decision-table-builder/">
+        <span class="more-tools__name">Decision Table Builder</span>
+        <span class="more-tools__tagline">Find the gaps and conflicts in business rules.</span>
+      </a></li>
+      <li><a href="https://avinashba.com/apps/text-diagram/">
+        <span class="more-tools__name">Text to Diagram</span>
+        <span class="more-tools__tagline">Type a few lines, get a clean diagram.</span>
+      </a></li>
+      <li><a href="https://avinashba.com/apps/backlog-wait/">
+        <span class="more-tools__name">Backlog Wait Calculator</span>
+        <span class="more-tools__tagline">How long will a new item wait?</span>
+      </a></li>
+      <li><a href="https://avinashba.com/apps/ai-accuracy-explainer/">
+        <span class="more-tools__name">AI Accuracy Explainer</span>
+        <span class="more-tools__tagline">AI test results, in plain English.</span>
+      </a></li>
+      <li><a href="https://avinashba.com/apps/usage-review-sorter/">
+        <span class="more-tools__name">Usage Review Sorter</span>
+        <span class="more-tools__tagline">Decide what to migrate, redesign, automate or retire.</span>
+      </a></li>
+      <li><a href="https://avinashba.com/apps/compare-exports/">
+        <span class="more-tools__name">Compare Two Exports</span>
+        <span class="more-tools__tagline">Compare two CSV exports, row by row.</span>
+      </a></li>
+      <li><a href="https://avinashba.com/apps/acceptance-criteria-generator/">
+        <span class="more-tools__name">Acceptance Criteria Generator</span>
+        <span class="more-tools__tagline">Turn a user story into Given/When/Then.</span>
+      </a></li>
+      <li><a href="https://avinashba.com/apps/traceability-matrix/">
+        <span class="more-tools__name">Traceability Matrix</span>
+        <span class="more-tools__tagline">See which requirements have a story and a test.</span>
+      </a></li>
+      <li><a href="https://avinashba.com/apps/stakeholder-map/">
+        <span class="more-tools__name">Stakeholder Map</span>
+        <span class="more-tools__tagline">See who to involve, and how often.</span>
+      </a></li>
+      <li><a href="https://avinashba.com/apps/raci-chart/">
+        <span class="more-tools__name">RACI Chart Maker</span>
+        <span class="more-tools__tagline">Make it clear who does what, and check it.</span>
+      </a></li>
+      <li><a href="https://avinashbap.github.io/plain-edi/">
+        <span class="more-tools__name">Plain EDI</span>
+        <span class="more-tools__tagline">Read X12 and EDIFACT in plain English.</span>
+      </a></li>
+    </ul>
+    <p class="more-tools__all"><a href="https://avinashba.com/tools/">See every tool, with screenshots</a></p>
+  </nav>
+</div>
+<!-- more-tools:end -->
+
+<footer class="site-footer">
+  <div class="wrap">
+    <p>Notes to Stories is free and open source under the MIT license: <a href="https://github.com/avinashbap/avinash.github.io/tree/main/apps/notes-to-stories">read the code on GitHub</a>. Made by Avinash Palakurthy, <a href="https://avinashba.com/">avinashba.com</a>, where you'll find <a href="https://avinashba.com/tools/">more free tools</a>.</p>
+  </div>
+</footer>
+
+<script src="src/notes.js"></script>
+<script src="src/samples.js"></script>
+<script src="src/storage.js"></script>
+<script src="src/app.js"></script>
+</body>
+</html>

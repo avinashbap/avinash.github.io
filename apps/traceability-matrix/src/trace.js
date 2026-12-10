@@ -1,0 +1,450 @@
+/*
+ * The traceability matrix model and everything worked out from it. Pure
+ * functions with no DOM, so the page and the tests share them.
+ *
+ * A matrix is plain JSON:
+ *   {
+ *     name: "Customer account",
+ *     extras: { design: false, release: false },   // optional item kinds shown
+ *     requirements: [{ id: "REQ-1", text: "..." }],
+ *     items: { story: [{ id, text }], test: [...], design: [...], release: [...] },
+ *     links: [{ req: "REQ-1", kind: "story", item: "US-1" }]
+ *   }
+ * Links name ids, so renaming an id goes through renameRequirement or
+ * renameItem, which carry its links along.
+ *
+ * Runs in the browser (window.Trace) and in Node (require).
+ */
+(function (root, factory) {
+  if (typeof module === "object" && module.exports) module.exports = factory();
+  else root.Trace = Object.assign(root.Trace || {}, factory());
+})(typeof self !== "undefined" ? self : this, function () {
+  "use strict";
+
+  const KINDS = ["story", "test", "design", "release"];
+  const OPTIONAL_KINDS = ["design", "release"];
+  const KIND_INFO = {
+    story: { one: "user story", many: "user stories", title: "User stories", column: "User stories", prefix: "US" },
+    test: { one: "test", many: "tests", title: "Tests", column: "Tests", prefix: "TC" },
+    design: { one: "design", many: "designs", title: "Designs", column: "Designs", prefix: "DES" },
+    release: { one: "release", many: "releases", title: "Releases", column: "Releases", prefix: "REL" },
+  };
+  const REQ_PREFIX = "REQ";
+  const MAX_ID = 40;
+  const MAX_TEXT = 500;
+  const FILTERS = ["all", "gaps", "no-story", "no-test", "covered"];
+
+  function blankMatrix() {
+    return {
+      name: "",
+      extras: { design: false, release: false },
+      requirements: [],
+      items: { story: [], test: [], design: [], release: [] },
+      links: [],
+    };
+  }
+
+  function cleanId(s) {
+    return String(s == null ? "" : s).replace(/\s+/g, " ").trim().slice(0, MAX_ID);
+  }
+
+  function cleanText(s) {
+    return String(s == null ? "" : s).replace(/\s+/g, " ").trim().slice(0, MAX_TEXT);
+  }
+
+  function sameId(a, b) {
+    return cleanId(a).toLowerCase() === cleanId(b).toLowerCase();
+  }
+
+  // Makes any input a valid matrix: drops blank or repeated ids, and links
+  // that name something that isn't there.
+  function normalize(input) {
+    const m = blankMatrix();
+    const src = input && typeof input === "object" ? input : {};
+    m.name = cleanText(src.name);
+    const ex = src.extras && typeof src.extras === "object" ? src.extras : {};
+    for (const k of OPTIONAL_KINDS) m.extras[k] = Boolean(ex[k]);
+    m.requirements = cleanList(src.requirements);
+    const items = src.items && typeof src.items === "object" ? src.items : {};
+    for (const k of KINDS) m.items[k] = cleanList(items[k]);
+    const seen = new Set();
+    for (const l of Array.isArray(src.links) ? src.links : []) {
+      if (!l || !KINDS.includes(l.kind)) continue;
+      const req = m.requirements.find((r) => sameId(r.id, l.req));
+      const item = m.items[l.kind].find((i) => sameId(i.id, l.item));
+      if (!req || !item) continue;
+      const key = linkKey(req.id, l.kind, item.id);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      m.links.push({ req: req.id, kind: l.kind, item: item.id });
+    }
+    return m;
+  }
+
+  function cleanList(list) {
+    const out = [];
+    for (const x of Array.isArray(list) ? list : []) {
+      if (!x || typeof x !== "object") continue;
+      const id = cleanId(x.id);
+      if (!id || out.some((o) => sameId(o.id, id))) continue;
+      out.push({ id, text: cleanText(x.text) });
+    }
+    return out;
+  }
+
+  function linkKey(req, kind, item) {
+    return `${cleanId(req).toLowerCase()}\u0000${kind}\u0000${cleanId(item).toLowerCase()}`;
+  }
+
+  function activeKinds(m) {
+    return KINDS.filter((k) => !OPTIONAL_KINDS.includes(k) || (m.extras && m.extras[k]));
+  }
+
+  // ---------------------------------------------------------------------------
+  // Links
+
+  function isLinked(m, req, kind, item) {
+    return m.links.some((l) => l.kind === kind && sameId(l.req, req) && sameId(l.item, item));
+  }
+
+  // Returns a new matrix with the link set (on true) or cleared.
+  function setLink(m, req, kind, item, on) {
+    const out = clone(m);
+    const r = out.requirements.find((x) => sameId(x.id, req));
+    const i = (out.items[kind] || []).find((x) => sameId(x.id, item));
+    if (!r || !i) return out;
+    out.links = out.links.filter((l) => !(l.kind === kind && sameId(l.req, req) && sameId(l.item, item)));
+    if (on) out.links.push({ req: r.id, kind, item: i.id });
+    return out;
+  }
+
+  function toggleLink(m, req, kind, item) {
+    return setLink(m, req, kind, item, !isLinked(m, req, kind, item));
+  }
+
+  function linkedItems(m, req, kind) {
+    return m.items[kind].filter((i) => isLinked(m, req, kind, i.id)).map((i) => i.id);
+  }
+
+  function linkedRequirements(m, kind, item) {
+    return m.requirements.filter((r) => isLinked(m, r.id, kind, item)).map((r) => r.id);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Editing lists
+
+  // The next free id like REQ-4 or US-12, one higher than the highest in use.
+  function nextId(list, prefix) {
+    let max = 0;
+    const re = new RegExp(`^${prefix}-(\\d+)$`, "i");
+    for (const x of list) {
+      const n = (String(x.id).match(re) || [])[1];
+      if (n) max = Math.max(max, Number(n));
+    }
+    let n = Math.max(max, list.length) + 1;
+    while (list.some((x) => sameId(x.id, `${prefix}-${n}`))) n++;
+    return `${prefix}-${n}`;
+  }
+
+  function listOf(m, kind) {
+    return kind === "requirement" ? m.requirements : m.items[kind];
+  }
+
+  function prefixOf(kind) {
+    return kind === "requirement" ? REQ_PREFIX : KIND_INFO[kind].prefix;
+  }
+
+  function addEntry(m, kind, text) {
+    const out = clone(m);
+    const list = listOf(out, kind);
+    if (!list) return out;
+    list.push({ id: nextId(list, prefixOf(kind)), text: cleanText(text) });
+    return out;
+  }
+
+  function removeEntry(m, kind, id) {
+    const out = clone(m);
+    if (kind === "requirement") {
+      out.requirements = out.requirements.filter((r) => !sameId(r.id, id));
+      out.links = out.links.filter((l) => !sameId(l.req, id));
+    } else if (out.items[kind]) {
+      out.items[kind] = out.items[kind].filter((i) => !sameId(i.id, id));
+      out.links = out.links.filter((l) => !(l.kind === kind && sameId(l.item, id)));
+    }
+    return out;
+  }
+
+  // { ok, matrix, reason }. Fails on an empty id or one already in use
+  // (case doesn't matter); links follow the new id.
+  function renameEntry(m, kind, oldId, newId) {
+    const id = cleanId(newId);
+    const list = listOf(m, kind);
+    if (!list || !list.some((x) => sameId(x.id, oldId))) return { ok: false, matrix: m, reason: "missing" };
+    if (!id) return { ok: false, matrix: m, reason: "empty" };
+    if (list.some((x) => sameId(x.id, id) && !sameId(x.id, oldId))) return { ok: false, matrix: m, reason: "duplicate" };
+    const out = clone(m);
+    const entry = listOf(out, kind).find((x) => sameId(x.id, oldId));
+    entry.id = id;
+    for (const l of out.links) {
+      if (kind === "requirement" && sameId(l.req, oldId)) l.req = id;
+      if (kind !== "requirement" && l.kind === kind && sameId(l.item, oldId)) l.item = id;
+    }
+    return { ok: true, matrix: out, reason: "" };
+  }
+
+  function setText(m, kind, id, text) {
+    const out = clone(m);
+    const entry = (listOf(out, kind) || []).find((x) => sameId(x.id, id));
+    if (entry) entry.text = cleanText(text);
+    return out;
+  }
+
+  function moveEntry(m, kind, id, step) {
+    const out = clone(m);
+    const list = listOf(out, kind) || [];
+    const i = list.findIndex((x) => sameId(x.id, id));
+    const j = i + step;
+    if (i < 0 || j < 0 || j >= list.length) return out;
+    [list[i], list[j]] = [list[j], list[i]];
+    return out;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Coverage
+
+  function analyze(m) {
+    const kinds = activeKinds(m);
+    const rows = m.requirements.map((r) => {
+      const linked = {};
+      for (const k of KINDS) linked[k] = kinds.includes(k) ? linkedItems(m, r.id, k) : [];
+      const hasStory = linked.story.length > 0;
+      const hasTest = linked.test.length > 0;
+      return { id: r.id, text: r.text, linked, hasStory, hasTest, status: statusOf(hasStory, hasTest) };
+    });
+    const orphans = {};
+    for (const k of KINDS) {
+      orphans[k] = kinds.includes(k) ? m.items[k].filter((i) => linkedRequirements(m, k, i.id).length === 0).map((i) => i.id) : [];
+    }
+    const total = rows.length;
+    const noStory = rows.filter((r) => !r.hasStory).map((r) => r.id);
+    const noTest = rows.filter((r) => !r.hasTest).map((r) => r.id);
+    const covered = rows.filter((r) => r.hasStory && r.hasTest).map((r) => r.id);
+    const missing = {};
+    for (const k of OPTIONAL_KINDS) missing[k] = kinds.includes(k) ? rows.filter((r) => r.linked[k].length === 0).map((r) => r.id) : [];
+    return {
+      kinds, rows, total, noStory, noTest, covered, orphans, missing,
+      coverage: percentOf(covered.length, total),
+      storyCoverage: percentOf(total - noStory.length, total),
+      testCoverage: percentOf(total - noTest.length, total),
+      linkCount: m.links.filter((l) => kinds.includes(l.kind)).length,
+    };
+  }
+
+  function statusOf(hasStory, hasTest) {
+    if (hasStory && hasTest) return "covered";
+    if (!hasStory && !hasTest) return "no-story-or-test";
+    return hasStory ? "no-test" : "no-story";
+  }
+
+  const STATUS_LABEL = {
+    covered: "Covered",
+    "no-story": "No story",
+    "no-test": "No test",
+    "no-story-or-test": "No story or test",
+  };
+
+  // Whole percent, rounded down so a matrix is never shown as 100% unless it is.
+  function percentOf(part, total) {
+    if (!total) return 0;
+    return Math.floor((part / total) * 100);
+  }
+
+  function filterRows(analysis, filter) {
+    const rows = analysis.rows;
+    switch (filter) {
+      case "gaps": return rows.filter((r) => r.status !== "covered");
+      case "no-story": return rows.filter((r) => !r.hasStory);
+      case "no-test": return rows.filter((r) => !r.hasTest);
+      case "covered": return rows.filter((r) => r.status === "covered");
+      default: return rows.slice();
+    }
+  }
+
+  function summaryLine(analysis) {
+    if (!analysis.total) return "Add a requirement to see coverage.";
+    const orphanCount = analysis.kinds.reduce((n, k) => n + analysis.orphans[k].length, 0);
+    const parts = [`${analysis.coverage}% covered`, `${analysis.covered.length} of ${plural(analysis.total, "requirement")} have a story and a test`];
+    if (orphanCount) parts.push(`${plural(orphanCount, "item")} trace to no requirement`);
+    return parts.join(". ") + ".";
+  }
+
+  function plural(n, word) {
+    return `${n} ${word}${n === 1 ? "" : "s"}`;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Export
+
+  function exportRows(m) {
+    const a = analyze(m);
+    const header = ["Requirement ID", "Requirement", ...a.kinds.map((k) => KIND_INFO[k].column), "Status"];
+    const body = a.rows.map((r) => [r.id, r.text, ...a.kinds.map((k) => r.linked[k].join("; ")), STATUS_LABEL[r.status]]);
+    for (const k of a.kinds) {
+      for (const id of a.orphans[k]) {
+        body.push(["", "(traces to no requirement)", ...a.kinds.map((x) => (x === k ? id : "")), "Orphan"]);
+      }
+    }
+    return { header, body, analysis: a };
+  }
+
+  function csvCell(v) {
+    let s = String(v == null ? "" : v);
+    // A cell starting with = + - @ could run as a formula in a spreadsheet.
+    if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+    return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  }
+
+  function toCSV(m) {
+    const { header, body } = exportRows(m);
+    return [header, ...body].map((row) => row.map(csvCell).join(",")).join("\r\n") + "\r\n";
+  }
+
+  function mdCell(v) {
+    return String(v == null ? "" : v).replace(/\\/g, "\\\\").replace(/\|/g, "\\|").replace(/[\r\n]+/g, " ") || " ";
+  }
+
+  function toMarkdown(m) {
+    const { header, body, analysis } = exportRows(m);
+    const lines = [];
+    if (m.name) lines.push(`## ${mdCell(m.name)}`, "");
+    lines.push(summaryLine(analysis), "");
+    lines.push(`| ${header.map(mdCell).join(" | ")} |`);
+    lines.push(`| ${header.map(() => "---").join(" | ")} |`);
+    for (const row of body) lines.push(`| ${row.map(mdCell).join(" | ")} |`);
+    return lines.join("\n") + "\n";
+  }
+
+  // ---------------------------------------------------------------------------
+  // Import
+
+  // Splits pasted text into rows of cells. Tabs win; otherwise commas or
+  // semicolons, whichever the first line has more of. Quotes work as in CSV.
+  function parseDelimited(text) {
+    const src = String(text == null ? "" : text).replace(/^\uFEFF/, "");
+    const first = src.split(/\r?\n/).find((l) => l.trim()) || "";
+    const outside = first.replace(/"[^"]*"/g, "");
+    const commas = (outside.match(/,/g) || []).length;
+    const semis = (outside.match(/;/g) || []).length;
+    const delim = outside.includes("\t") ? "\t" : semis > commas ? ";" : commas ? "," : semis ? ";" : null;
+    const rows = [];
+    let row = [];
+    let cell = "";
+    let quoted = false;
+    for (let i = 0; i < src.length; i++) {
+      const c = src[i];
+      if (quoted) {
+        if (c === '"' && src[i + 1] === '"') { cell += '"'; i++; }
+        else if (c === '"') quoted = false;
+        else cell += c;
+      } else if (c === '"' && cell.trim() === "") {
+        quoted = true;
+        cell = "";
+      } else if (delim && c === delim) {
+        row.push(cell);
+        cell = "";
+      } else if (c === "\n" || c === "\r") {
+        if (c === "\r" && src[i + 1] === "\n") i++;
+        row.push(cell);
+        rows.push(row);
+        row = [];
+        cell = "";
+      } else cell += c;
+    }
+    row.push(cell);
+    rows.push(row);
+    return rows.map((r) => r.map((x) => x.trim())).filter((r) => r.some((x) => x !== ""));
+  }
+
+  const HEADER_WORDS = /^(#|no\.?|key|id|ref|reference|(requirement|req|story|user story|test|test case|design|release)s?( id| key| no\.?)?)$/i;
+  const INLINE_ID = /^([A-Za-z][\w.]*[-_.]?\d+[\w.]*)\s*[:\-–]\s*(.+)$/;
+
+  // Reads pasted lines into entries: { rows: [{ id, text, traces: [] }], notes }.
+  // Columns: id, text, and optionally the requirement ids it traces to.
+  // A single column is read as "ID: text", or as text that gets a new id.
+  function parseEntries(text, kind) {
+    const rows = parseDelimited(text);
+    const notes = [];
+    if (rows.length && HEADER_WORDS.test(rows[0][0])) rows.shift();
+    const out = [];
+    const prefix = prefixOf(kind);
+    for (const cells of rows) {
+      let id = "";
+      let body = "";
+      let traces = [];
+      if (cells.length >= 2) {
+        id = cleanId(cells[0]);
+        body = cleanText(cells[1]);
+        if (cells.length >= 3 && kind !== "requirement") traces = splitIds(cells.slice(2).join(";"));
+      } else {
+        const match = cells[0].match(INLINE_ID);
+        if (match) {
+          id = cleanId(match[1]);
+          body = cleanText(match[2]);
+        } else body = cleanText(cells[0]);
+      }
+      if (!id) id = nextId(out, prefix);
+      if (out.some((o) => sameId(o.id, id))) {
+        notes.push(`${id} appears more than once. Only the first one was kept.`);
+        continue;
+      }
+      out.push({ id, text: body, traces });
+    }
+    return { rows: out, notes };
+  }
+
+  function splitIds(s) {
+    return String(s).split(/[;,\s]+/).map(cleanId).filter(Boolean);
+  }
+
+  // Adds parsed entries to the matrix. An id already there keeps its links
+  // and gets the new text. Trace ids that name no requirement are noted.
+  function importEntries(m, kind, parsed) {
+    let out = clone(m);
+    const notes = parsed.notes.slice();
+    let added = 0;
+    let updated = 0;
+    const list = listOf(out, kind);
+    if (!list) return { matrix: out, added, updated, notes };
+    for (const e of parsed.rows) {
+      const existing = list.find((x) => sameId(x.id, e.id));
+      if (existing) {
+        if (e.text) existing.text = e.text;
+        updated++;
+      } else {
+        list.push({ id: e.id, text: e.text });
+        added++;
+      }
+    }
+    for (const e of parsed.rows) {
+      for (const req of e.traces) {
+        if (out.requirements.some((r) => sameId(r.id, req))) out = setLink(out, req, kind, e.id, true);
+        else notes.push(`${e.id} traces to ${req}, which isn't a requirement here, so that link was skipped.`);
+      }
+    }
+    return { matrix: out, added, updated, notes };
+  }
+
+  function clone(m) {
+    return JSON.parse(JSON.stringify(m));
+  }
+
+  return {
+    KINDS, OPTIONAL_KINDS, KIND_INFO, REQ_PREFIX, FILTERS, STATUS_LABEL, MAX_ID, MAX_TEXT,
+    blankMatrix, normalize, cleanId, cleanText, sameId, activeKinds,
+    isLinked, setLink, toggleLink, linkedItems, linkedRequirements,
+    nextId, addEntry, removeEntry, renameEntry, setText, moveEntry,
+    analyze, filterRows, summaryLine, percentOf,
+    exportRows, csvCell, toCSV, toMarkdown,
+    parseDelimited, parseEntries, importEntries, splitIds,
+  };
+});

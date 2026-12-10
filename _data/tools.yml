@@ -247,6 +247,131 @@
     rows, it found 5 changed rows, 1 only in Before and 2 only in After. A
     note says 2 of the changes are formatting only, and a bar chart shows that
     Credit Limit changed most, followed by Name, Email and Status.
+- id: acceptance-criteria-generator
+  name: Acceptance Criteria Generator
+  kicker: User stories · Acceptance criteria
+  tagline: 'Turn a user story into Given/When/Then.'
+  summary: >-
+    Type a user story and its rules in plain words, one per line, and get a first draft of Given/When/Then scenarios: the happy path, both sides of every rule, and tests just under, at and just over any limit. Edit, reorder or add scenarios, then copy them as Markdown, Gherkin or CSV.
+  covers: >-
+    Checks for vague words such as "fast" and "easy", covers dates, required fields and number limits, and keeps the steps in Given, When, Then order. The rules are written by hand, not AI.
+  tags:
+    - Runs in your browser
+    - Nothing is uploaded
+    - Works offline
+    - Open source (MIT)
+  demo: /apps/acceptance-criteria-generator/
+  updated: 2026-12-10
+  repo: >-
+    https://github.com/avinashbap/avinash.github.io/tree/main/apps/acceptance-criteria-generator
+  image: /assets/images/tools/acceptance-criteria-generator.png
+  share_image: /assets/images/tools/share/acceptance-criteria-generator.png
+  pages:
+    - /glossary/acceptance-criteria/
+    - /glossary/user-story/
+    - /glossary/definition-of-ready/
+  image_alt: >-
+    Acceptance Criteria Generator with the online order sample: a user story, its rules, and a list of generated Given/When/Then scenarios.
+- id: traceability-matrix
+  name: Traceability Matrix
+  kicker: Requirements · Traceability
+  tagline: 'See which requirements have a story and a test.'
+  summary: >-
+    List your requirements and the user stories and tests they trace to, or paste them from a spreadsheet. Click cells to link them, and the report shows requirements with no story or no test, work that traces to nothing, and overall coverage.
+  covers: >-
+    Designs and releases can be added as extra columns. Filter the matrix, then export it as CSV or Markdown, or print it.
+  tags:
+    - Runs in your browser
+    - Nothing is uploaded
+    - Works offline
+    - Open source (MIT)
+  demo: /apps/traceability-matrix/
+  updated: 2026-12-10
+  repo: >-
+    https://github.com/avinashbap/avinash.github.io/tree/main/apps/traceability-matrix
+  image: /assets/images/tools/traceability-matrix.png
+  share_image: /assets/images/tools/share/traceability-matrix.png
+  wide: true
+  pages:
+    - /glossary/requirements-traceability-matrix/
+    - /glossary/user-story/
+    - /glossary/acceptance-criteria/
+  image_alt: >-
+    Traceability Matrix with the customer account sample: requirements down the side, stories and tests across the top, linked cells ticked, and a coverage report.
+- id: stakeholder-map
+  name: Stakeholder Map
+  kicker: Stakeholders · Engagement
+  tagline: 'See who to involve, and how often.'
+  summary: >-
+    List stakeholders by role, rate their influence and interest from 1 to 5, and mark each one supportive, neutral or resistant. They appear on a power/interest grid with a suggested way to engage each group and how often to get in touch.
+  covers: >-
+    Highlights resistant people with high influence, lists who is in each quadrant as a table, and exports CSV, Markdown or a printable engagement plan.
+  tags:
+    - Runs in your browser
+    - Nothing is uploaded
+    - Works offline
+    - Open source (MIT)
+  demo: /apps/stakeholder-map/
+  updated: 2026-12-10
+  repo: >-
+    https://github.com/avinashbap/avinash.github.io/tree/main/apps/stakeholder-map
+  image: /assets/images/tools/stakeholder-map.png
+  share_image: /assets/images/tools/share/stakeholder-map.png
+  pages:
+    - /glossary/gap-analysis/
+    - /glossary/legacy-modernization/
+  image_alt: >-
+    Stakeholder Map with the new ordering system sample: roles placed on a four-part power and interest grid, with a table of who to manage closely, keep satisfied, keep informed or monitor.
+- id: raci-chart
+  name: RACI Chart Maker
+  kicker: Roles · Responsibilities
+  tagline: 'Make it clear who does what, and check it.'
+  summary: >-
+    List tasks or decisions and the roles involved, then mark each cell R, A, C or I by clicking, typing or pasting from a spreadsheet. The checks flag tasks with no owner or two owners, tasks no one does, slow decisions and overloaded roles.
+  covers: >-
+    A summary shows how much each role carries. Export CSV or Markdown, or print a clean chart.
+  tags:
+    - Runs in your browser
+    - Nothing is uploaded
+    - Works offline
+    - Open source (MIT)
+  demo: /apps/raci-chart/
+  updated: 2026-12-10
+  repo: >-
+    https://github.com/avinashbap/avinash.github.io/tree/main/apps/raci-chart
+  image: /assets/images/tools/raci-chart.png
+  share_image: /assets/images/tools/share/raci-chart.png
+  pages:
+    - /glossary/decision-table/
+    - /glossary/definition-of-ready/
+    - /glossary/human-in-the-loop/
+  image_alt: >-
+    RACI Chart Maker with the feature release sample: tasks down the side, roles across the top, R, A, C and I letters in the cells, and a list of checks.
+- id: notes-to-stories
+  name: Notes to Stories
+  kicker: Meeting notes · User stories
+  tagline: 'Turn meeting notes into user stories.'
+  summary: >-
+    Paste raw meeting notes and each line is sorted into a draft user story, a decision, an action item with its owner, or an open question. Missing parts show as placeholders, so you know what to ask next.
+  covers: >-
+    Edit, merge, delete or move any item, with undo. Export Markdown, plain text or CSV to import into a backlog tool. The sorting uses written rules, not AI.
+  tags:
+    - Runs in your browser
+    - Nothing is uploaded
+    - Works offline
+    - Open source (MIT)
+  demo: /apps/notes-to-stories/
+  updated: 2026-12-10
+  repo: >-
+    https://github.com/avinashbap/avinash.github.io/tree/main/apps/notes-to-stories
+  image: /assets/images/tools/notes-to-stories.png
+  share_image: /assets/images/tools/share/notes-to-stories.png
+  pages:
+    - /glossary/user-story/
+    - /glossary/acceptance-criteria/
+    - /glossary/backlog-refinement/
+  image_alt: >-
+    Notes to Stories with the returns workshop sample: pasted meeting notes on one side and the sorted user stories, decisions, action items and open questions on the other.
 - id: plain-edi
   name: Plain EDI
   kicker: EDI · X12 · EDIFACT

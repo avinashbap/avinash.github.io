@@ -1,0 +1,316 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  The browser enforces this policy: the page can load its own files and
+  nothing else, and it cannot send data anywhere (connect-src 'none',
+  form-action 'none'). That is what keeps your matrix on your computer.
+  Downloads are made in the page from a Blob, which needs no network access.
+-->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Traceability Matrix Builder: link requirements to stories and tests, privately</title>
+<meta name="description" content="List requirements and the stories and tests they trace to, link them in a grid, and find the gaps and orphans. Free, open source, and it runs entirely in your browser.">
+<!-- share:start -->
+<link rel="canonical" href="https://avinashba.com/apps/traceability-matrix/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Avinash Palakurthy">
+<meta property="og:title" content="Traceability Matrix Builder: link requirements to stories and tests, privately">
+<meta property="og:description" content="List requirements and the stories and tests they trace to, link them in a grid, and find the gaps and orphans. Free, open source, and it runs entirely in your browser.">
+<meta property="og:url" content="https://avinashba.com/apps/traceability-matrix/">
+<meta property="og:image" content="https://avinashba.com/assets/images/tools/share/traceability-matrix.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Traceability Matrix: See which requirements have a story and a test.">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"Traceability Matrix","description":"List requirements and the stories and tests they trace to, link them in a grid, and find the gaps and orphans. Free, open source, and it runs entirely in your browser.","url":"https://avinashba.com/apps/traceability-matrix/","image":"https://avinashba.com/assets/images/tools/share/traceability-matrix.png","applicationCategory":"BusinessApplication","operatingSystem":"Any, in a web browser","browserRequirements":"A modern web browser. Works offline.","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@type":"Person","name":"Avinash Palakurthy","url":"https://avinashba.com/about/"},"license":"https://github.com/avinashbap/avinash.github.io/blob/main/apps/traceability-matrix/LICENSE"}</script>
+<!-- share:end -->
+<!-- fonts:start -->
+<link rel="preload" href="../../assets/fonts/literata-latin-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../../assets/fonts/atkinson-hyperlegible-next-latin-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../../assets/fonts/atkinson-hyperlegible-next-latin-700.woff2" as="font" type="font/woff2" crossorigin>
+<!-- fonts:end -->
+<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="../shared/tools.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231D2433'/%3E%3Cpath d='M7 11h18M7 16h18M7 21h12' stroke='%23BFD0E6' stroke-width='2.5'/%3E%3Cpath d='M7 6.5h18' stroke='%23CF4F45' stroke-width='2.5'/%3E%3C/svg%3E">
+</head>
+<body>
+<a class="skip-link" href="#grid-title">Skip to the grid</a>
+<!-- site-bar:start -->
+<nav class="site-bar" aria-label="avinashba.com">
+  <div class="site-bar__inner">
+    <a class="site-bar__home" href="https://avinashba.com/">avinashba.com <span>· Avinash Palakurthy</span></a>
+    <a href="https://avinashba.com/tools/">Free tools</a>
+    <a href="https://avinashba.com/">Articles</a>
+    <a href="#feedback">Feedback</a>
+  </div>
+</nav>
+<p class="phone-note">Traceability Matrix works best on a larger screen. On a phone, turn it sideways, or open it on a computer later.</p>
+<!-- site-bar:end -->
+
+<header class="site-header">
+  <div class="wrap">
+    <p class="brand">Traceability Matrix Builder</p>
+    <h1>See which requirements have a story and a test</h1>
+    <p class="lede">List your requirements and what they trace to, link them in a grid, and see what has no story, no test, or no requirement at all.</p>
+    <ol class="how-to" aria-label="How to use it">
+      <li><strong>List your requirements.</strong> Under Requirements, type them in or use Paste rows to bring them in from a spreadsheet.</li>
+      <li><strong>Add stories and tests.</strong> Under What they trace to, list your user stories and tests, and designs or releases if you want them.</li>
+      <li><strong>Link them in the grid.</strong> Click a cell to mark a link. The coverage report shows the gaps, and Copy or Download exports the matrix.</li>
+    </ol>
+    <p class="privacy" id="privacy">
+      <strong>Your data stays on your computer.</strong>
+      Everything runs in this browser tab. The page is locked so it can't send anything over the network,
+      and there's no account, upload or tracking. <a href="#how-private">How this works</a>
+    </p>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="state-note" id="state-note" role="status">
+    <p id="state-note-text">This is an example, so you can see how it works. Start over to clear it and use your own.</p>
+    <button type="button" id="state-note-reset">Start over</button>
+  </div>
+
+  <div class="toolbar top-tools" role="toolbar" aria-label="Matrix tools">
+    <label for="sample" class="visually-hidden">Load a sample</label>
+    <select id="sample">
+      <option value="">Try a sample…</option>
+    </select>
+    <button type="button" id="start-over">Start over</button>
+    <button type="button" id="paste-toggle" aria-expanded="false" aria-controls="paste-panel">Paste rows</button>
+  </div>
+
+  <div id="paste-panel" class="panel" hidden>
+    <div class="field paste-kind">
+      <label for="paste-kind">Add the rows to</label>
+      <select id="paste-kind">
+        <option value="requirement">Requirements</option>
+        <option value="story">User stories</option>
+        <option value="test">Tests</option>
+        <option value="design">Designs</option>
+        <option value="release">Releases</option>
+      </select>
+    </div>
+    <label for="paste">Rows copied from a spreadsheet, or CSV</label>
+    <p class="hint" id="paste-hint">One row each: the id, then the text. For stories, tests, designs and releases, a third column can list
+      the requirement ids it traces to, such as <code>REQ-1; REQ-2</code>. A single column works too, as <code>REQ-1: text</code>, or just the text.
+      A header row is skipped. An id that's already there gets the new text.</p>
+    <textarea id="paste" spellcheck="false" autocomplete="off" autocapitalize="off" aria-describedby="paste-hint"
+      placeholder="REQ-1&#9;A customer can create an account"></textarea>
+    <div class="toolbar">
+      <button type="button" id="paste-import" class="primary">Add these rows</button>
+      <button type="button" id="paste-cancel">Cancel</button>
+    </div>
+  </div>
+
+  <p id="status" class="status" aria-live="polite"></p>
+  <ul id="import-notes" class="notes" aria-label="Notes about the rows you added" hidden></ul>
+
+  <section class="block no-print" aria-labelledby="req-title">
+    <h2 id="req-title"><span class="step">1</span> Requirements</h2>
+    <div class="field name-field">
+      <label for="name">What is this matrix for?</label>
+      <input type="text" id="name" autocomplete="off" placeholder="For example: customer account">
+    </div>
+    <p class="hint">Each requirement needs a short id, such as REQ-1. Links follow the id if you change it.</p>
+    <div id="list-requirement" class="entry-list"></div>
+    <div class="toolbar">
+      <button type="button" id="add-requirement">Add a requirement</button>
+    </div>
+  </section>
+
+  <section class="block no-print" aria-labelledby="items-title">
+    <h2 id="items-title"><span class="step">2</span> What they trace to</h2>
+    <p class="hint">User stories and tests are always here. Add designs or releases if you trace those too.</p>
+    <fieldset class="extras">
+      <legend>Also trace to:</legend>
+      <label class="choice"><input type="checkbox" id="extra-design"> Designs</label>
+      <label class="choice"><input type="checkbox" id="extra-release"> Releases</label>
+    </fieldset>
+    <div class="kind-grid">
+      <div class="kind" id="kind-story">
+        <h3 class="section-title" id="title-story">User stories</h3>
+        <div id="list-story" class="entry-list"></div>
+        <button type="button" id="add-story">Add a user story</button>
+      </div>
+      <div class="kind" id="kind-test">
+        <h3 class="section-title" id="title-test">Tests</h3>
+        <div id="list-test" class="entry-list"></div>
+        <button type="button" id="add-test">Add a test</button>
+      </div>
+      <div class="kind" id="kind-design" hidden>
+        <h3 class="section-title" id="title-design">Designs</h3>
+        <div id="list-design" class="entry-list"></div>
+        <button type="button" id="add-design">Add a design</button>
+      </div>
+      <div class="kind" id="kind-release" hidden>
+        <h3 class="section-title" id="title-release">Releases</h3>
+        <div id="list-release" class="entry-list"></div>
+        <button type="button" id="add-release">Add a release</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="block" aria-labelledby="grid-title">
+    <div class="block-head">
+      <h2 id="grid-title" tabindex="-1"><span class="step">3</span> Link them</h2>
+      <p id="coverage-badge" class="check-status" aria-live="polite"></p>
+    </div>
+    <p class="hint">One row per requirement. Click a cell, or press Enter or Space on it, to mark a link. Click it again to remove the link.</p>
+    <div class="toolbar grid-tools">
+      <label for="filter">Show</label>
+      <select id="filter">
+        <option value="all">All requirements</option>
+        <option value="gaps">Requirements with a gap</option>
+        <option value="no-story">Requirements with no story</option>
+        <option value="no-test">Requirements with no test</option>
+        <option value="covered">Covered requirements</option>
+      </select>
+    </div>
+    <div class="table-wrap">
+      <table id="grid" class="grid">
+        <caption class="visually-hidden">Links between requirements and what they trace to</caption>
+      </table>
+    </div>
+    <p id="grid-empty" class="empty" hidden>Add a requirement and a story or test to start linking.</p>
+  </section>
+
+  <section class="block" aria-labelledby="report-title">
+    <h2 id="report-title"><span class="step">4</span> Coverage</h2>
+    <p class="hint">A requirement is covered when it has at least one user story and at least one test.</p>
+    <div id="report"></div>
+  </section>
+
+  <section class="block no-print" aria-labelledby="export-title">
+    <h2 id="export-title"><span class="step">5</span> Export</h2>
+    <div class="toolbar export-tools">
+      <label for="format">Format</label>
+      <select id="format">
+        <option value="csv">CSV for Excel</option>
+        <option value="md">Markdown table</option>
+      </select>
+      <button type="button" id="copy">Copy</button>
+      <button type="button" id="download">Download</button>
+      <button type="button" id="print">Print</button>
+    </div>
+    <label for="export" class="visually-hidden">Export preview</label>
+    <textarea id="export" class="export" readonly spellcheck="false"></textarea>
+  </section>
+
+  <section class="about" aria-labelledby="how-it-works">
+    <h2 id="how-it-works">How it works</h2>
+    <p>
+      A <a href="https://avinashba.com/glossary/requirements-traceability-matrix/">requirements traceability matrix</a>
+      shows, for each requirement, the work that delivers it and the tests that prove it. Reading it both ways finds two kinds of problem.
+    </p>
+    <ul>
+      <li><strong>Gaps.</strong> A requirement with no user story may never be built. One with no test may be built but never checked.</li>
+      <li><strong>Orphans.</strong> A story or test that traces to no requirement may be extra work nobody asked for, or a sign a requirement is missing from the list.</li>
+      <li><strong>Coverage</strong> is the share of requirements that have at least one story and at least one test, rounded down.</li>
+      <li><strong>Designs and releases</strong> are optional. When you add them, the report also lists requirements with no design or no release.</li>
+    </ul>
+    <p>
+      Good requirements and stories make tracing easier. See <a href="https://avinashba.com/glossary/user-story/">user story</a>
+      and <a href="https://avinashba.com/glossary/acceptance-criteria/">acceptance criteria</a>.
+    </p>
+
+    <h2 id="how-private">How this keeps your data private</h2>
+    <p>
+      Traceability Matrix Builder is a single web page. Your matrix stays in this browser and is never uploaded:
+      there's no server that could receive it.
+    </p>
+    <p>
+      Your matrix is saved only in this browser's own storage, so a refresh doesn't lose it. It never leaves your computer.
+      On a shared computer, press Start over when you're done.
+    </p>
+    <p>
+      You don't have to take that on trust. The page carries a Content Security Policy that tells your browser
+      to block every network request the page might try to make, so even a bug couldn't send your matrix anywhere.
+      You can see the policy at the top of the page source, check the Network tab in your browser's developer tools,
+      or download the code and open it with your Wi-Fi switched off.
+    </p>
+    <p class="small">The samples are made up. They only illustrate how a traceability matrix works.</p>
+  </section>
+</main>
+
+<!-- more-tools:start -->
+<div class="wrap">
+  <section class="feedback" id="feedback" aria-labelledby="feedback-title">
+    <h2 id="feedback-title">Feedback or an idea?</h2>
+    <p>Tell me what worked, what didn't, or what you'd like Traceability Matrix to do next.
+      <a href="https://www.linkedin.com/in/avinash-palakurthy/">Message me on LinkedIn</a>, or <a href="https://github.com/avinashbap/avinash.github.io/issues/new?title=Traceability%20Matrix%3A%20">open an issue on GitHub</a>.
+      Please don't include real company data.</p>
+  </section>
+
+  <nav class="more-tools" aria-labelledby="more-tools-title">
+    <h2 id="more-tools-title">More free tools</h2>
+    <ul class="more-tools__list">
+      <li><a href="https://avinashba.com/apps/story-checker/">
+        <span class="more-tools__name">Story Checker</span>
+        <span class="more-tools__tagline">Check user stories before refinement.</span>
+      </a></li>
+      <li><a href="https://avinashba.com/apps/decision-table-builder/">
+        <span class="more-tools__name">Decision Table Builder</span>
+        <span class="more-tools__tagline">Find the gaps and conflicts in business rules.</span>
+      </a></li>
+      <li><a href="https://avinashba.com/apps/text-diagram/">
+        <span class="more-tools__name">Text to Diagram</span>
+        <span class="more-tools__tagline">Type a few lines, get a clean diagram.</span>
+      </a></li>
+      <li><a href="https://avinashba.com/apps/backlog-wait/">
+        <span class="more-tools__name">Backlog Wait Calculator</span>
+        <span class="more-tools__tagline">How long will a new item wait?</span>
+      </a></li>
+      <li><a href="https://avinashba.com/apps/ai-accuracy-explainer/">
+        <span class="more-tools__name">AI Accuracy Explainer</span>
+        <span class="more-tools__tagline">AI test results, in plain English.</span>
+      </a></li>
+      <li><a href="https://avinashba.com/apps/usage-review-sorter/">
+        <span class="more-tools__name">Usage Review Sorter</span>
+        <span class="more-tools__tagline">Decide what to migrate, redesign, automate or retire.</span>
+      </a></li>
+      <li><a href="https://avinashba.com/apps/compare-exports/">
+        <span class="more-tools__name">Compare Two Exports</span>
+        <span class="more-tools__tagline">Compare two CSV exports, row by row.</span>
+      </a></li>
+      <li><a href="https://avinashba.com/apps/acceptance-criteria-generator/">
+        <span class="more-tools__name">Acceptance Criteria Generator</span>
+        <span class="more-tools__tagline">Turn a user story into Given/When/Then.</span>
+      </a></li>
+      <li><a href="https://avinashba.com/apps/stakeholder-map/">
+        <span class="more-tools__name">Stakeholder Map</span>
+        <span class="more-tools__tagline">See who to involve, and how often.</span>
+      </a></li>
+      <li><a href="https://avinashba.com/apps/raci-chart/">
+        <span class="more-tools__name">RACI Chart Maker</span>
+        <span class="more-tools__tagline">Make it clear who does what, and check it.</span>
+      </a></li>
+      <li><a href="https://avinashba.com/apps/notes-to-stories/">
+        <span class="more-tools__name">Notes to Stories</span>
+        <span class="more-tools__tagline">Turn meeting notes into user stories.</span>
+      </a></li>
+      <li><a href="https://avinashbap.github.io/plain-edi/">
+        <span class="more-tools__name">Plain EDI</span>
+        <span class="more-tools__tagline">Read X12 and EDIFACT in plain English.</span>
+      </a></li>
+    </ul>
+    <p class="more-tools__all"><a href="https://avinashba.com/tools/">See every tool, with screenshots</a></p>
+  </nav>
+</div>
+<!-- more-tools:end -->
+
+<footer class="site-footer">
+  <div class="wrap">
+    <p>Traceability Matrix Builder is free and open source under the MIT license: <a href="https://github.com/avinashbap/avinash.github.io/tree/main/apps/traceability-matrix">read the code on GitHub</a>. Made by Avinash Palakurthy, <a href="https://avinashba.com/">avinashba.com</a>, where you'll find <a href="https://avinashba.com/tools/">more free tools</a>.</p>
+  </div>
+</footer>
+
+<script src="src/trace.js"></script>
+<script src="src/samples.js"></script>
+<script src="src/storage.js"></script>
+<script src="src/app.js"></script>
+</body>
+</html>

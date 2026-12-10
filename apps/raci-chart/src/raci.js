@@ -1,0 +1,427 @@
+/*
+ * The RACI chart model, the checks, the per-role summary, the exports, the
+ * paste import and saving in this browser. Pure functions with no DOM.
+ *
+ * A chart is:
+ *   { name: "", roles: ["Product owner", ...],
+ *     tasks: [{ name: "Approve the release", cells: ["A", "R", "", ...] }] }
+ * cells has one entry per role: "R", "A", "C", "I" or "".
+ *
+ * Runs in the browser (window.Raci) and in Node (require).
+ */
+(function (root, factory) {
+  const api = factory();
+  if (typeof module === "object" && module.exports) module.exports = api;
+  else root.Raci = Object.assign(root.Raci || {}, api);
+})(typeof self !== "undefined" ? self : this, function () {
+  "use strict";
+
+  const LETTERS = ["R", "A", "C", "I"];
+  const CYCLE = ["", "R", "A", "C", "I"];
+  const MEANING = {
+    R: "Responsible: does the work",
+    A: "Accountable: owns the result and signs it off",
+    C: "Consulted: asked for input before it's done",
+    I: "Informed: told once it's done",
+  };
+  const WORDS = { responsible: "R", accountable: "A", consulted: "C", informed: "I" };
+  const DEFAULTS = { maxConsulted: 3, maxAccountable: 4 };
+  const MAX_ROLES = 30;
+  const MAX_TASKS = 300;
+
+  const STORAGE_KEY = "avinashba.raci-chart.v1";
+  const STORAGE_VERSION = 1;
+
+  // ---------------------------------------------------------------------------
+  // Model
+
+  function blankChart() {
+    return { name: "", roles: ["Role 1", "Role 2", "Role 3"], tasks: [{ name: "", cells: ["", "", ""] }] };
+  }
+
+  function letter(value) {
+    const s = String(value == null ? "" : value).trim();
+    if (!s) return "";
+    const word = WORDS[s.toLowerCase()];
+    if (word) return word;
+    const up = s.toUpperCase();
+    return LETTERS.includes(up) ? up : "";
+  }
+
+  // Reads a cell typed or pasted by a person. "A/R" or "RA" become the
+  // first letter that counts most: A, then R, then C, then I.
+  function readCell(value) {
+    const s = String(value == null ? "" : value).trim();
+    if (!s) return { value: "", note: null };
+    const single = letter(s);
+    if (single) return { value: single, note: null };
+    const found = (s.toUpperCase().match(/[RACI]/g) || []).filter((x, i, a) => a.indexOf(x) === i);
+    if (found.length && /^[RACI\s/,+&-]+$/i.test(s)) {
+      const pick = LETTERS.slice().sort((a, b) => rank(a) - rank(b)).find((x) => found.includes(x));
+      return { value: pick, note: found.length > 1 ? `“${s}” has more than one letter, so it was read as ${pick}.` : null };
+    }
+    return { value: "", note: `“${s}” isn't R, A, C or I, so the cell was left blank.` };
+  }
+
+  function rank(x) {
+    return ["A", "R", "C", "I"].indexOf(x);
+  }
+
+  function cycle(value, back) {
+    const i = CYCLE.indexOf(letter(value));
+    const n = CYCLE.length;
+    return CYCLE[(i + (back ? n - 1 : 1)) % n];
+  }
+
+  function normalize(chart) {
+    const c = isObject(chart) ? chart : {};
+    const roles = (Array.isArray(c.roles) ? c.roles : []).slice(0, MAX_ROLES).map((r) => text(r));
+    const tasks = (Array.isArray(c.tasks) ? c.tasks : []).slice(0, MAX_TASKS).map((t) => {
+      const task = isObject(t) ? t : {};
+      const cells = Array.isArray(task.cells) ? task.cells : [];
+      return { name: text(task.name), cells: roles.map((_, i) => letter(cells[i])) };
+    });
+    return { name: text(c.name), roles, tasks };
+  }
+
+  function addRole(chart, name) {
+    const c = normalize(chart);
+    if (c.roles.length >= MAX_ROLES) return c;
+    c.roles.push(text(name) || `Role ${c.roles.length + 1}`);
+    for (const t of c.tasks) t.cells.push("");
+    return c;
+  }
+
+  function removeRole(chart, index) {
+    const c = normalize(chart);
+    if (index < 0 || index >= c.roles.length) return c;
+    c.roles.splice(index, 1);
+    for (const t of c.tasks) t.cells.splice(index, 1);
+    return c;
+  }
+
+  function moveRole(chart, index, step) {
+    const c = normalize(chart);
+    const j = index + step;
+    if (index < 0 || j < 0 || index >= c.roles.length || j >= c.roles.length) return c;
+    swap(c.roles, index, j);
+    for (const t of c.tasks) swap(t.cells, index, j);
+    return c;
+  }
+
+  function addTask(chart, name) {
+    const c = normalize(chart);
+    if (c.tasks.length >= MAX_TASKS) return c;
+    c.tasks.push({ name: text(name), cells: c.roles.map(() => "") });
+    return c;
+  }
+
+  function removeTask(chart, index) {
+    const c = normalize(chart);
+    if (index >= 0 && index < c.tasks.length) c.tasks.splice(index, 1);
+    return c;
+  }
+
+  function moveTask(chart, index, step) {
+    const c = normalize(chart);
+    const j = index + step;
+    if (index < 0 || j < 0 || index >= c.tasks.length || j >= c.tasks.length) return c;
+    swap(c.tasks, index, j);
+    return c;
+  }
+
+  function setCell(chart, task, role, value) {
+    const c = normalize(chart);
+    if (c.tasks[task] && role >= 0 && role < c.roles.length) c.tasks[task].cells[role] = letter(value);
+    return c;
+  }
+
+  // A task row counts once it has a name or at least one letter.
+  function isUsed(task) {
+    return Boolean(task.name) || task.cells.some(Boolean);
+  }
+
+  function taskLabel(chart, i) {
+    return chart.tasks[i].name || `Task ${i + 1}`;
+  }
+
+  function roleLabel(chart, i) {
+    return chart.roles[i] || `Role ${i + 1}`;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Checks
+
+  // Returns { issues, byTask, ok, counted }. Each issue is
+  //   { level: "error" | "warning" | "info", kind, task?, role?, title, text }
+  // byTask[i] lists the issues of task i.
+  function check(chart, options) {
+    const c = normalize(chart);
+    const o = Object.assign({}, DEFAULTS, options || {});
+    const issues = [];
+    const byTask = c.tasks.map(() => []);
+    let counted = 0;
+
+    c.tasks.forEach((t, i) => {
+      if (!isUsed(t)) return;
+      counted++;
+      const label = taskLabel(c, i);
+      const who = (L) => t.cells.map((x, r) => (x === L ? roleLabel(c, r) : null)).filter(Boolean);
+      const a = who("A");
+      const r = who("R");
+      const cs = who("C");
+      const add = (issue) => {
+        const full = Object.assign({ task: i }, issue);
+        issues.push(full);
+        byTask[i].push(full);
+      };
+      if (!t.name) add({ level: "warning", kind: "no-name", title: `${label} has no name`, text: "Give it a short name, so people know what the letters are for." });
+      if (a.length === 0) add({ level: "error", kind: "no-a", title: `${label}: nobody is accountable`, text: "Pick one role to own the result and sign it off. Mark it A." });
+      if (a.length > 1) add({ level: "error", kind: "many-a", title: `${label}: ${a.length} roles are accountable`, text: `${joinList(a)} are all A. When everyone owns it, nobody does. Keep one A and make the others R or C.` });
+      if (r.length === 0) add({ level: "error", kind: "no-r", title: `${label}: nobody does the work`, text: "Mark at least one role R. If the accountable role also does the work, that's fine, but say who does it." });
+      if (cs.length > o.maxConsulted) add({ level: "warning", kind: "many-c", title: `${label}: ${cs.length} roles to consult`, text: `Asking ${joinList(cs)} before every step slows the decision down. Could some of them be I, told afterwards?` });
+    });
+
+    const summary = roleSummary(c);
+    summary.forEach((s, ri) => {
+      if (counted === 0) return;
+      if (s.R + s.A === 0) issues.push({ level: "info", kind: "idle-role", role: ri, title: `${roleLabel(c, ri)} doesn't do or own anything`, text: s.C + s.I ? "This role is only consulted or informed. Check whether it belongs on the chart, or should do some of the work." : "This role has no letters at all. Remove it, or give it a part." });
+      if (s.A > o.maxAccountable) issues.push({ level: "warning", kind: "busy-role", role: ri, title: `${roleLabel(c, ri)} is accountable for ${s.A} tasks`, text: `That's more than ${o.maxAccountable}, so this role may become a bottleneck. Could someone else own some of them?` });
+    });
+
+    const order = { error: 0, warning: 1, info: 2 };
+    issues.sort((x, y) => order[x.level] - order[y.level]);
+    return { issues, byTask, counted, ok: !issues.some((x) => x.level === "error") };
+  }
+
+  function roleSummary(chart) {
+    const c = normalize(chart);
+    return c.roles.map((name, ri) => {
+      const s = { role: roleLabel(c, ri), R: 0, A: 0, C: 0, I: 0, total: 0 };
+      for (const t of c.tasks) {
+        const x = t.cells[ri];
+        if (x) {
+          s[x]++;
+          s.total++;
+        }
+      }
+      return s;
+    });
+  }
+
+  function summaryLine(result) {
+    if (!result.counted) return "Add a task to check the chart.";
+    const e = result.issues.filter((x) => x.level === "error").length;
+    const w = result.issues.filter((x) => x.level === "warning").length;
+    if (!e && !w) return `All ${count(result.counted, "task")} have one A and at least one R.`;
+    const parts = [];
+    if (e) parts.push(count(e, "problem"));
+    if (w) parts.push(count(w, "warning"));
+    return `${joinList(parts)} in ${count(result.counted, "task")}.`;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Exports
+
+  function usedTasks(c) {
+    return c.tasks.map((t, i) => ({ t, i })).filter((x) => isUsed(x.t));
+  }
+
+  function toCSV(chart) {
+    const c = normalize(chart);
+    const rows = [["Task", ...c.roles.map((_, i) => roleLabel(c, i))]];
+    for (const { t, i } of usedTasks(c)) rows.push([taskLabel(c, i), ...t.cells]);
+    return rows.map((r) => r.map(csvCell).join(",")).join("\r\n") + "\r\n";
+  }
+
+  function csvCell(v) {
+    let s = String(v);
+    // A leading =, +, - or @ would run as a formula in a spreadsheet.
+    if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+    return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  }
+
+  function toMarkdown(chart) {
+    const c = normalize(chart);
+    const md = (s) => String(s).replace(/\|/g, "\\|").replace(/\r?\n/g, " ");
+    const lines = [];
+    if (c.name) lines.push(`## ${md(c.name)}`, "");
+    lines.push(`| Task | ${c.roles.map((_, i) => md(roleLabel(c, i))).join(" | ")} |`);
+    lines.push(`| --- | ${c.roles.map(() => ":-:").join(" | ")} |`);
+    for (const { t, i } of usedTasks(c)) lines.push(`| ${md(taskLabel(c, i))} | ${t.cells.join(" | ")} |`);
+    lines.push("", "R = Responsible, A = Accountable, C = Consulted, I = Informed");
+    return lines.join("\n") + "\n";
+  }
+
+  // ---------------------------------------------------------------------------
+  // Import from a spreadsheet or CSV
+
+  function parseDelimited(input) {
+    const s = String(input == null ? "" : input).replace(/^﻿/, "");
+    const first = s.split(/\r?\n/).find((l) => l.trim()) || "";
+    const delim = first.includes("\t") ? "\t" : first.split(";").length > first.split(",").length ? ";" : ",";
+    const rows = [];
+    let row = [];
+    let cell = "";
+    let quoted = false;
+    for (let i = 0; i < s.length; i++) {
+      const ch = s[i];
+      if (quoted) {
+        if (ch === '"' && s[i + 1] === '"') { cell += '"'; i++; }
+        else if (ch === '"') quoted = false;
+        else cell += ch;
+      } else if (ch === '"' && cell === "") quoted = true;
+      else if (ch === delim) { row.push(cell); cell = ""; }
+      else if (ch === "\n" || ch === "\r") {
+        if (ch === "\r" && s[i + 1] === "\n") i++;
+        row.push(cell); rows.push(row); row = []; cell = "";
+      } else cell += ch;
+    }
+    if (cell !== "" || row.length) { row.push(cell); rows.push(row); }
+    return rows.filter((r) => r.some((x) => x.trim() !== ""));
+  }
+
+  // The first row names the roles (its first cell is the task column).
+  // Returns { chart, notes } or { chart: null, notes } when nothing usable.
+  function importChart(input) {
+    const rows = parseDelimited(input);
+    const notes = [];
+    if (rows.length < 1) return { chart: null, notes: ["There was nothing to import."] };
+    const header = rows[0].map((x) => x.trim());
+    let roles = header.slice(1);
+    while (roles.length && !roles[roles.length - 1]) roles.pop();
+    if (!roles.length) return { chart: null, notes: ["The first row needs the roles, one per column after the task column."] };
+    if (roles.length > MAX_ROLES) {
+      notes.push(`Only the first ${MAX_ROLES} roles were kept.`);
+      roles = roles.slice(0, MAX_ROLES);
+    }
+    roles = roles.map((r, i) => r || `Role ${i + 1}`);
+    const tasks = [];
+    for (const r of rows.slice(1)) {
+      if (tasks.length >= MAX_TASKS) {
+        notes.push(`Only the first ${MAX_TASKS} tasks were kept.`);
+        break;
+      }
+      const name = (r[0] || "").trim();
+      const cells = roles.map((_, i) => {
+        const read = readCell(r[i + 1]);
+        if (read.note) notes.push(`${name || `Row ${tasks.length + 2}`}, ${roles[i]}: ${read.note}`);
+        return read.value;
+      });
+      if (r.length > roles.length + 1 && r.slice(roles.length + 1).some((x) => x.trim())) notes.push(`${name || `Row ${tasks.length + 2}`} has more cells than there are roles. The extra cells were left out.`);
+      tasks.push({ name, cells });
+    }
+    if (!tasks.length) notes.push("No task rows were found under the header row.");
+    return { chart: normalize({ name: "", roles, tasks }), notes };
+  }
+
+  // ---------------------------------------------------------------------------
+  // Saving in this browser. The storage object is passed in, and every call
+  // is wrapped in try/catch: storage can be missing, full or blocked.
+
+  function openStorage(win) {
+    try {
+      return (win && win.localStorage) || null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function serializeWork(chart) {
+    return JSON.stringify({ version: STORAGE_VERSION, chart: normalize(chart) });
+  }
+
+  function parseWork(raw) {
+    if (typeof raw !== "string" || !raw) return null;
+    let data;
+    try {
+      data = JSON.parse(raw);
+    } catch (e) {
+      return null;
+    }
+    if (!isObject(data) || data.version !== STORAGE_VERSION || !isObject(data.chart)) return null;
+    if (!Array.isArray(data.chart.roles) || !Array.isArray(data.chart.tasks)) return null;
+    return normalize(data.chart);
+  }
+
+  function loadWork(storage) {
+    if (!storage) return null;
+    let raw;
+    try {
+      raw = storage.getItem(STORAGE_KEY);
+    } catch (e) {
+      return null;
+    }
+    if (raw === null || raw === undefined) return null;
+    const chart = parseWork(raw);
+    if (!chart) {
+      try {
+        storage.removeItem(STORAGE_KEY);
+      } catch (e) {
+        // Ignored either way.
+      }
+    }
+    return chart;
+  }
+
+  function saveWork(storage, chart) {
+    if (!storage) return false;
+    try {
+      storage.setItem(STORAGE_KEY, serializeWork(chart));
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function isBlankWork(chart) {
+    return JSON.stringify(normalize(chart)) === JSON.stringify(normalize(blankChart()));
+  }
+
+  // A #sample=<id> link wins over saved work; then saved work; then the
+  // default sample as a worked example.
+  function startingPoint(hash, storage, samples, defaultId) {
+    const list = Array.isArray(samples) ? samples : [];
+    const linked = (String(hash || "").match(/^#sample=([\w-]+)$/) || [])[1];
+    const sample = linked && list.find((s) => s.id === linked);
+    if (sample) return { from: "link", chart: normalize(sample.chart), sampleId: sample.id };
+    const saved = loadWork(storage);
+    if (saved) return { from: isBlankWork(saved) ? "empty" : "saved", chart: saved, sampleId: null };
+    const example = list.find((s) => s.id === defaultId);
+    if (example) return { from: "example", chart: normalize(example.chart), sampleId: example.id };
+    return { from: "empty", chart: blankChart(), sampleId: null };
+  }
+
+  // ---------------------------------------------------------------------------
+  // Helpers
+
+  function text(v) {
+    return String(v == null ? "" : v).replace(/\s+/g, " ").trim().slice(0, 200);
+  }
+
+  function isObject(x) {
+    return x !== null && typeof x === "object" && !Array.isArray(x);
+  }
+
+  function swap(list, i, j) {
+    [list[i], list[j]] = [list[j], list[i]];
+  }
+
+  function joinList(items) {
+    return items.length <= 1 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
+  }
+
+  function count(n, word) {
+    return `${n} ${word}${n === 1 ? "" : "s"}`;
+  }
+
+  return {
+    LETTERS, CYCLE, MEANING, DEFAULTS, MAX_ROLES, MAX_TASKS, STORAGE_KEY, STORAGE_VERSION,
+    blankChart, letter, readCell, cycle, normalize,
+    addRole, removeRole, moveRole, addTask, removeTask, moveTask, setCell,
+    isUsed, taskLabel, roleLabel, check, roleSummary, summaryLine,
+    toCSV, toMarkdown, parseDelimited, importChart,
+    openStorage, serializeWork, parseWork, loadWork, saveWork, isBlankWork, startingPoint,
+    joinList,
+  };
+});

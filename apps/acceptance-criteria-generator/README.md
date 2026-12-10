@@ -1,0 +1,65 @@
+# Acceptance Criteria Generator
+
+Turn a user story and plain-language rules into Given/When/Then acceptance criteria.
+
+Write a [user story](https://avinashba.com/glossary/user-story/) (As a, I want, So that) and its rules, one per line, in plain words. Acceptance Criteria Generator writes a first draft of the [acceptance criteria](https://avinashba.com/glossary/acceptance-criteria/):
+
+- **Happy path**: one scenario where everything is right.
+- **Limits**: a rule with a number, such as "orders over $500 need approval" or "at least 8 characters", gets three tests: just under, exactly at and just over the limit. Money uses a one-cent step.
+- **Dates**: a rule about the past or the future gets yesterday, tomorrow, and a "check with the team" scenario for today.
+- **Required details**: "the email address is required" gets an empty test and a spaces-only test.
+- **If and when**: "if the customer is new, send a welcome email" gets a test for each side.
+- **Edge cases**: missing or badly formatted details, and sending twice by mistake.
+- **Vague words** such as fast, easy and user-friendly are flagged, with a suggestion for each.
+- **Step checks**: each scenario is checked for a Given, a When and a Then, in that order.
+
+You can edit, delete, move and add scenarios, then export Markdown, Gherkin (`.feature`) or CSV.
+
+It's rule-based, not AI: it reads your rules with simple patterns, so it never makes up rules you didn't write. Always read the draft and fix the wording.
+
+## Your data never leaves your computer
+
+Acceptance Criteria Generator is one static web page with no server behind it.
+
+- The page sets a Content Security Policy with `connect-src 'none'` and `form-action 'none'`, so your browser blocks every network request it might try to make. The policy is at the top of [`index.html`](index.html).
+- There are no dependencies, no analytics and no build step. What you read in `src/` is exactly what runs.
+- It works offline. Download this repository and open `apps/acceptance-criteria-generator/index.html`.
+- Your work is saved only in this browser's own storage, so a refresh doesn't lose it. It never leaves your computer. On a shared computer, press Start over when you're done.
+
+## Use it
+
+- Online: https://avinashba.com/apps/acceptance-criteria-generator/
+- Offline: download the repository (Code, then Download ZIP) and open `apps/acceptance-criteria-generator/index.html`.
+- The first time you open it, it shows the `online-order` sample as a worked example. Press Start over to clear it.
+- After that, it opens with your work, saved in this browser under the key `avinashba.acceptance-criteria-generator.v1`.
+- Link straight to a sample with `#sample=<id>`. The ids are `online-order` and `password-reset`, defined in [`src/samples.js`](src/samples.js). A sample link leaves your saved work alone until you change something.
+
+## Develop
+
+No install needed. Node.js 18 or later runs the tests and a local server:
+
+```
+node --test
+node scripts/serve.mjs
+```
+
+| File | What it does |
+| --- | --- |
+| `src/criteria.js` | Reading rules, generating scenarios, vague words, step checks and the exports. Pure functions with no DOM. |
+| `src/samples.js` | Made-up sample stories |
+| `src/storage.js` | Saving in this browser, and choosing what the page opens with |
+| `src/app.js` | The page. It builds everything with DOM methods, never `innerHTML`. |
+| `styles.css` | The page's styles, light theme only |
+| `test/criteria.test.js` | Tests for `src/criteria.js`, the samples and the page |
+| `test/storage.test.js` | Tests for `src/storage.js`, including blocked or full storage |
+| `scripts/serve.mjs` | A small local server for development, on port 4321 by default |
+
+Contributions are welcome. Please keep the logic in `src/criteria.js` and add a test for each change.
+
+## About the samples
+
+The samples are made up. Their amounts and limits only illustrate how acceptance criteria work.
+
+## License
+
+[MIT](LICENSE)

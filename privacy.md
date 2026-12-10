@@ -65,10 +65,29 @@ The site is hosted on GitHub Pages. Like most web hosts, GitHub keeps technical 
 This site doesn't use analytics, advertising or tracking cookies. If that changes, this page will list each service and what it does.
 {%- endif %}
 
+## Advertising and cookies
+
+{% if uses_adsense -%}
+Some pages show ads from Google AdSense, which pays for the time that goes into the articles and tools.
+
+- Google and its partners use cookies to show ads, to measure how ads perform, and to limit how often you see the same ad. Ads can be based on your visits to this and other websites.
+- If you're in the European Economic Area, the UK or Switzerland, you're asked for your consent before any of these cookies are used, and you can change your choice at any time through the "Privacy and cookie settings" link that appears on the page.
+- You can turn off personalized ads in [Google's Ad Settings](https://adssettings.google.com), or opt out of many ad networks at [aboutads.info](https://www.aboutads.info/choices/) and, in Europe, [youronlinechoices.eu](https://www.youronlinechoices.eu/).
+- [How Google uses information from sites that use its services](https://policies.google.com/technologies/partner-sites)
+{%- else -%}
+The site doesn't show ads at the moment. If ads are added, they'll come from Google AdSense, this section will explain the cookies they use, and visitors in Europe and the UK will be asked for their consent first.
+{%- endif %}
+
+Ads never appear on the free tools, which run entirely in your browser.
+
+## The free tools
+
+The [free tools]({{ '/tools/' | relative_url }}) run in your browser and don't send what you type anywhere. Most of them save your work in your browser's own storage on your device, so it's still there next time. Nothing in that storage reaches this site or anyone else, and "Start over" in each tool clears it.
+
 ## Links to other sites
 
 Posts link to other websites, such as LinkedIn. Those sites have their own privacy policies.
 
 ## Contact
 
-For questions about this page, contact {{ site.author.name }} on [LinkedIn]({{ site.linkedin }}).
+For questions about this page, see the [contact page]({{ '/contact/' | relative_url }}).

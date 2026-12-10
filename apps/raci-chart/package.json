@@ -1,0 +1,11 @@
+{
+  "name": "raci-chart",
+  "version": "0.1.0",
+  "description": "Make a RACI chart of who is Responsible, Accountable, Consulted and Informed, and check it for missing owners and overloaded roles.",
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "test": "node --test",
+    "start": "node scripts/serve.mjs"
+  }
+}

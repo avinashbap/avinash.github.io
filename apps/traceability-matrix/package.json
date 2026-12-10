@@ -1,0 +1,11 @@
+{
+  "name": "traceability-matrix",
+  "version": "0.1.0",
+  "description": "Link requirements to user stories and tests, and find the requirements with no story, no test, and the work that traces to nothing.",
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "test": "node --test",
+    "start": "node scripts/serve.mjs"
+  }
+}
