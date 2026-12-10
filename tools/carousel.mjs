@@ -284,6 +284,11 @@ function page(title, slides, theme) {
       linear-gradient(140deg, rgba(14, 124, 134, 0.55), rgba(255, 255, 255, 0.9) 40%, rgba(53, 103, 184, 0.6)) border-box;
   }
   .theme-blue .node--test { border-color: #0E7C86; background: #E8F5F6; }
+  /* No ruled notebook lines in this theme: in the PDF they can land on the text. */
+  .theme-blue .ruled { background-image: none; }
+  /* No highlighter either: the PDF draws a hairline at its edge. Bold text is blue instead. */
+  .theme-blue strong { background: none; color: var(--link); }
+  .theme-blue .slide__body h2 { padding-bottom: 18px; border-bottom: 3px solid var(--tag); }
   .closing__url { font-family: var(--sans); color: var(--link); }
   .closing__question { font-style: italic; }
   .card__foot {
