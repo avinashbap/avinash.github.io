@@ -131,3 +131,50 @@ test("sample work is a copy, so editing it can't change a sample", () => {
   w.story.asA = "changed";
   assert.equal(SAMPLES[0].story.asA, "customer");
 });
+
+// ---------------------------------------------------------------------------
+// The backup made when an example becomes the work
+
+test("the backup key sits next to the work's key", () => {
+  assert.equal(S.BACKUP_KEY, `${KEY}.backup`);
+});
+
+test("savedWork returns saved work only when it isn't blank", () => {
+  const storage = memoryStorage();
+  assert.equal(S.savedWork(storage), null);
+  S.saveWork(storage, C.blankWork());
+  assert.equal(S.savedWork(storage), null);
+  S.saveWork(storage, myWork());
+  assert.deepEqual(S.savedWork(storage), C.normalize(myWork()));
+  assert.equal(S.savedWork(null), null);
+});
+
+test("keepBackup copies the saved work to the backup key and returns it", () => {
+  const storage = memoryStorage();
+  S.saveWork(storage, myWork());
+  const before = storage.data.get(KEY);
+  const kept = S.keepBackup(storage);
+  assert.deepEqual(kept, C.normalize(myWork()));
+  assert.equal(storage.data.get(`${KEY}.backup`), before);
+  assert.equal(storage.data.get(KEY), before, "the work itself is left alone");
+  assert.equal(S.parseWork(storage.data.get(`${KEY}.backup`)).story.asA, "shopper");
+});
+
+test("keepBackup does nothing when there is no saved work, or only blank work", () => {
+  const empty = memoryStorage();
+  assert.equal(S.keepBackup(empty), null);
+  assert.equal(empty.data.has(`${KEY}.backup`), false);
+  const blank = memoryStorage();
+  S.saveWork(blank, C.blankWork());
+  assert.equal(S.keepBackup(blank), null);
+  assert.equal(blank.data.has(`${KEY}.backup`), false);
+});
+
+test("keepBackup never throws, and still returns the work when the copy can't be stored", () => {
+  assert.equal(S.keepBackup(null), null);
+  assert.equal(S.keepBackup(blockedStorage()), null);
+  const full = memoryStorage();
+  S.saveWork(full, myWork());
+  full.setItem = () => { throw new Error("QuotaExceededError"); };
+  assert.equal(S.keepBackup(full).story.asA, "shopper");
+});

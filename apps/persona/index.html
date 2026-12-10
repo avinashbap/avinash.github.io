@@ -57,7 +57,7 @@
     <ol class="how-to" aria-label="How to use it">
       <li><strong>Describe each persona.</strong> Give it a short name, a role, goals, frustrations and what it's based on. Type one item per line.</li>
       <li><strong>Fill in the empathy map.</strong> Note what the person says, thinks, does and feels, plus their pains and gains.</li>
-      <li><strong>Fix what the checks find.</strong> Then copy or download the personas, or print one per page.</li>
+      <li><strong>Fix what the checks find.</strong> Each check has a Go to button that takes you to the field. Then copy or download the personas, or print one per page.</li>
     </ol>
     <p class="privacy" id="privacy">
       <strong>Your data stays on your computer.</strong>
@@ -70,6 +70,7 @@
 <main class="wrap">
   <div class="state-note" id="state-note" role="status">
     <p id="state-note-text">This is an example, so you can see how it works. Start over to clear it and use your own.</p>
+    <button type="button" id="state-note-back" hidden>Back to my work</button>
     <button type="button" id="state-note-reset">Start over</button>
   </div>
 
@@ -79,6 +80,7 @@
       <option value="">Try a sample…</option>
     </select>
     <button type="button" id="start-over">Start over</button>
+    <button type="button" id="undo" disabled>Undo</button>
   </div>
 
   <p id="status" class="status" aria-live="polite"></p>
@@ -171,6 +173,7 @@
         <option value="csv">CSV for Excel</option>
       </select>
       <button type="button" id="copy">Copy</button>
+      <button type="button" id="copy-formatted">Copy formatted</button>
       <button type="button" id="download">Download</button>
       <button type="button" id="print">Print</button>
     </div>

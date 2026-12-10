@@ -70,6 +70,7 @@
 <main class="wrap">
   <div class="state-note" id="state-note" role="status">
     <p id="state-note-text">This is an example, so you can see how it works. Start over to clear it and use your own.</p>
+    <button type="button" id="state-note-back" hidden>Back to my work</button>
     <button type="button" id="state-note-reset">Start over</button>
   </div>
 
@@ -79,13 +80,14 @@
       <option value="">Try a sample…</option>
     </select>
     <button type="button" id="start-over">Start over</button>
+    <button type="button" id="undo" disabled>Undo</button>
   </div>
 
   <p id="status" class="status" aria-live="polite"></p>
 
   <section class="block" aria-labelledby="meeting-title">
     <h2 id="meeting-title"><span class="step">1</span> Meeting</h2>
-    <div class="meeting-grid">
+    <div class="meeting-grid" id="meeting-fields">
       <div class="field meeting-name">
         <label for="title">What is the meeting about?</label>
         <input type="text" id="title" autocomplete="off" placeholder="For example: how appointments are booked">
@@ -101,6 +103,14 @@
       <div class="field">
         <label for="minutes">Length in minutes</label>
         <input type="number" id="minutes" min="5" max="480" step="5" inputmode="numeric">
+      </div>
+      <div class="field meeting-people">
+        <label for="attendees">Who will be there <span class="optional">(optional)</span></label>
+        <input type="text" id="attendees" autocomplete="off" placeholder="For example: returns team lead, two customer service advisers">
+      </div>
+      <div class="field meeting-date">
+        <label for="date">Date <span class="optional">(optional)</span></label>
+        <input type="date" id="date">
       </div>
     </div>
     <p class="hint" id="meeting-hint"></p>
@@ -134,7 +144,7 @@
       <p id="agenda-status" class="check-status" aria-live="polite"></p>
     </div>
     <p class="print-meta" id="print-meta"></p>
-    <p class="hint" id="agenda-hint">Ask the questions in this order. Type the answers in the notes box under each one; they're saved as you type.</p>
+    <p class="hint" id="agenda-hint">Ask the questions in this order. Reword any question to suit the people in the room; clear a bank question to get its first wording back. Type the answers in the notes box under each one; they're saved as you type.</p>
     <p id="missing" class="missing" hidden></p>
     <ol id="agenda" class="agenda"></ol>
     <p id="agenda-empty" class="empty" hidden>No questions yet. Add some from the bank, press Add suggested questions, or write your own below.</p>
@@ -159,7 +169,7 @@
 
   <section class="block" aria-labelledby="export-title">
     <h2 id="export-title"><span class="step">4</span> Export</h2>
-    <p class="hint">Markdown gives an agenda with space for the answers. CSV opens in a spreadsheet with one row per question. Print gives a clean page with the agenda and your notes.</p>
+    <p class="hint">Markdown gives an agenda with space for the answers. CSV opens in a spreadsheet with one row per question. Copy formatted keeps the headings, lists or table when you paste into Word, Outlook, Confluence, Jira or Teams. Print gives a clean page with the agenda and your notes.</p>
     <div class="toolbar export-tools">
       <label for="format">Format</label>
       <select id="format">
@@ -167,6 +177,7 @@
         <option value="csv">CSV for Excel</option>
       </select>
       <button type="button" id="copy">Copy</button>
+      <button type="button" id="copy-formatted">Copy formatted</button>
       <button type="button" id="download">Download</button>
       <button type="button" id="print">Print</button>
     </div>

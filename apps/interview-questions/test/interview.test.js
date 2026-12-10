@@ -1,6 +1,8 @@
 // Run with: node --test
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
 const Q = require("../src/interview.js");
 const { QUESTIONS } = require("../src/questions.js");
 const { SAMPLES } = require("../src/samples.js");
@@ -213,12 +215,48 @@ test("removeItem removes one and ignores a bad index", () => {
   assert.equal(Q.removeItem(a, 5).items.length, 2);
 });
 
-test("setNotes keeps line breaks and setText rewords only your own questions", () => {
+test("setNotes keeps line breaks and setText rewords your own questions", () => {
   let a = Q.addCustom(withItems("goals-1"), "Mine?");
   a = Q.setNotes(a, 0, "line one\r\nline two");
   assert.equal(a.items[0].notes, "line one\nline two");
-  assert.equal(Q.setText(a, 0, "Changed").items[0].text, QUESTIONS[0].text);
   assert.equal(Q.setText(a, 1, "Changed?").items[1].text, "Changed?");
+  assert.equal(Q.isEdited(Q.setText(a, 1, "Changed?").items[1]), false);
+});
+
+// Bug: questions from the bank could not be reworded.
+test("setText rewords a bank question, keeps its id and topic, and marks it edited", () => {
+  const a = Q.setText(withItems("goals-1", "rules-2"), 1, "  Which rules  matter most here? ");
+  assert.deepEqual(a.items[1], { qid: "rules-2", topic: "rules", text: "Which rules matter most here?", notes: "", edited: true });
+  assert.equal(Q.isEdited(a.items[1]), true);
+  assert.equal(Q.isEdited(a.items[0]), false);
+  assert.equal(Q.hasQuestion(a, "rules-2"), true, "the bank still shows it as added");
+  assert.equal(Q.stats(a).topics.includes("rules"), true, "it still covers its topic");
+});
+
+test("clearing a reworded bank question, or typing its wording again, brings back the bank's wording", () => {
+  const bankText = QUESTIONS.find((q) => q.id === "rules-2").text;
+  const a = Q.setText(withItems("rules-2"), 0, "Reworded?");
+  for (const back of [Q.setText(a, 0, "   "), Q.setText(a, 0, bankText)]) {
+    assert.equal(back.items[0].text, bankText);
+    assert.equal("edited" in back.items[0], false);
+  }
+  assert.equal(Q.setText(a, 5, "x").items.length, 1, "a bad index changes nothing");
+});
+
+test("a reworded bank question survives normalize and saving", () => {
+  const a = Q.setText(withItems("data-2"), 0, "What data do you key in twice?");
+  assert.deepEqual(Q.normalize(JSON.parse(JSON.stringify(a))), a);
+  assert.equal(Q.normalize({ items: [{ qid: "data-2", text: "Mine?", edited: true }] }).items[0].text, "Mine?");
+  // Without the flag, the text comes from the bank as before.
+  assert.equal(Q.normalize({ items: [{ qid: "data-2", text: "Mine?" }] }).items[0].text, QUESTIONS.find((q) => q.id === "data-2").text);
+});
+
+test("exports mark a reworded bank question as edited", () => {
+  const a = Q.setText(withItems("goals-1"), 0, "Reworded *goal*?");
+  assert.match(Q.toMarkdown(a), /### 1\. Reworded \\\*goal\\\*\?\n\n_Goals and success \(edited\)_/);
+  assert.match(Q.toCSV(a), /\r\n1,Goals and success,Reworded \*goal\*\?,Question bank \(edited\),\r\n$/);
+  assert.equal(Q.itemTag(a.items[0]), "Goals and success (edited)");
+  assert.equal(Q.itemSource(withItems("goals-1").items[0]), "Question bank");
 });
 
 test("clearNotes empties every note and keeps the questions", () => {
@@ -239,7 +277,7 @@ test("an agenda holds at most MAX_ITEMS questions", () => {
 
 test("normalize fixes bad fields", () => {
   const a = Q.normalize({ title: "  A   b ", meeting: "party", audience: "X", minutes: "abc", topics: ["rules", "zzz", "goals"], items: "no" });
-  assert.deepEqual(a, { title: "A b", meeting: "kickoff", audience: "S", minutes: 60, topics: ["goals", "rules"], items: [] });
+  assert.deepEqual(a, { title: "A b", meeting: "kickoff", audience: "S", minutes: 60, date: "", attendees: "", topics: ["goals", "rules"], items: [] });
   assert.deepEqual(Q.normalize(null), Q.blankAgenda());
 });
 
@@ -305,6 +343,36 @@ test("Markdown marks your own questions and escapes Markdown characters", () => 
   assert.match(md, /_Your own question, Data_/);
 });
 
+// Bug: the Markdown agenda's Date and People there lines were always empty.
+test("Date and People there are kept and fill the Markdown agenda", () => {
+  const a = Q.normalize({ title: "T", date: "2026-03-01", attendees: "  Returns lead,   two advisers ", items: [{ qid: "goals-1" }] });
+  assert.equal(a.date, "2026-03-01");
+  assert.equal(a.attendees, "Returns lead, two advisers");
+  const md = Q.toMarkdown(a);
+  assert.match(md, /- \*\*Date:\*\* 1 March 2026\n/);
+  assert.match(md, /- \*\*People there:\*\* Returns lead, two advisers\n/);
+  // Still blank lines to fill in when they're empty, and Markdown is escaped.
+  assert.match(Q.toMarkdown({}), /- \*\*Date:\*\* \n- \*\*People there:\*\* \n/);
+  assert.match(Q.toMarkdown({ attendees: "*Sam* <lead>" }), /People there:\*\* \\\*Sam\\\* \\<lead\\>/);
+});
+
+test("normalizeDate keeps real dates only and formatDate reads well", () => {
+  assert.equal(Q.normalizeDate("2026-12-10"), "2026-12-10");
+  for (const bad of ["2026-02-30", "10/12/2026", "2026-13-01", "", null, "tomorrow"]) assert.equal(Q.normalizeDate(bad), "", String(bad));
+  assert.equal(Q.formatDate("2026-12-10"), "10 December 2026");
+  assert.equal(Q.formatDate("nope"), "");
+  assert.equal(Q.blankAgenda().date, "");
+  assert.equal(Q.blankAgenda().attendees, "");
+});
+
+// Bug: the printed copy lagged behind the agenda. Its heading line now comes
+// from the agenda each time it's drawn.
+test("printMeta gives the printed heading line, with date and people when known", () => {
+  assert.equal(Q.printMeta(Q.blankAgenda()), "Untitled meeting · Kickoff · Sponsor · 60 minutes");
+  assert.equal(Q.printMeta({ title: "T", meeting: "review", audience: "", minutes: 30, date: "2026-03-01", attendees: "Sam, Lee" }),
+    "T · Review · Anyone · 30 minutes · 1 March 2026 · People there: Sam, Lee");
+});
+
 test("Markdown for an empty agenda uses a default title", () => {
   const md = Q.toMarkdown({ meeting: "review" });
   assert.match(md, /^# Review questions/);
@@ -348,4 +416,89 @@ test("each sample exports without problems", () => {
     assert.ok(Q.toMarkdown(s.agenda).length > 200);
     assert.ok(Q.toCSV(s.agenda).split("\r\n").length > 3);
   }
+});
+
+// ---------------------------------------------------------------------------
+// Copy formatted
+
+const nasty = `<script>alert("x")</script> & 'quotes'`;
+
+test("escapeHTML escapes the five special characters", () => {
+  assert.equal(Q.escapeHTML(`<a href="x">Tom & 'Jerry'</a>`), "&lt;a href=&quot;x&quot;&gt;Tom &amp; &#39;Jerry&#39;&lt;/a&gt;");
+  assert.equal(Q.escapeHTML(null), "");
+  assert.equal(Q.escapeHTML(5), "5");
+});
+
+test("toHTML gives a heading, the meeting details and a numbered list with answers", () => {
+  const a = sample("returns-workshop");
+  const html = Q.toHTML(a);
+  assert.match(html, /^<h2>Returns process workshop<\/h2>\n<p><strong>Meeting:<\/strong> Requirements workshop<br><strong>Audience:<\/strong> Subject matter expert<br>/);
+  assert.match(html, /<strong>Date:<\/strong> <br><strong>People there:<\/strong> /);
+  assert.equal((html.match(/<li><strong>/g) || []).length, a.items.length);
+  assert.match(html, /<ol>\n<li><strong>What starts the process\? What tells you it&#39;s time to begin\?<\/strong><br><em>Current process<\/em><br><strong>Answer:<\/strong> A customer asks/);
+  assert.match(html, /<h3>Actions and follow-ups<\/h3>/);
+  assert.doesNotMatch(html, /\*\*|###|<script/);
+});
+
+test("toHTML escapes everything typed into the page", () => {
+  let a = Q.addCustom({ title: nasty, attendees: nasty }, nasty, "data");
+  a = Q.setNotes(a, 0, `${nasty}\nsecond line`);
+  const html = Q.toHTML(a);
+  assert.doesNotMatch(html, /<script|alert\("x"\)|'quotes'/);
+  assert.match(html, /&lt;script&gt;alert\(&quot;x&quot;\)&lt;\/script&gt; &amp; &#39;quotes&#39;/);
+  assert.match(html, /<br>second line<\/li>/);
+  assert.match(Q.toHTML({}), /<p><em>No questions yet\.<\/em><\/p>$/);
+});
+
+test("toPlainText reads as plain text, with no Markdown or HTML", () => {
+  const text = Q.toPlainText(sample("returns-workshop"));
+  assert.match(text, /^Returns process workshop\nMeeting: Requirements workshop\nAudience: Subject matter expert\nLength: 90 minutes\nDate:\n/);
+  assert.match(text, /\n1\. What starts the process\? What tells you it's time to begin\?\n   Current process\n   Answer: A customer asks/);
+  assert.doesNotMatch(text, /\*\*|#|<[a-z]/);
+});
+
+test("toTableHTML is a bordered table with a header row and one row per question", () => {
+  const a = Q.setNotes(Q.addCustom(withItems("goals-1"), nasty), 1, "one\ntwo");
+  const html = Q.toTableHTML(a);
+  assert.match(html, /^<table style="border-collapse:collapse">\n<thead><tr>/);
+  assert.equal((html.match(/<th /g) || []).length, 5);
+  assert.equal((html.match(/<tr>/g) || []).length, 3);
+  assert.match(html, /border:1px solid/);
+  assert.match(html, /<td [^>]*>one<br>two<\/td>/);
+  assert.doesNotMatch(html, /<script/);
+  assert.match(html, /&lt;script&gt;/);
+});
+
+test("toTSV gives tab-separated rows for Excel, with no BOM", () => {
+  const a = Q.setNotes(Q.addCustom(withItems("goals-1"), "=SUM(A1)"), 0, "a\tb\nc");
+  const lines = Q.toTSV(a).split("\r\n");
+  assert.equal(lines[0], "No\tTopic\tQuestion\tSource\tNotes or answer");
+  assert.equal(lines[1].split("\t").length, 5);
+  assert.equal(lines[1].split("\t")[4], "a b c");
+  assert.equal(lines[2], "2\t\t'=SUM(A1)\tYour own\t");
+  assert.notEqual(Q.toTSV(a).charCodeAt(0), 0xfeff);
+});
+
+// ---------------------------------------------------------------------------
+// The page
+
+const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
+const app = fs.readFileSync(path.join(__dirname, "..", "src", "app.js"), "utf8");
+
+test("the page keeps the strict policy and has no inline scripts or styles", () => {
+  assert.match(html, /default-src 'none'; script-src 'self'; style-src 'self'/);
+  assert.doesNotMatch(html, /\sstyle="|<style/);
+  assert.doesNotMatch(app, /\.innerHTML|insertAdjacentHTML|fetch\(|XMLHttpRequest/);
+});
+
+test("the page has Undo, Back to my work, Copy formatted and the date and people fields", () => {
+  assert.match(html, /<button type="button" id="undo" disabled>Undo<\/button>/);
+  assert.match(html, /<button type="button" id="state-note-back" hidden>Back to my work<\/button>/);
+  assert.match(html, /<button type="button" id="copy-formatted">Copy formatted<\/button>/);
+  assert.match(html, /<label for="date">/);
+  assert.match(html, /<label for="attendees">/);
+});
+
+test("the CSV download starts with a byte-order mark for Excel", () => {
+  assert.match(app, /"\\uFEFF" \+ \$\("export"\)\.value\], \{ type: "text\/csv;charset=utf-8" \}/);
 });

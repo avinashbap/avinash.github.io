@@ -9,8 +9,10 @@
  * is never lost.
  *
  * Every change is saved in this browser's own storage shortly after it's
- * made. A first visit opens a sample as a worked example, which isn't saved
- * until it's changed.
+ * made. A sample, whether picked, linked to or shown on a first visit, is
+ * never saved by itself: the saved work stays as it was until the sample
+ * is changed, and then it's kept as a backup and on the Undo list.
+ * Anything that throws lines away can be undone with the Undo button.
  */
 (function () {
   "use strict";
@@ -21,68 +23,145 @@
   const SAVE_DELAY = 400;
   const NOTE = {
     example: "This is an example, so you can see how it works. Start over to clear it and use your own.",
+    exampleSaved: "This is an example, so you can see how it works. Your own notes are still saved in this browser.",
     saved: "Your work from last time is back. It's saved only in this browser, on this computer.",
-  };
-  const FORMATS = {
-    md: { make: N.toMarkdown, ext: "md", type: "text/markdown" },
-    txt: { make: N.toPlainText, ext: "txt", type: "text/plain" },
-    html: { make: N.toHTML, ext: "html", type: "text/plain" },
-    csv: { make: N.toCSV, ext: "csv", type: "text/csv" },
   };
 
   let work = N.blankWork();
   let saveTimer = null;
   let statusTimer = null;
+  let sampleShowing = false;   // a sample is on screen and hasn't been changed
+  let keptNote = false;        // the next message should say the earlier work was kept
   const storage = N.openStorage(window);
+  const undoStack = [];
 
   // ---------------------------------------------------------------------------
   // Toolbar
 
   for (const s of N.SAMPLES) $("sample").append(h("option", { value: s.id }, s.label));
 
+  // A sample is named in the address (#sample=<id>) and isn't saved, so the
+  // work saved in this browser stays as it was until the sample is changed.
   $("sample").addEventListener("change", (e) => {
     const s = N.SAMPLES.find((x) => x.id === e.target.value);
     e.target.value = "";
     if (!s) return;
     flushSave();
-    hideNote();
-    load(N.fromSample(s));
-    $("paste").value = s.input;
+    const had = hasWork();
+    if (had) pushUndo(`loading the sample “${s.label}”`, sampleShowing);
+    showSample(s);
     history.replaceState(null, "", `#sample=${s.id}`);
-    say(`Loaded the sample “${s.label}”. It's made up. Your own notes come back if you reload without the sample link.`);
+    say(`Loaded the sample “${s.label}”. It's made up.${N.savedWork(storage) ? " Your own notes are still saved: Back to my work brings them back." : had ? " Undo brings back what you had." : ""}`);
   });
 
   $("start-over").addEventListener("click", startOver);
   $("state-note-reset").addEventListener("click", startOver);
+  $("state-note-back").addEventListener("click", backToMyWork);
 
+  // Back to an empty list, saved at once, so a reload shows the empty list
+  // and not the example. Undo brings the old lines back while the tab is open.
   function startOver() {
+    const had = hasWork() || $("paste").value.trim() !== "";
+    if (had) record("starting over");
     load(N.blankWork());
     $("paste").value = "";
     history.replaceState(null, "", location.pathname + location.search);
     hideNote();
     saveNow();
-    say("Started over with an empty list.");
+    fillDate();
+    say(`Started over with an empty list.${had ? " Undo brings back the old one." : ""}`);
     $("paste").focus();
   }
 
-  $("read").addEventListener("click", () => {
+  function backToMyWork() {
+    const saved = N.savedWork(storage);
+    if (!saved) return hideNote();
+    sampleShowing = false;
+    load(saved);
+    $("paste").value = "";
+    history.replaceState(null, "", location.pathname + location.search);
+    hideNote();
+    say("Your own notes are back.", "ok");
+    $("lines-title").focus();
+  }
+
+  $("undo").addEventListener("click", () => {
+    const last = undoStack.pop();
+    $("undo").disabled = !undoStack.length;
+    if (!last) return;
+    if (last.sample) {
+      // The sample that was showing comes back as a sample, unsaved.
+      clearTimeout(saveTimer);
+      saveTimer = null;
+      load(JSON.parse(last.json));
+      sampleShowing = true;
+      history.replaceState(null, "", location.pathname + location.search);
+      showSampleNote();
+    } else {
+      sampleShowing = false;
+      load(JSON.parse(last.json));
+      changed();
+    }
+    say(last.done || `Undid ${last.label}.`);
+  });
+
+  $("read").addEventListener("click", () => readItems(false));
+  $("add-new").addEventListener("click", () => readItems(true));
+
+  // Make the notes replaces the lines; Add new items keeps them and adds
+  // only the items that aren't there yet.
+  function readItems(addOnly) {
     const out = N.parseInput($("paste").value, work);
     showNotes(out.notes);
     if (!out.items.length) return say(out.notes[0] || "Nothing to read.", "warn");
+    if (addOnly && work.items.length) {
+      const res = N.addNewItems(work, out.items);
+      if (!res.added) {
+        const why = res.duplicates ? `All ${N.count(res.duplicates, "item")} are already in the list.` : `A release can have up to ${N.MAX_ITEMS} lines.`;
+        return say(`Nothing new to add. ${why}`, "warn");
+      }
+      record(`adding ${N.count(res.added, "item")}`);
+      load(res.work, true);
+      changed();
+      const skipped = [res.duplicates && `skipped ${N.count(res.duplicates, "item")} already in the list`, res.over && `left out ${res.over} over the limit of ${N.MAX_ITEMS}`].filter(Boolean);
+      say(`Added ${N.count(res.added, "new item")}${skipped.length ? `, and ${N.joinList(skipped)}` : ""}. Undo takes them out again.`, "ok");
+      const first = $(`line-${res.work.items.length - res.added}`);
+      if (first) first.focus();
+      return;
+    }
+    const had = work.items.length > 0;
+    if (had) record("replacing the lines");
     const next = N.normalize(work);
     next.items = out.items;
-    load(next);
+    load(next, true);
     changed();
-    say(`Read ${N.count(out.items.length, "item")}. Check each line below.`, "ok");
+    say(`Read ${N.count(out.items.length, "item")}. Check each line below.${had ? " Undo brings back the lines you had." : ""}`, "ok");
     $("lines-title").focus();
-  });
+  }
 
+  // Notes such as "Skipped line 4" get a button that selects that line in
+  // the paste box.
   function showNotes(notes) {
     const list = $("import-notes");
-    list.replaceChildren(...notes.slice(0, 20).map((n) => h("li", null, n)));
+    list.replaceChildren(...notes.slice(0, 20).map((n) => {
+      const m = n.match(/^Skipped line (\d+)/);
+      return h("li", null, n, m ? " " : null, m ? h("button", { type: "button", class: "link", "data-line": m[1], "aria-label": `Go to line ${m[1]} of the pasted items` }, `Go to line ${m[1]}`) : null);
+    }));
     if (notes.length > 20) list.append(h("li", null, `And ${notes.length - 20} more.`));
     list.hidden = notes.length === 0;
   }
+
+  $("import-notes").addEventListener("click", (e) => {
+    const go = e.target.closest("button[data-line]");
+    if (!go) return;
+    const box = $("paste");
+    const lines = box.value.replace(/\r\n?/g, "\n").split("\n");
+    const n = Math.min(Number(go.dataset.line), lines.length) - 1;
+    const from = lines.slice(0, n).reduce((sum, l) => sum + l.length + 1, 0);
+    box.focus();
+    box.setSelectionRange(from, from + (lines[n] || "").length);
+    box.scrollIntoView({ block: "center" });
+  });
 
   // ---------------------------------------------------------------------------
   // Settings
@@ -137,6 +216,7 @@
       const input = h("input", { type: "text", id: `line-${i}`, class: "line-input", "data-i": i, autocomplete: "off", placeholder: "Write the line a reader will see", "aria-describedby": `flags-${i} orig-${i}` });
       input.value = it.text;
       const label = it.ref ? `line ${n} (${it.ref})` : `line ${n}`;
+      const group = N.LABEL[it.category];
       return h("li", { class: `line line--${it.category}`, "data-i": i },
         h("div", { class: "line__cat" },
           h("label", { for: `cat-${i}`, class: "visually-hidden" }, `Group for ${label}`), select),
@@ -146,8 +226,8 @@
           h("div", { class: "flags", id: `flags-${i}` })),
         h("div", { class: "row-actions" },
           button("↺", { "aria-label": `↺ Rewrite ${label} from the original`, title: "Rewrite from the original", "data-act": "reset", "data-i": i }, !it.original || !it.edited),
-          button("↑", { "aria-label": `↑ Move ${label} up`, title: "Move up", "data-act": "up", "data-i": i }, i === 0),
-          button("↓", { "aria-label": `↓ Move ${label} down`, title: "Move down", "data-act": "down", "data-i": i }, i === work.items.length - 1),
+          button("↑", { "aria-label": `↑ Move ${label} up within ${group}`, title: `Move up within ${group}`, "data-act": "up", "data-i": i }, N.moveTarget(work, i, -1) < 0),
+          button("↓", { "aria-label": `↓ Move ${label} down within ${group}`, title: `Move down within ${group}`, "data-act": "down", "data-i": i }, N.moveTarget(work, i, 1) < 0),
           button("×", { "aria-label": `× Remove ${label}`, title: "Remove this line", class: "delete", "data-act": "del", "data-i": i })));
     }));
     refresh();
@@ -168,9 +248,10 @@
     if (!select) return;
     const i = Number(select.dataset.i);
     work = N.setCategory(work, i, select.value);
-    $(`line-${i}`).value = work.items[i].text;
-    select.closest(".line").className = `line line--${work.items[i].category}`;
+    // The group decides which lines ↑ and ↓ move past, so redraw the list.
+    renderLines();
     edited();
+    $(`cat-${i}`).focus();
   });
 
   $("lines").addEventListener("click", (e) => {
@@ -179,27 +260,40 @@
     const i = Number(act.dataset.i);
     const kind = act.dataset.act;
     if (kind === "del") {
+      record(`removing line ${i + 1}`);
       work = N.removeItem(work, i);
       renderLines();
       edited();
-      say(`Removed line ${i + 1}.`);
+      say(`Removed line ${i + 1}. Undo brings it back.`);
       const next = $(`line-${Math.min(i, work.items.length - 1)}`);
       if (next) next.focus();
       else $("add-line").focus();
       return;
     }
     if (kind === "reset") {
+      record(`rewriting line ${i + 1}`);
       work = N.resetText(work, i);
       renderLines();
       edited();
-      say(`Line ${i + 1} is back to the rewritten original.`);
+      say(`Line ${i + 1} is back to the rewritten original. Undo brings back your edit.`);
       $(`line-${i}`).focus();
       return;
     }
-    work = N.moveItem(work, i, kind === "up" ? -1 : 1);
+    if (kind === "ok") {
+      record(`marking line ${i + 1} as not technical`);
+      work = N.markNotTechnical(work, i);
+      edited();
+      say(`Line ${i + 1} is no longer flagged as technical.`);
+      $(`line-${i}`).focus();
+      return;
+    }
+    const by = kind === "up" ? -1 : 1;
+    const j = N.moveTarget(work, i, by);
+    if (j < 0) return;
+    record(`moving line ${i + 1}`);
+    work = N.moveItem(work, i, by);
     renderLines();
     edited();
-    const j = i + (kind === "up" ? -1 : 1);
     const again = document.querySelector(`button[data-act="${kind}"][data-i="${j}"]`);
     if (again && !again.disabled) again.focus();
     else $(`line-${j}`).focus();
@@ -209,22 +303,40 @@
   // Flags, preview, export
 
   function refresh() {
+    const flagged = [];
     work.items.forEach((it, i) => {
       const box = $(`flags-${i}`);
       if (!box) return;
       const words = N.technicalFlags(it, work.audience);
       const parts = [];
-      if (words.length) parts.push(h("span", { class: "flag flag--warning" }, `Looks technical: ${words.join(", ")}`));
+      if (words.length) {
+        flagged.push(i);
+        parts.push(h("span", { class: "flag-row" },
+          h("span", { class: "flag flag--warning" }, `Looks technical: ${words.join(", ")}`),
+          h("button", { type: "button", class: "link small-link", "data-act": "ok", "data-i": i, "aria-label": `Not technical: stop flagging line ${i + 1}` }, "Not technical")));
+      }
       if (!it.text) parts.push(h("span", { class: "flag flag--info" }, "Empty, so it's left out"));
       if (it.category === "internal" && !N.sections(work).some((s) => s.category === "internal")) parts.push(h("span", { class: "flag flag--info" }, "Hidden from customers"));
       box.replaceChildren(...parts);
       box.closest(".line").classList.toggle("has-warning", words.length > 0);
     });
     $("check-status").textContent = N.summaryLine(work);
-    $("check-status").className = `check-status${work.items.length ? (N.counts(work).technical ? " check-status--warn" : " check-status--ok") : ""}`;
+    $("check-status").className = `check-status${work.items.length ? (flagged.length ? " check-status--warn" : " check-status--ok") : ""}`;
+    $("next-flag").hidden = flagged.length === 0;
     renderPreview();
     renderExport();
   }
+
+  // Goes to the next line flagged as technical, after the one being edited.
+  $("next-flag").addEventListener("click", () => {
+    const flagged = work.items.map((it, i) => (N.technicalFlags(it, work.audience).length ? i : -1)).filter((i) => i >= 0);
+    if (!flagged.length) return;
+    const now = document.activeElement && document.activeElement.classList.contains("line-input") ? Number(document.activeElement.dataset.i) : -1;
+    const i = flagged.find((x) => x > now) ?? flagged[0];
+    const input = $(`line-${i}`);
+    input.scrollIntoView({ block: "center" });
+    input.focus();
+  });
 
   function renderPreview() {
     const box = $("preview");
@@ -239,35 +351,75 @@
     box.replaceChildren(...parts);
   }
 
+  // The box shows what Copy copies. The download is made from the same
+  // notes by N.exportFile: a whole web page for HTML, and a CSV with a
+  // byte order mark for Excel.
+  const SHOW = { md: N.toMarkdown, txt: N.toPlainText, html: N.toHTML, csv: N.toCSV };
+
   function renderExport() {
-    $("export").value = FORMATS[$("format").value].make(work);
+    $("export").value = SHOW[$("format").value](work);
   }
 
   $("format").addEventListener("change", renderExport);
 
-  $("copy").addEventListener("click", () => {
-    const text = $("export").value;
-    const done = () => say("Copied.", "ok");
-    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, () => fallbackCopy(done));
-    else fallbackCopy(done);
+  $("copy").addEventListener("click", (e) => {
+    const btn = e.currentTarget;
+    copyText($("export").value, () => {
+      flash(btn);
+      say("Copied.", "ok");
+    });
   });
 
-  function fallbackCopy(done) {
-    $("export").select();
+  // Headings and bullets for Word, Outlook, Confluence, Jira and Teams,
+  // with plain text for anything else.
+  $("copy-formatted").addEventListener("click", (e) => {
+    const btn = e.currentTarget;
+    const html = N.toClipboardHTML(work);
+    const text = N.toClipboardText(work);
+    const plain = () => copyText(text, () => {
+      flash(btn);
+      say("Copied as plain text; your browser can't copy formatting.", "ok");
+    });
+    if (!window.ClipboardItem || !navigator.clipboard || !navigator.clipboard.write) return plain();
+    const item = new ClipboardItem({ "text/html": new Blob([html], { type: "text/html" }), "text/plain": new Blob([text], { type: "text/plain" }) });
+    navigator.clipboard.write([item]).then(() => {
+      flash(btn);
+      say("Copied with formatting. Paste it into Word, Outlook, Confluence, Jira or Teams.", "ok");
+    }, plain);
+  });
+
+  function copyText(text, done) {
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, () => fallbackCopy(text, done));
+    else fallbackCopy(text, done);
+  }
+
+  function fallbackCopy(text, done) {
+    const area = h("textarea", { class: "visually-hidden", "aria-hidden": "true" });
+    area.value = text;
+    document.body.append(area);
+    area.select();
     document.execCommand("copy");
+    area.remove();
     done();
   }
 
+  // The button says "Copied" for two seconds.
+  function flash(btn) {
+    if (!btn.dataset.label) btn.dataset.label = btn.textContent;
+    btn.textContent = "Copied";
+    clearTimeout(btn.flashTimer);
+    btn.flashTimer = setTimeout(() => (btn.textContent = btn.dataset.label), 2000);
+  }
+
   $("download").addEventListener("click", () => {
-    const f = FORMATS[$("format").value];
-    const blob = new Blob([$("export").value], { type: f.type });
-    const name = slug([work.title, work.version].join(" ")) || "release-notes";
-    const a = h("a", { href: URL.createObjectURL(blob), download: `${name}.${f.ext === "html" ? "html.txt" : f.ext}` });
+    const f = N.exportFile(work, $("format").value);
+    const blob = new Blob([f.text], { type: f.type });
+    const a = h("a", { href: URL.createObjectURL(blob), download: f.name });
     document.body.append(a);
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-    say("Downloaded.", "ok");
+    say(`Downloaded ${f.name}.`, "ok");
   });
 
   $("print").addEventListener("click", () => window.print());
@@ -275,14 +427,39 @@
   // ---------------------------------------------------------------------------
   // State
 
-  function load(next) {
+  // keepNotes leaves the import notes on screen after an import.
+  function load(next, keepNotes) {
     work = N.normalize(next);
     for (const id of ["title", "version", "date", "intro"]) $(id).value = work[id];
     document.querySelectorAll('input[name="audience"]').forEach((r) => (r.checked = r.value === work.audience));
     $("show-internal").checked = work.showInternal;
     $("you-can-now").checked = work.youCanNow;
-    showNotes([]);
+    if (!keepNotes) showNotes([]);
     renderLines();
+  }
+
+  // Shows a sample without saving it.
+  function showSample(s) {
+    load(N.fromSample(s));
+    $("paste").value = s.input;
+    sampleShowing = true;
+    showSampleNote();
+  }
+
+  function showSampleNote() {
+    const mine = Boolean(N.savedWork(storage));
+    showNote(mine ? NOTE.exampleSaved : NOTE.example);
+    $("state-note-back").hidden = !mine;
+  }
+
+  // An empty release date is today's, on screen. It's saved with the next change.
+  function fillDate() {
+    if (work.date) return;
+    const d = new Date();
+    const p = (n) => String(n).padStart(2, "0");
+    work.date = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+    $("date").value = work.date;
+    refresh();
   }
 
   function edited() {
@@ -290,11 +467,53 @@
     changed();
   }
 
+  // The notes have been changed by the user: hide the note, drop a sample
+  // link from the address (so a reload shows this work, not the sample)
+  // and save shortly. A changed sample becomes the user's work; the work
+  // saved before is kept as a backup and on the Undo list.
   function changed() {
+    const kept = adopt();
     hideNote();
     if (/^#sample=/.test(location.hash)) history.replaceState(null, "", location.pathname + location.search);
     clearTimeout(saveTimer);
     saveTimer = setTimeout(saveNow, SAVE_DELAY);
+    if (kept) {
+      keptNote = false;
+      say("This example is now your work. Your earlier work is kept: Undo brings it back.");
+    }
+  }
+
+  function adopt() {
+    if (!sampleShowing) return false;
+    sampleShowing = false;
+    const earlier = N.backupWork(storage);
+    if (!earlier) return false;
+    pushUndo("turning the example into your work", false, JSON.stringify(earlier), "Your earlier work is back.");
+    keptNote = true;
+    return true;
+  }
+
+  // Called just before a change made with a button, so Undo can go back to
+  // the notes as they are now.
+  function record(label) {
+    adopt();
+    pushUndo(label, false);
+  }
+
+  // Anything worth keeping on screen. The release date alone doesn't count,
+  // because an empty list gets today's date.
+  function hasWork() {
+    return !N.isBlankWork({ ...work, date: "" });
+  }
+
+  function pushUndo(label, sample, json, done) {
+    const snap = json || JSON.stringify(work);
+    const top = undoStack[undoStack.length - 1];
+    // The same notes twice in a row are one step, with the newer wording.
+    if (top && top.json === snap) return Object.assign(top, { label, sample: Boolean(sample), done });
+    undoStack.push({ label, json: snap, sample: Boolean(sample), done });
+    if (undoStack.length > 100) undoStack.shift();
+    $("undo").disabled = false;
   }
 
   function saveNow() {
@@ -311,6 +530,7 @@
 
   function showNote(text) {
     $("state-note-text").textContent = text;
+    $("state-note-back").hidden = true;
     $("state-note").hidden = false;
   }
 
@@ -321,13 +541,10 @@
   function say(message, tone) {
     const status = $("status");
     status.className = `status${tone === "warn" ? " status--warn" : tone === "ok" ? " status--ok" : ""}`;
-    status.textContent = message;
+    status.textContent = keptNote ? `${message} Your earlier work is kept as well.` : message;
+    keptNote = false;
     clearTimeout(statusTimer);
     statusTimer = setTimeout(() => (status.textContent = ""), tone === "warn" ? 15000 : 8000);
-  }
-
-  function slug(s) {
-    return String(s).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60);
   }
 
   function button(text, attrs, disabled) {
@@ -351,9 +568,9 @@
   // again when there's something to say. Nothing is painted in between.
   hideNote();
   const start = N.startingPoint(location.hash, storage, N.SAMPLES, DEFAULT_SAMPLE);
-  load(start.work);
   const sample = start.sampleId && N.SAMPLES.find((s) => s.id === start.sampleId);
-  if (sample) $("paste").value = sample.input;
-  if (start.from === "example") showNote(NOTE.example);
-  else if (start.from === "saved") showNote(NOTE.saved);
+  if (sample) showSample(sample);
+  else load(start.work);
+  if (start.from === "saved") showNote(NOTE.saved);
+  fillDate();
 })();

@@ -8,8 +8,9 @@ Each risk has a title, a cause, a likelihood and an impact from 1 to 5, an owner
 - **Heat map**: a 5 × 5 grid with the number of risks in each square, drawn as an SVG with a table of the same counts next to it.
 - **Ranked list**: highest score first, then bigger impact, then earlier due date.
 - **Checks** on open risks: high or critical risks with no owner or no action, actions past their due date (compared with today on your computer), and high or critical risks you've chosen to accept. Notes also point out missing titles, responses and due dates.
-- **Filter** by open, closed or all risks. The filter applies to the heat map, the ranked list and the exports.
-- **Exports** you can copy or download: CSV for Excel and Markdown. Print gives a clean page with the heat map, the ranked list and the checks.
+- **Filter** by open, closed or all risks. The filter applies to the heat map and the ranked list.
+- **Exports** you can copy or download: CSV for Excel and Markdown, with their own choice of open, closed or all risks (all by default) and a line saying what's included. Copy formatted pastes a bordered, band-coloured table into Word, Outlook, Confluence or Excel. Print gives a clean page with the heat map, the ranked list (with each cause and action) and the checks.
+- **Go to the risk** on a check, or a flag on a card, puts the cursor in the field to fix: the owner or action, the due date or the response.
 
 ## Your data never leaves your computer
 
@@ -26,7 +27,7 @@ Risk Register is one static web page with no server behind it. Your register sta
 - Offline: download the repository (Code, then Download ZIP) and open `apps/risk-register/index.html`.
 - The first time you open it, it shows the `system-migration` sample as a worked example. Press Start over to clear it and make your own.
 - After that, it opens with the register you were working on, saved in this browser under the key `avinashba.risk-register.v1`.
-- Link straight to a sample with `#sample=<id>`, for example `index.html#sample=office-move`. A sample link wins over saved work and leaves it alone until you change the sample. The ids are `system-migration` and `office-move`, defined in [`src/samples.js`](src/samples.js).
+- Link straight to a sample with `#sample=<id>`, for example `index.html#sample=office-move`. A sample link wins over saved work and leaves it alone until you change the sample. Back to my work, in the note above the tool, returns to your saved work; once you change a sample, your earlier work is kept as a backup and Undo brings it back. Undo also reverses Start over, removing an item, a replacing import and loading a sample. The ids are `system-migration` and `office-move`, defined in [`src/samples.js`](src/samples.js).
 
 ## Develop
 

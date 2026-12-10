@@ -34,6 +34,7 @@
   const VELOCITY_SPRINTS = 3;
 
   const STORAGE_KEY = "avinashba.sprint-capacity.v1";
+  const BACKUP_KEY = STORAGE_KEY + ".backup";
   const STORAGE_VERSION = 1;
 
   // ---------------------------------------------------------------------------
@@ -56,13 +57,34 @@
     };
   }
 
-  // Reads a number typed by a person. Blank, words or negative numbers
-  // give the fallback; values are kept between min and max.
+  // Reads a number typed by a person: "8", " 80% ", "1,500" (a thousands
+  // comma) or "1,5" (a decimal comma: exactly one comma with 1 or 2 digits
+  // after it). Blank gives null; anything else that isn't a number gives NaN.
+  function readNumber(value) {
+    if (typeof value === "number") return Number.isFinite(value) ? value : NaN;
+    let s = String(value == null ? "" : value).replace(/\s+/g, "").replace(/%$/, "");
+    if (s === "") return null;
+    if (/^[-+]?\d*,\d{1,2}$/.test(s)) s = s.replace(",", ".");
+    else if (/^[-+]?\d{1,3}(,\d{3})+(\.\d+)?$/.test(s)) s = s.replace(/,/g, "");
+    if (!/^[-+]?(\d+\.?\d*|\.\d+)$/.test(s)) return NaN;
+    return Number(s);
+  }
+
+  // Reads one typed field. Blank or text gives the fallback, and values are
+  // kept between min and max. kind says when the number used isn't the one
+  // typed ("blank", "invalid", "low" or "high"), so the page can say so
+  // instead of changing it quietly.
+  function readField(value, fallback, min, max) {
+    const n = readNumber(value);
+    if (n === null) return { value: fallback, kind: "blank" };
+    if (Number.isNaN(n)) return { value: fallback, kind: "invalid" };
+    if (n < min) return { value: min, kind: "low" };
+    if (n > max) return { value: max, kind: "high" };
+    return { value: n, kind: "" };
+  }
+
   function num(value, fallback, min, max) {
-    if (value === "" || value === null || value === undefined) return fallback;
-    const n = typeof value === "number" ? value : Number(String(value).replace(/[,%\s]/g, ""));
-    if (!Number.isFinite(n)) return fallback;
-    return Math.min(max, Math.max(min, n));
+    return readField(value, fallback, min, max).value;
   }
 
   // Like num, but blank stays blank (for velocity and story points).
@@ -143,6 +165,75 @@
     return m.name || `Person ${i + 1}`;
   }
 
+  function storyLabel(s, i) {
+    return s.name || `Story ${i + 1}`;
+  }
+
+  const VELOCITY_LABELS = ["three sprints ago", "two sprints ago", "last sprint"];
+
+  // The fields where the number used isn't the one typed: left blank, not a
+  // number, or out of range. Reads the plan as typed, before normalize.
+  // Each note has the id of its input on the page (id), a short hint to show
+  // next to it, and a title and text for the warnings. Days off and meeting
+  // hours may be left blank: blank means none. A field that's missing from
+  // the plan altogether isn't noted.
+  function inputNotes(plan) {
+    const p = isObject(plan) ? plan : {};
+    const out = [];
+    const check = (id, label, go, value, fallback, min, max, opts) => {
+      const o = opts || {};
+      // A field that isn't there at all (older saved work) isn't a typed blank.
+      if (value === undefined || value === null) return;
+      if (o.blankOk && isBlank(value)) return;
+      const r = readField(value, fallback, min, max);
+      if (!r.kind) return;
+      const used = r.value === "" ? "" : fmt(r.value);
+      const typed = text(value);
+      let hint;
+      let title;
+      if (r.kind === "blank") {
+        hint = o.blankHint || `Blank, so using ${used}`;
+        title = `${label} is blank`;
+      } else if (r.kind === "invalid") {
+        hint = o.leftOut ? "Not a number, so it's left out" : `Not a number, so using ${used}`;
+        title = `${label} “${typed}” isn't a number`;
+      } else {
+        hint = `${r.kind === "low" ? "Below" : "Above"} ${fmt(r.kind === "low" ? min : max)}, so using ${used}`;
+        title = `${label} is ${r.kind === "low" ? "below" : "above"} ${fmt(r.kind === "low" ? min : max)}`;
+      }
+      const textValue = o.leftOut && r.kind === "invalid" ? "It's left out of the forecast until you type a number."
+        : r.kind === "blank" || r.kind === "invalid" ? `${hint}. Type a number to use your own.`
+        : `${hint}.`;
+      out.push({ id, kind: r.kind, label, hint, title, text: textValue, fix: { id, label: go } });
+    };
+    const days = num(p.days, DEFAULTS.days, 0, LIMITS.days);
+    check("days", "Working days this sprint", "working days this sprint", p.days, DEFAULTS.days, 0, LIMITS.days);
+    check("normal-days", "Working days in a normal sprint", "working days in a normal sprint", p.normalDays, days, 0, LIMITS.days,
+      { blankHint: `Blank, so using this sprint's ${fmt(days)}` });
+    check("meetings", "Meeting hours per person", "meeting hours", p.meetingHours, 0, 0, LIMITS.meetingHours, { blankOk: true });
+    check("low", "Warn below this % of normal", "the warning level", p.lowCapacity, DEFAULTS.lowCapacity, 0, 100);
+    (Array.isArray(p.members) ? p.members : []).slice(0, MAX_MEMBERS).forEach((raw, i) => {
+      const m = isObject(raw) ? raw : {};
+      const who = memberLabel({ name: text(m.name) }, i);
+      check(`member-${i}-availability`, `${who}'s availability`, `${who}'s availability`, m.availability, DEFAULTS.availability, 0, 100);
+      check(`member-${i}-daysOff`, `${who}'s days off`, `${who}'s days off`, m.daysOff, 0, 0, LIMITS.days, { blankOk: true });
+      check(`member-${i}-hoursPerDay`, `${who}'s hours per day`, `${who}'s hours per day`, m.hoursPerDay, DEFAULTS.hoursPerDay, 0, LIMITS.hoursPerDay);
+    });
+    (Array.isArray(p.velocity) ? p.velocity : []).slice(0, VELOCITY_SPRINTS).forEach((v, i) => {
+      check(`v${i}`, `Velocity ${VELOCITY_LABELS[i]}`, `the velocity ${VELOCITY_LABELS[i]}`, v, "", 0, LIMITS.points, { blankOk: true, leftOut: true });
+    });
+    (Array.isArray(p.stories) ? p.stories : []).slice(0, MAX_STORIES).forEach((raw, i) => {
+      const st = isObject(raw) ? raw : {};
+      const label = storyLabel({ name: text(st.name) }, i);
+      check(`story-${i}-points`, `Points for ${label}`, `the points for ${label}`, st.points, "", 0, LIMITS.points, { blankOk: true, leftOut: true });
+    });
+    return out;
+  }
+
+  function isBlank(v) {
+    return v === "" || v === null || v === undefined || String(v).trim() === "";
+  }
+
   // ---------------------------------------------------------------------------
   // Hours
 
@@ -175,6 +266,7 @@
   // Forecast and warnings
 
   function forecast(plan) {
+    const notes = inputNotes(plan);
     const p = normalize(plan);
     const people = p.members.map((m, i) => {
       const now = memberHours(m, p.days, p.meetingHours, false);
@@ -190,35 +282,40 @@
       : null;
     const planned = plannedPoints(p.stories);
     const counted = p.stories.some((s) => s.points !== "");
-    const result = { people, total, normal, ratio, percent: round(ratio * 100, 0), points, planned, hasStories: counted };
+    const result = { people, total, normal, ratio, percent: round(ratio * 100, 0), points, planned, hasStories: counted, notes };
     result.warnings = warnings(p, result);
     return result;
   }
 
   function warnings(p, r) {
     const out = [];
-    const add = (level, kind, title, textValue) => out.push({ level, kind, title, text: textValue });
-    if (p.days <= 0) add("error", "no-days", "The sprint has no working days", "Enter how many working days the sprint has, for example 10 for two weeks.");
+    // fix names the input to go to: { id, label } where label follows "Go to".
+    const add = (level, kind, title, textValue, fix) => out.push({ level, kind, title, text: textValue, fix: fix || null });
+    for (const n of r.notes || []) add("warning", "input", n.title, n.text, n.fix);
+    if (p.days <= 0) add("error", "no-days", "The sprint has no working days", "Enter how many working days the sprint has, for example 10 for two weeks.", { id: "days", label: "working days this sprint" });
     r.people.forEach((x, i) => {
       const m = p.members[i];
       if (p.days > 0 && x.available <= 0) {
-        const why = m.daysOff >= p.days ? "is off for the whole sprint"
-          : m.availability === 0 ? "has 0% availability"
-          : m.hoursPerDay === 0 ? "has 0 hours per day"
-          : "has no hours left after meetings";
-        add("warning", "zero", `${x.label} has no hours this sprint`, `${x.label} ${why}. Check this is right, and don't plan work that only they can do.`);
+        const [why, field, what] = m.daysOff >= p.days ? ["is off for the whole sprint", `member-${i}-daysOff`, `${x.label}'s days off`]
+          : m.availability === 0 ? ["has 0% availability", `member-${i}-availability`, `${x.label}'s availability`]
+          : m.hoursPerDay === 0 ? ["has 0 hours per day", `member-${i}-hoursPerDay`, `${x.label}'s hours per day`]
+          : ["has no hours left after meetings", "meetings", "meeting hours"];
+        add("warning", "zero", `${x.label} has no hours this sprint`, `${x.label} ${why}. Check this is right, and don't plan work that only they can do.`, { id: field, label: what });
       } else if (m.daysOff > p.days) {
-        add("info", "too-many-off", `${x.label} has more days off than the sprint has days`, `Counted as off for the whole sprint (${fmt(p.days)} days).`);
+        add("info", "too-many-off", `${x.label} has more days off than the sprint has days`, `Counted as off for the whole sprint (${fmt(p.days)} days).`, { id: `member-${i}-daysOff`, label: `${x.label}'s days off` });
       }
     });
+    const blankVelocity = Math.max(0, p.velocity.findIndex((v) => v === ""));
     if (r.normal > 0 && r.ratio * 100 < p.lowCapacity) {
       add("warning", "low", `Capacity is ${r.percent}% of normal`, `That's below ${fmt(p.lowCapacity)}%. Plan less than usual, and say early which work will move to the next sprint.`);
     }
-    if (!r.points) add("info", "no-velocity", "No past velocity yet", "Add the points finished in the last few sprints to get a points forecast. Until then, plan by hours.");
-    else if (r.points.sprints < VELOCITY_SPRINTS) add("info", "short-history", `Based on ${r.points.sprints === 1 ? "1 past sprint" : `${r.points.sprints} past sprints`}`, "With fewer than 3 sprints the forecast is a rough guide.");
+    const velocityFix = { id: `v${blankVelocity}`, label: "past velocity" };
+    if (!r.points) add("info", "no-velocity", "No past velocity yet", "Add the points finished in the last few sprints to get a points forecast. Until then, plan by hours.", velocityFix);
+    else if (r.points.sprints < VELOCITY_SPRINTS) add("info", "short-history", `Based on ${r.points.sprints === 1 ? "1 past sprint" : `${r.points.sprints} past sprints`}`, "With fewer than 3 sprints the forecast is a rough guide.", velocityFix);
     if (r.points && r.hasStories) {
-      if (r.planned > r.points.high) add("error", "over", `Planned ${fmt(r.planned)} points, above the top of the range (${r.points.high})`, "The team has never finished this much with this capacity. Take some stories out or agree what can slip.");
-      else if (r.planned > r.points.expected) add("warning", "stretch", `Planned ${fmt(r.planned)} points, above the forecast of ${r.points.expected}`, "It fits inside the range, so it's possible, but it's a stretch. Agree which stories go first.");
+      const storyFix = { id: "story-0-points", label: "the planned stories" };
+      if (r.planned > r.points.high) add("error", "over", `Planned ${fmt(r.planned)} points, above the top of the range (${r.points.high})`, "The team has never finished this much with this capacity. Take some stories out or agree what can slip.", storyFix);
+      else if (r.planned > r.points.expected) add("warning", "stretch", `Planned ${fmt(r.planned)} points, above the forecast of ${r.points.expected}`, "It fits inside the range, so it's possible, but it's a stretch. Agree which stories go first.", storyFix);
     }
     return out;
   }
@@ -232,21 +329,31 @@
   // ---------------------------------------------------------------------------
   // Exports
 
+  // The capacity summary as short lines, for the Markdown and formatted copies.
+  function summaryItems(p, r) {
+    const items = [
+      `Sprint length: ${fmt(p.days)} working days (a normal sprint has ${fmt(p.normalDays)})`,
+      `Meetings per person: ${fmt(p.meetingHours)} hours per sprint`,
+      `Available hours: ${fmt(r.total)} (${r.percent}% of a normal sprint's ${fmt(r.normal)})`,
+    ];
+    if (r.points) items.push(`Points forecast: ${r.points.expected} (range ${r.points.low}–${r.points.high}, from an average velocity of ${fmt(round(r.points.average, 1))})`);
+    if (r.hasStories) items.push(`Planned: ${fmt(r.planned)} points`);
+    return items;
+  }
+
+  // The export is read from the plan as typed, so its warnings say when a
+  // blank or odd value was replaced.
   function toMarkdown(plan) {
+    const r = forecast(plan);
     const p = normalize(plan);
-    const r = forecast(p);
     const lines = [`# ${mdCell(p.name || "Sprint capacity")}`, ""];
-    lines.push(`- Sprint length: ${fmt(p.days)} working days (a normal sprint has ${fmt(p.normalDays)})`);
-    lines.push(`- Meetings per person: ${fmt(p.meetingHours)} hours per sprint`);
-    lines.push(`- Available hours: ${fmt(r.total)} (${r.percent}% of a normal sprint's ${fmt(r.normal)})`);
-    if (r.points) lines.push(`- Points forecast: ${r.points.expected} (range ${r.points.low}–${r.points.high}, from an average velocity of ${fmt(round(r.points.average, 1))})`);
-    if (r.hasStories) lines.push(`- Planned: ${fmt(r.planned)} points`);
+    for (const item of summaryItems(p, r)) lines.push(`- ${item}`);
     lines.push("", "| Person | Role | Availability | Days off | Hours per day | Available hours |", "| --- | --- | ---: | ---: | ---: | ---: |");
     p.members.forEach((m, i) => lines.push(`| ${mdCell(memberLabel(m, i))} | ${mdCell(m.role)} | ${fmt(m.availability)}% | ${fmt(m.daysOff)} | ${fmt(m.hoursPerDay)} | ${fmt(r.people[i].available)} |`));
     lines.push(`| **Total** | | | | | **${fmt(r.total)}** |`);
     if (r.hasStories) {
       lines.push("", "| Story | Points |", "| --- | ---: |");
-      p.stories.forEach((s, i) => lines.push(`| ${mdCell(s.name || `Story ${i + 1}`)} | ${s.points === "" ? "" : fmt(s.points)} |`));
+      p.stories.forEach((s, i) => lines.push(`| ${mdCell(storyLabel(s, i))} | ${s.points === "" ? "" : fmt(s.points)} |`));
     }
     if (r.warnings.length) {
       lines.push("", "## Warnings", "");
@@ -255,7 +362,9 @@
     return lines.join("\n") + "\n";
   }
 
-  function toCSV(plan) {
+  // The rows of the CSV and of the tab-separated copy: the team, the totals,
+  // the forecast and the planned stories.
+  function exportRows(plan) {
     const p = normalize(plan);
     const r = forecast(p);
     const rows = [["Person", "Role", "Availability %", "Days off", "Hours per day", "Available hours"]];
@@ -272,10 +381,55 @@
     if (r.hasStories) {
       rows.push([]);
       rows.push(["Story", "Points"]);
-      p.stories.forEach((s, i) => rows.push([s.name || `Story ${i + 1}`, s.points]));
+      p.stories.forEach((s, i) => rows.push([storyLabel(s, i), s.points]));
       rows.push(["Planned total", r.planned]);
     }
-    return rows.map((row) => row.map(csvCell).join(",")).join("\r\n") + "\r\n";
+    return rows;
+  }
+
+  function toCSV(plan) {
+    return exportRows(plan).map((row) => row.map(csvCell).join(",")).join("\r\n") + "\r\n";
+  }
+
+  // Tab-separated rows, so a paste into Excel fills the columns.
+  function toTSV(plan) {
+    return exportRows(plan).map((row) => row.map(tsvCell).join("\t")).join("\r\n") + "\r\n";
+  }
+
+  function tsvCell(v) {
+    let s = String(v).replace(/[\t\r\n]+/g, " ");
+    if (/^[=+\-@]/.test(s)) s = "'" + s;
+    return s;
+  }
+
+  // A self-contained HTML fragment for pasting into Word, Outlook,
+  // Confluence, Jira or Teams: the heading, the summary, the team table, the
+  // planned stories and the warnings. Every piece of text is escaped.
+  function toHTML(plan) {
+    const r = forecast(plan);
+    const p = normalize(plan);
+    const T = 'style="border-collapse:collapse"';
+    const cell = "border:1px solid #999;padding:4px 8px;vertical-align:top;";
+    const th = (v, right) => `<th style="${cell}background:#eef2f7;text-align:${right ? "right" : "left"}">${esc(v)}</th>`;
+    const td = (v, right, bold) => `<td style="${cell}text-align:${right ? "right" : "left"}">${bold ? `<strong>${esc(v)}</strong>` : esc(v)}</td>`;
+    const out = [`<h2>${esc(p.name || "Sprint capacity")}</h2>`];
+    out.push(`<ul>${summaryItems(p, r).map((x) => `<li>${esc(x)}</li>`).join("")}</ul>`);
+    out.push(`<table ${T}><thead><tr>${th("Person")}${th("Role")}${th("Availability %", true)}${th("Days off", true)}${th("Hours per day", true)}${th("Available hours", true)}</tr></thead><tbody>`);
+    p.members.forEach((m, i) => out.push(`<tr>${td(memberLabel(m, i))}${td(m.role)}${td(`${fmt(m.availability)}%`, true)}${td(fmt(m.daysOff), true)}${td(fmt(m.hoursPerDay), true)}${td(fmt(r.people[i].available), true)}</tr>`));
+    out.push(`<tr>${td("Total", false, true)}${td("")}${td("", true)}${td("", true)}${td("", true)}${td(fmt(r.total), true, true)}</tr></tbody></table>`);
+    if (r.hasStories) {
+      out.push(`<h3>Planned stories</h3><table ${T}><thead><tr>${th("Story")}${th("Points", true)}</tr></thead><tbody>`);
+      p.stories.forEach((s, i) => out.push(`<tr>${td(storyLabel(s, i))}${td(s.points === "" ? "" : fmt(s.points), true)}</tr>`));
+      out.push(`<tr>${td("Planned total", false, true)}${td(fmt(r.planned), true, true)}</tr></tbody></table>`);
+    }
+    if (r.warnings.length) {
+      out.push(`<h3>Warnings</h3><ul>${r.warnings.map((w) => `<li><strong>${esc(w.title)}.</strong> ${esc(w.text)}</li>`).join("")}</ul>`);
+    }
+    return out.join("");
+  }
+
+  function esc(v) {
+    return String(v == null ? "" : v).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
   }
 
   function csvCell(v) {
@@ -351,6 +505,20 @@
     return JSON.stringify(normalize(plan)) === JSON.stringify(normalize(blankPlan()));
   }
 
+  // Copies the work saved in this browser to the backup key, when there is
+  // any, before a sample becomes the user's work. Returns that saved work,
+  // or null when there's none. Never throws.
+  function backupWork(storage) {
+    const saved = loadWork(storage);
+    if (!saved || isBlankWork(saved)) return null;
+    try {
+      storage.setItem(BACKUP_KEY, serializeWork(saved));
+    } catch (e) {
+      // The Undo step still has it.
+    }
+    return saved;
+  }
+
   // A #sample=<id> link wins over saved work; then saved work; then the
   // default sample as a worked example.
   function startingPoint(hash, storage, samples, defaultId) {
@@ -382,11 +550,11 @@
   }
 
   return {
-    DEFAULTS, LIMITS, MAX_MEMBERS, MAX_STORIES, VELOCITY_SPRINTS, STORAGE_KEY, STORAGE_VERSION,
-    blankMember, blankPlan, num, normalize, addMember, removeMember, moveMember, addStory, removeStory, memberLabel,
-    memberHours, velocityStats, plannedPoints, forecast, summaryLine,
-    toMarkdown, toCSV, csvCell, mdCell,
-    openStorage, serializeWork, parseWork, loadWork, saveWork, isBlankWork, startingPoint,
+    DEFAULTS, LIMITS, MAX_MEMBERS, MAX_STORIES, VELOCITY_SPRINTS, STORAGE_KEY, BACKUP_KEY, STORAGE_VERSION,
+    blankMember, blankPlan, readNumber, readField, num, normalize, addMember, removeMember, moveMember, addStory, removeStory, memberLabel, storyLabel,
+    inputNotes, memberHours, velocityStats, plannedPoints, forecast, summaryLine,
+    summaryItems, exportRows, toMarkdown, toCSV, toTSV, toHTML, csvCell, tsvCell, mdCell, esc,
+    openStorage, serializeWork, parseWork, loadWork, saveWork, isBlankWork, backupWork, startingPoint,
     round, fmt,
   };
 });

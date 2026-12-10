@@ -88,3 +88,31 @@ test("after Start over the blank chart is saved and reopens empty", () => {
   assert.equal(G.isBlankWork(G.loadWork(s)), true);
   assert.equal(G.startingPoint("", s, SAMPLES, "website-relaunch").from, "empty");
 });
+
+test("a sample never writes to storage by itself", () => {
+  const s = memoryStorage();
+  G.saveWork(s, mine());
+  const before = new Map(s.data);
+  assert.equal(G.startingPoint("#sample=office-move", s, SAMPLES, "website-relaunch").from, "link");
+  G.samplePlan(SAMPLES[0]);
+  assert.deepEqual(s.data, before);
+});
+
+test("startingPoint dates the samples from today", () => {
+  const start = G.startingPoint("", memoryStorage(), SAMPLES, "website-relaunch", G.parseDate("2027-01-25"));
+  assert.equal(start.plan.tasks[0].start, "2027-01-04");
+});
+
+test("savedWork and backupWork keep only non-blank saved work", () => {
+  const s = memoryStorage();
+  assert.equal(G.BACKUP_KEY, "avinashba.gantt-chart.v1.backup");
+  assert.equal(G.savedWork(s), null);
+  assert.equal(G.backupWork(s), null);
+  G.saveWork(s, G.blankPlan());
+  assert.equal(G.backupWork(s), null);
+  assert.equal(s.data.has(G.BACKUP_KEY), false);
+  G.saveWork(s, mine());
+  assert.deepEqual(G.backupWork(s), mine());
+  assert.deepEqual(G.parseWork(s.data.get(G.BACKUP_KEY)), mine());
+  assert.equal(G.backupWork(blockedStorage()), null);
+});

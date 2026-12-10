@@ -74,14 +74,19 @@
     </select>
     <button type="button" id="copy-link">Copy link to these numbers</button>
     <button type="button" id="copy-summary">Copy summary as text</button>
+    <button type="button" id="copy-formatted">Copy formatted</button>
     <button type="button" id="reset">Start over</button>
+    <button type="button" id="undo" disabled>Undo</button>
     <p id="toolbar-status" class="toolbar__status" aria-live="polite"></p>
   </div>
 
   <div class="state-note" id="state-note" role="status">
     <p id="state-note-text">This is an example, so you can see how it works. Start over to clear it and use your own.</p>
     <button type="button" id="state-note-reset">Start over</button>
+    <button type="button" id="state-note-back" hidden>Back to my work</button>
   </div>
+
+  <p class="print-only print-inputs" id="print-inputs"></p>
 
   <div class="top">
     <section class="panel" aria-labelledby="queue-title">
@@ -136,6 +141,7 @@
       <h2 id="answer-title" class="panel__title">The wait</h2>
       <p class="kicker" id="queue-name"></p>
       <p class="headline" id="headline"></p>
+      <button type="button" class="goto" id="headline-goto" hidden>Go to Items waiting now</button>
       <div id="answer-body">
         <p class="formula" id="formula"></p>
         <ul class="stats" id="stats"></ul>
@@ -150,7 +156,10 @@
     <ul class="legend" id="legend" aria-label="Lines in the charts"></ul>
     <div class="charts" id="charts"></div>
     <p class="small" id="chart-help">Point at a chart, or select it with the Tab key and use the arrow keys, to read each period.</p>
-    <button type="button" id="table-toggle" aria-expanded="false" aria-controls="projection-table">Show the numbers as a table</button>
+    <div class="projection-tools">
+      <button type="button" id="table-toggle" aria-expanded="false" aria-controls="projection-table">Show the numbers as a table</button>
+      <button type="button" id="download-csv">Download the table as CSV</button>
+    </div>
     <div class="table-wrap" id="projection-table" hidden></div>
   </section>
 

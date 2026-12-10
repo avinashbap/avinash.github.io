@@ -10,7 +10,9 @@ A [decision table](https://avinashba.com/glossary/decision-table/) lists busines
 - **Rules with no outcome**, and values a rule uses that the condition doesn't list.
 - **Simplify**: merges rows into one that says Any, but only when the decision stays exactly the same for every case. You see a preview first.
 - **Who handles what**: counts of rules handled by a plain Rule, by AI recommends, person decides, or by Person decides. See [human in the loop](https://avinashba.com/glossary/human-in-the-loop/).
-- **Exports** you can copy or download: CSV in the template's layout, a Markdown table, and acceptance criteria with one Given/When/Then scenario per rule.
+- **Exports** you can copy or download: CSV in the template's layout, a Markdown table, and acceptance criteria with one Given/When/Then scenario per rule. Under "first match wins", a scenario adds the conditions that earlier rules take away, so it's true as written.
+- **Copy formatted** puts the rules on the clipboard as a table (or the acceptance criteria with Given, When and Then in bold) for Word, Outlook, Confluence, Jira and Teams, with tab-separated text for Excel. Copy with the CSV format also copies tab-separated rows, so they paste into separate Excel columns.
+- **Undo** for every change made with a button: Start over, removing a condition or rule, importing, generating, simplifying and loading a sample.
 
 ## Your data never leaves your computer
 
@@ -39,7 +41,7 @@ It fits the free [decision table template for Excel](https://avinashba.com/templ
 - Offline: download the repository (Code, then Download ZIP) and open `apps/decision-table-builder/index.html`.
 - The first time you open it, it shows the `late-orders` sample as a worked example. Press Start over to clear it and build your own table.
 - After that, it opens with the table you were working on, saved in this browser under the key `avinashba.decision-table-builder.v1`. Start over saves an empty table in its place.
-- Link straight to a sample with `#sample=<id>`, for example `index.html#sample=late-orders`. A sample link opens that sample and leaves your saved table alone until you change the sample. The ids are `late-orders`, `free-shipping` and `leave-requests`, defined in [`src/samples.js`](src/samples.js).
+- Link straight to a sample with `#sample=<id>`, for example `index.html#sample=late-orders`. A sample, from a link or the sample list, is never saved by itself: your saved table stays as it was, and "Back to my work" in the note brings it back. Your first change to a sample makes it your work. The table saved before is then copied to `avinashba.decision-table-builder.v1.backup`, and Undo brings it back. The ids are `late-orders`, `free-shipping` and `leave-requests`, defined in [`src/samples.js`](src/samples.js).
 
 ## Develop
 

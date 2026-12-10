@@ -4,12 +4,13 @@ Turn a list of finished work items into release notes grouped as New, Improved a
 
 Paste one item per line, or rows from a backlog export with id, title and type columns. Release Notes Formatter uses plain rules, not AI:
 
-- **Sorting.** A type column decides first (Bug is Fixed, Feature is New, Enhancement is Improved, Task or Tech Debt is Internal). Conventional commit prefixes such as `feat:` and `fix:` come next, then words in the title: refactor, upgrade or tech debt mean Internal; fix, bug or error mean Fixed; add or new mean New; improve, faster or update mean Improved. Anything else is New.
-- **Rewriting.** Ticket ids (`ABC-123`, `#45`) and prefixes (`FE:`, `[API]`) are removed, the line is put in sentence case, the first verb goes into the past tense, and it ends with a full stop. Optionally, new items become “You can now…”.
-- **Too technical.** Lines for customers that use words such as API, endpoint, cache or exception, or code-like names, are flagged for a rewrite.
+- **Sorting.** A type column decides first (Bug is Fixed; Feature, Story, User Story and Requirement are New; Enhancement is Improved; Task, Sub-task or Tech Debt is Internal). Conventional commit prefixes such as `feat:` and `fix:` come next, then words in the title: refactor, upgrade or tech debt mean Internal; fix, bug or error mean Fixed; add or new mean New; improve, faster or update mean Improved. Anything else is New.
+- **Rewriting.** Ticket ids (`ABC-123`, `#45`, or a number from an id column) and prefixes (`FE:`, `[API]`) are removed; a bare number such as “2024 tax forms” is kept. The line is put in sentence case (Title Case is lowered), the first verb goes into the past tense (“Now shows…” for show, hide and support), and it ends with a full stop. Optionally, new items become “You can now…”.
+- **Too technical.** Lines for customers that use words such as API, endpoint, cache or exception, or code-like names, are flagged for a rewrite. Words like merge, query or token are flagged only in technical phrases, and “Not technical” stops flagging a line.
 - **Audience.** For customers, ticket ids are left out and internal items are hidden unless you include them. For the internal team, everything is shown with its ticket id.
 - **Your edits stay.** Change any line's group or text. Edited lines are never rewritten; ↺ brings back the rewritten original.
-- **Exports** you can copy or download: Markdown, a plain text email, an HTML snippet (as text to paste) and CSV with every item. Print gives a clean page with just the notes.
+- **Add or replace.** Make the notes replaces the list (Undo brings it back); Add new items adds only items that aren't there yet.
+- **Exports** you can copy or download: Markdown, a plain text email, an HTML page and CSV with every item (with a byte order mark so Excel reads it as UTF-8). Copy formatted pastes the notes with their headings and lists into Outlook, Word or Confluence. Print gives a clean page with just the notes.
 
 ## Your data never leaves your computer
 
@@ -26,7 +27,7 @@ Release Notes Formatter is one static web page with no server behind it. Your it
 - Offline: download the repository (Code, then Download ZIP) and open `apps/release-notes/index.html`.
 - The first time you open it, it shows the `customer-portal-2-4` sample as a worked example. Press Start over to clear it and make your own.
 - After that, it opens with the notes you were working on, saved in this browser under the key `avinashba.release-notes.v1`.
-- Link straight to a sample with `#sample=<id>`, for example `index.html#sample=internal-sprint-12`. A sample link wins over saved work and leaves it alone until you change the sample. The ids are `customer-portal-2-4` and `internal-sprint-12`, defined in [`src/samples.js`](src/samples.js).
+- Link straight to a sample with `#sample=<id>`, for example `index.html#sample=internal-sprint-12`. A sample link wins over saved work and leaves it alone until you change the sample. Back to my work, in the note above the tool, returns to your saved work; once you change a sample, your earlier work is kept as a backup and Undo brings it back. Undo also reverses Start over, removing an item, a replacing import and loading a sample. The ids are `customer-portal-2-4` and `internal-sprint-12`, defined in [`src/samples.js`](src/samples.js).
 
 ## Develop
 

@@ -562,5 +562,65 @@ test("the page code never parses HTML strings or reaches the network", () => {
   const root = path.join(__dirname, "..");
   const files = [...fs.readdirSync(path.join(root, "src")).map((f) => path.join(root, "src", f)), path.join(root, "index.html")];
   const banned = /innerHTML|outerHTML|insertAdjacentHTML|document\.write|fetch\(|XMLHttpRequest|WebSocket|sendBeacon|EventSource|\bstyle=|\son[a-z]+=|<script>|<style/;
-  for (const f of files) assert.doesNotMatch(fs.readFileSync(f, "utf8"), banned, path.basename(f));
+  for (const f of files) {
+    let text = fs.readFileSync(f, "utf8");
+    // reportHtml builds the formatted copy for the clipboard. It is never put
+    // on the page, and the apps it is pasted into need its inline styles, so
+    // only that function is left out of the check. Its escaping is tested below.
+    if (path.basename(f) === "metrics.js") text = text.replace(/\n  function reportHtml\(r\) \{[\s\S]*?\n  \}\n/, "\n");
+    assert.doesNotMatch(text, banned, path.basename(f));
+  }
+  // The formatted copy only ever goes to the clipboard, as a Blob.
+  const app = fs.readFileSync(path.join(root, "src", "app.js"), "utf8");
+  assert.deepEqual(app.match(/A\.reportHtml\([^)]*\)/g), ["A.reportHtml(report)"]);
+  assert.match(app, /copyRich\(A\.reportHtml\(report\)/);
+});
+
+// ---------------------------------------------------------------------------
+// Copying the results
+
+function sampleReport(words, counts, costs) {
+  const w = M.cleanWords(words);
+  return {
+    counts,
+    words: w,
+    explained: M.explain(counts, w),
+    trap: M.accuracyTrap(counts, w).sentences,
+    costs: costs ? M.explainCosts(counts, w, costs[0], costs[1], "dollars") : null,
+    criterion: M.criterion(counts, w, { precision: 80, recall: 70 }),
+  };
+}
+
+test("reportText reads as plain text, section by section", () => {
+  const r = sampleReport({ flags: "orders likely to ship late", one: "order", many: "orders", real: "late" }, { tp: 72, fp: 18, fn: 48, tn: 362 }, [10, 60]);
+  const text = M.reportText(r);
+  assert.match(text, /^AI Accuracy Explainer: orders likely to ship late\n/);
+  for (const part of ["When it flags, is it right? 80%", "The accuracy trap", "The cost of mistakes", "Draft acceptance criterion"]) assert.ok(text.includes(part), part);
+  assert.doesNotMatch(text, /<|\*\*|\|/);
+  assert.doesNotMatch(M.reportText(sampleReport({}, { tp: 72, fp: 18, fn: 48, tn: 362 }, null)), /The cost of mistakes/);
+});
+
+test("reportHtml has headings, bordered tables with a header row, and tinted outcome cells", () => {
+  const r = sampleReport({ flags: "orders likely to ship late", one: "order", many: "orders", real: "late" }, { tp: 72, fp: 18, fn: 48, tn: 362 }, [10, 60]);
+  const html = M.reportHtml(r);
+  assert.match(html, /^<h2>AI Accuracy Explainer: orders likely to ship late<\/h2>/);
+  assert.equal((html.match(/<table /g) || []).length, 3, "metrics, the 2x2 table and the costs");
+  assert.equal((html.match(/<thead><tr><th /g) || []).length, 3);
+  assert.match(html, /border:1px solid/);
+  assert.match(html, /<th [^>]*>Was late<\/th>/);
+  assert.match(html, /background:#E3ECF8">72 caught<\/td>/);
+  assert.match(html, /<h3>Draft acceptance criterion<\/h3>\n<p><strong>Given the evaluation set of 500 past orders/);
+  assert.match(html, /<ul><li>Today 80% of flags are correct/);
+  assert.doesNotMatch(html, /<script|style="[^"]*url\(/i);
+});
+
+test("reportHtml escapes everything typed, so typed text can't become HTML", () => {
+  const evil = `<img src=x onerror="alert(1)"> & 'quotes'`;
+  const r = sampleReport({ flags: evil, action: evil, one: "<b>case</b>", many: "<b>cases</b>", real: "<i>bad</i>" }, { tp: 5, fp: 1, fn: 2, tn: 20 }, [3, 9]);
+  r.costs.rows[0].name = "<script>x</script>";
+  const html = M.reportHtml(r);
+  assert.doesNotMatch(html, /<img|<script|<b>|<i>/);
+  assert.match(html, /&lt;img src=x onerror=&quot;alert\(1\)&quot;&gt; &amp; &#39;quotes&#39;/);
+  assert.equal(M.escapeHtml(`<a href="x">'&'</a>`), "&lt;a href=&quot;x&quot;&gt;&#39;&amp;&#39;&lt;/a&gt;");
+  assert.equal(M.escapeHtml(null), "");
 });

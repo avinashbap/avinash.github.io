@@ -11,13 +11,17 @@
  *     participants: [ { id, label, kind: "participant" | "actor", line } ],
  *                     in order of first appearance
  *     items: [ Item ] in order, where an Item is one of
- *       { kind: "message", from, to, text, dashed, line }
- *           from and to are participant ids; from === to is a self-message
+ *       { kind: "message", from, to, text, dashed, line, number }
+ *           from and to are participant ids; from === to is a self-message;
+ *           number is set after "autonumber", and the text then starts with it
  *       { kind: "note", position: "over" | "left" | "right", over: [id, ...], text, line }
- *       { kind: "block", type: "alt" | "opt" | "loop", line,
+ *       { kind: "block", type: "alt" | "opt" | "loop" | "par" | "critical" | "break", line,
  *         sections: [ { condition, line, items: [Item] } ] }
- *           alt gets one more section for each else
+ *           alt gets one more section for each else, par for each and,
+ *           critical for each option
  *     errors: [ { line, message } ]
+ *     skipped: [ { line, word, text } ]   lines read but not drawn, such as
+ *           Mermaid's activate and rect, so the page can say what was left out
  *   }
  *
  *   State diagram (the text starts with "state diagram", or uses [*])
@@ -29,7 +33,14 @@
  *     transitions: [ { from, to, text, line } ],
  *           from is START for "[*] -> X", to is END for "X -> [*]"
  *     errors: [ { line, message } ]
+ *     skipped: [ { line, word, text } ]
  *   }
+ *
+ * Text written for Mermaid or PlantUML mostly works as it is: comments (# and
+ * %%), @startuml and @enduml, Markdown code fences and a front-matter block
+ * with a title are read without a word. Lines that only style or animate a
+ * diagram (activate, deactivate, rect, box, skinparam and the like) are
+ * skipped and listed in skipped, and the rest is still drawn.
  *
  * Lines are numbered from 1. When there are errors, the rest of the result is
  * whatever could be read, but callers should not draw it: a half-read diagram
@@ -65,9 +76,24 @@
   const DECLARE = /^(participant|actor|state)(?:\s+(.*))?$/i;
   const NOTE = /^note\b\s*(.*)$/i;
   const DIRECTION = /^direction\b\s*(.*)$/i;
-  const BLOCK = /^(alt|opt|loop)\b\s*(.*)$/i;
-  const ELSE = /^else\b\s*(.*)$/i;
-  const BLOCK_END = /^end(?:\s+(?:alt|opt|loop))?$/i;
+  const BLOCK = /^(alt|opt|loop|par|critical|break)\b\s*(.*)$/i;
+  // The words that start another section of a block, and the blocks they
+  // belong to: "and" in par (Mermaid), "option" in critical, and "else" in
+  // alt, and in par as PlantUML writes it.
+  const SECTION = /^(else|and|option)\b\s*(.*)$/i;
+  const SECTION_OF = { else: ["alt", "par"], and: ["par"], option: ["critical"] };
+  const SECTION_HOME = { else: "alt", and: "par", option: "critical" };
+  // Groups that only colour or box things in. Their contents are drawn, the
+  // group isn't, and their "end" still has to close them.
+  const GROUP = /^(rect|box)\b\s*(.*)$/i;
+  const BLOCK_END = /^end(?:\s+(?:alt|opt|loop|par|critical|break|rect|box|group))?$/i;
+  const AUTONUMBER = /^autonumber\b\s*(.*)$/i;
+  // Lines from other tools that only style, animate or link a sequence
+  // diagram. They are skipped with a note, and everything else is drawn.
+  const SKIP_SEQUENCE = /^(activate|deactivate|destroy|autoactivate|links?|properties|details|skinparam|hide|show|newpage|ref)\b|^={2,}.*={2,}$|^\.{3,}|^\|{3}/i;
+  const SKIP_STATE = /^(classDef|class|style|skinparam|hide|show|scale)\b/i;
+  // Diagram kinds this tool doesn't draw, named so the message can say so.
+  const OTHER_KINDS = /^(flowchart|graph|classDiagram|erDiagram|gantt|pie|journey|gitGraph|mindmap|timeline|quadrantChart|requirementDiagram|C4\w*)\b/i;
   const DIRECTIONS = {
     lr: "LR", "left to right": "LR", "left-to-right": "LR", horizontal: "LR",
     tb: "TB", td: "TB", "top to bottom": "TB", "top-to-bottom": "TB", vertical: "TB",
@@ -75,29 +101,52 @@
 
   function parse(input) {
     const text = String(input == null ? "" : input).replace(/^﻿/, "");
-    const lines = text.split(/\r\n|\r|\n/);
+    const prepared = prepare(text.split(/\r\n|\r|\n/));
+    const lines = prepared.lines;
     const type = detectType(lines);
     const errors = [];
     if (text.length > LIMITS.chars) {
       errors.push({ line: 1, message: `This text is ${text.length.toLocaleString("en-US")} characters long. The limit is ${LIMITS.chars.toLocaleString("en-US")}, so split it into smaller diagrams.` });
-      return type === "state" ? stateResult(null, "LR", [], [], errors) : sequenceResult(null, [], [], errors);
+      return type === "state" ? stateResult(null, "LR", [], [], errors, []) : sequenceResult(null, [], [], errors, []);
     }
-    return type === "state" ? parseState(lines, errors) : parseSequence(lines, errors);
+    return type === "state" ? parseState(lines, errors, prepared.title) : parseSequence(lines, errors, prepared.title);
+  }
+
+  // Cleans every line and blanks the ones that are never drawn: comments
+  // (# and Mermaid's %%), PlantUML's @startuml and @enduml, Markdown code
+  // fences, and a front-matter block between two --- lines at the top, as
+  // Mermaid writes it. A "title:" in the front matter is kept.
+  function prepare(raw) {
+    const lines = raw.map((l) => clean(l).trim());
+    let title = null;
+    const first = lines.findIndex((t) => t !== "");
+    if (first >= 0 && /^-{3,}$/.test(lines[first])) {
+      const close = lines.findIndex((t, i) => i > first && /^-{3,}$/.test(t));
+      if (close > first) {
+        for (let i = first; i <= close; i++) {
+          const m = lines[i].match(/^title\s*:\s*(.*)$/i);
+          if (m && unquote(m[1])) title = text(unquote(m[1]));
+          lines[i] = "";
+        }
+      }
+    }
+    for (let i = 0; i < lines.length; i++) {
+      const t = lines[i];
+      if (t.startsWith("#") || t.startsWith("%%") || /^@(start|end)[a-z]*\b/i.test(t) || t.startsWith("```")) lines[i] = "";
+    }
+    return { lines, title };
   }
 
   // A state diagram says so on its first line, or uses [*] for the start and
   // end dots, or declares a state. Everything else is a sequence diagram.
   function detectType(lines) {
-    for (const raw of lines) {
-      const t = raw.trim();
-      if (!t || t.startsWith("#") || TITLE.test(t)) continue;
+    for (const t of lines) {
+      if (!t || TITLE.test(t)) continue;
       const head = t.match(HEADER);
       if (head) return head[1].toLowerCase();
       break;
     }
-    for (const raw of lines) {
-      const t = raw.trim();
-      if (t.startsWith("#")) continue;
+    for (const t of lines) {
       if (t.includes("[*]")) return "state";
       if (/^state\s/i.test(t) && !hasArrow(t)) return "state";
       if (/^direction\s/i.test(t)) return "state";
@@ -108,15 +157,23 @@
   // ---------------------------------------------------------------------------
   // Sequence diagrams
 
-  function parseSequence(lines, errors) {
-    let title = null;
+  function parseSequence(lines, errors, frontTitle) {
+    let title = frontTitle || null;
     const people = names(LIMITS.participants);
     const root = [];
-    const stack = []; // open blocks: { block, section }
+    // Open blocks, { block, section }, and open groups, { group, line },
+    // which are closed by "end" like blocks but aren't drawn.
+    const stack = [];
+    const skipped = [];
     let itemCount = 0;
     let tooMany = false;
+    // autonumber: messages after it are numbered, from start, by step.
+    const numbers = { on: false, started: false, next: 1, step: 1 };
 
-    const current = () => (stack.length ? stack[stack.length - 1].section.items : root);
+    const current = () => {
+      for (let i = stack.length - 1; i >= 0; i--) if (stack[i].section) return stack[i].section.items;
+      return root;
+    };
     const add = (item) => {
       if (++itemCount > LIMITS.items) {
         if (!tooMany) errors.push({ line: item.line, message: `This diagram has more than ${LIMITS.items} messages and notes. Split it into smaller diagrams.` });
@@ -134,10 +191,9 @@
       return p ? p.id : null;
     };
 
-    lines.forEach((raw, i) => {
+    lines.forEach((t, i) => {
       const line = i + 1;
-      const t = clean(raw).trim();
-      if (!t || t.startsWith("#")) return;
+      if (!t) return;
       let m;
 
       if ((m = t.match(HEADER))) {
@@ -149,6 +205,9 @@
         else title = text(m[1]);
         return;
       }
+      // Mermaid's "create participant X" declares X where it is first used,
+      // which here is the same as declaring it.
+      if (/^create\s+(participant|actor)\b/i.test(t)) t = t.replace(/^create\s+/i, "");
       if ((m = t.match(DECLARE)) && m[1].toLowerCase() !== "state" && !hasArrow(m[2] || "")) {
         const kind = m[1].toLowerCase();
         const d = declaration(m[2] || "");
@@ -182,7 +241,30 @@
         const from = person(msg.from, line);
         const to = person(msg.to, line);
         if (from === null || to === null) return;
-        add({ kind: "message", from, to, text: msg.text, dashed: msg.dashed, line });
+        const item = { kind: "message", from, to, text: msg.text, dashed: msg.dashed, line };
+        if (numbers.on) {
+          item.number = numbers.next;
+          item.text = msg.text ? `${numbers.next}. ${msg.text}` : String(numbers.next);
+          numbers.next += numbers.step;
+        }
+        add(item);
+        return;
+      }
+
+      if ((m = t.match(AUTONUMBER))) {
+        const rest = m[1].trim();
+        if (/^(off|stop)\b/i.test(rest)) numbers.on = false;
+        else {
+          const start = rest.match(/^(\d{1,9})(?:\s+(\d{1,9}))?\b/);
+          if (start) {
+            numbers.next = Number(start[1]);
+            numbers.step = start[2] ? Math.max(1, Number(start[2])) : 1;
+          } else if (!numbers.started || !/^resume\b/i.test(rest)) {
+            numbers.next = numbers.started ? numbers.next : 1;
+          }
+          numbers.on = true;
+          numbers.started = true;
+        }
         return;
       }
 
@@ -197,20 +279,42 @@
         stack.push({ block, section: block.sections[0] });
         return;
       }
-      if ((m = t.match(ELSE))) {
+      if ((m = t.match(GROUP))) {
+        if (stack.length >= LIMITS.depth) {
+          errors.push({ line, message: `Blocks can be nested up to ${LIMITS.depth} deep.` });
+          return;
+        }
+        const word = m[1].toLowerCase();
+        stack.push({ group: word, line });
+        skipped.push({ line, word, text: t });
+        return;
+      }
+      if ((m = t.match(SECTION))) {
+        const word = m[1].toLowerCase();
         const top = stack[stack.length - 1];
-        if (!top) errors.push({ line, message: '"else" has to be inside an "alt" block. Start one with: alt condition' });
-        else if (top.block.type !== "alt") errors.push({ line, message: `"else" works inside "alt" only, and this is inside "${top.block.type}" from line ${top.block.line}.` });
+        const home = SECTION_HOME[word];
+        if (!top) errors.push({ line, message: `"${word}" has to be inside ${article(home)} "${home}" block. Start one with: ${home} condition` });
+        else if (top.group) errors.push({ line, message: `"${word}" can't go straight inside "${top.group}" from line ${top.line}. Close the ${top.group} with "end" first.` });
+        else if (!SECTION_OF[word].includes(top.block.type)) errors.push({ line, message: `"${word}" works inside "${home}" only, and this is inside "${top.block.type}" from line ${top.block.line}.` });
         else {
-          const section = { condition: text(m[1]), line, items: [] };
+          const section = { condition: text(m[2]), line, items: [] };
           top.block.sections.push(section);
           top.section = section;
         }
         return;
       }
       if (BLOCK_END.test(t)) {
-        if (!stack.length) errors.push({ line, message: '"end" has no block to close. Blocks start with alt, opt or loop.' });
+        if (!stack.length) errors.push({ line, message: '"end" has no block to close. Blocks start with alt, opt, loop, par, critical or break.' });
         else stack.pop();
+        return;
+      }
+
+      if ((m = t.match(SKIP_SEQUENCE))) {
+        skipped.push({ line, word: (m[1] || t.match(/^[=.|]+/)[0]).toLowerCase(), text: t });
+        return;
+      }
+      if (line === firstLine(lines) && (m = t.match(OTHER_KINDS))) {
+        errors.push({ line, message: `This tool draws sequence and state diagrams, so it can't draw "${m[1]}". Start with "sequenceDiagram" or "state diagram" instead.` });
         return;
       }
 
@@ -218,10 +322,19 @@
     });
 
     for (const open of stack) {
-      errors.push({ line: open.block.line, message: `This "${open.block.type}" block has no matching "end". Add a line with just: end` });
+      if (open.group) errors.push({ line: open.line, message: `This "${open.group}" has no matching "end". Add a line with just: end` });
+      else errors.push({ line: open.block.line, message: `This "${open.block.type}" block has no matching "end". Add a line with just: end` });
     }
     errors.sort((a, b) => a.line - b.line);
-    return sequenceResult(title, people.list, root, errors);
+    return sequenceResult(title, people.list, root, errors, skipped);
+  }
+
+  function firstLine(lines) {
+    return lines.findIndex((t) => t !== "") + 1;
+  }
+
+  function article(word) {
+    return /^[aeiou]/i.test(word) ? "an" : "a";
   }
 
   // note over A: text, note over A, B: text, note left of A: text, note right of A: text
@@ -248,18 +361,19 @@
     return { position, names, text: text(m[3]) };
   }
 
-  function sequenceResult(title, participants, items, errors) {
-    return { type: "sequence", title, participants, items, errors };
+  function sequenceResult(title, participants, items, errors, skipped) {
+    return { type: "sequence", title, participants, items, errors, skipped };
   }
 
   // ---------------------------------------------------------------------------
   // State diagrams
 
-  function parseState(lines, errors) {
-    let title = null;
+  function parseState(lines, errors, frontTitle) {
+    let title = frontTitle || null;
     let direction = "LR";
     const states = names(LIMITS.states);
     const transitions = [];
+    const skipped = [];
     let tooMany = false;
 
     const state = (name, line) => {
@@ -271,10 +385,9 @@
       return s ? s.id : null;
     };
 
-    lines.forEach((raw, i) => {
+    lines.forEach((t, i) => {
       const line = i + 1;
-      const t = clean(raw).trim();
-      if (!t || t.startsWith("#")) return;
+      if (!t) return;
       let m;
 
       if ((m = t.match(HEADER))) {
@@ -322,7 +435,11 @@
         transitions.push({ from, to, text: tr.text, line });
         return;
       }
-      if (/^(note|participant|actor|alt|opt|loop|else|end)\b/i.test(t)) {
+      if ((m = t.match(SKIP_STATE))) {
+        skipped.push({ line, word: m[1].toLowerCase(), text: t });
+        return;
+      }
+      if (/^(note|participant|actor|alt|opt|loop|par|critical|break|else|and|option|end|autonumber|activate|deactivate)\b/i.test(t)) {
         const word = t.split(/\s/)[0].toLowerCase();
         errors.push({ line, message: `"${word}" works in sequence diagrams only. In a state diagram, write transitions like: Draft -> Submitted: submit` });
         return;
@@ -330,11 +447,11 @@
       errors.push({ line, message: `I couldn't read "${shorten(t)}". A transition looks like: Draft -> Submitted: submit` });
     });
 
-    return stateResult(title, direction, states.list, transitions, errors);
+    return stateResult(title, direction, states.list, transitions, errors, skipped);
   }
 
-  function stateResult(title, direction, states, transitions, errors) {
-    return { type: "state", title, direction, states, transitions, errors };
+  function stateResult(title, direction, states, transitions, errors, skipped) {
+    return { type: "state", title, direction, states, transitions, errors, skipped };
   }
 
   // ---------------------------------------------------------------------------
@@ -343,7 +460,9 @@
   // Splits "A -> B: text" (already matched by ARROW) and checks both ends.
   function readArrow(m, line, errors) {
     const from = unquote(m[1]);
-    const to = unquote(m[3]);
+    // Mermaid's A->>+B and B-->>-A also switch an activation bar on or off.
+    // The bars aren't drawn, so the + or - is dropped and the message kept.
+    const to = unquote(m[3].replace(/^[+-]\s*(?=\S)/, ""));
     if (/-+>/.test(to) || /-+>/.test(from)) {
       errors.push({ line, message: "Put one arrow on each line. Split this into two lines." });
       return null;
@@ -399,22 +518,30 @@
     return api;
   }
 
-  // The part after "participant", "actor" or "state":
-  //   Name | "Long name" | "Long name" as P | Long name as P | P as "Long name"
+  // The part after "participant", "actor" or "state". The quoted side is
+  // always the name shown; without quotes, Mermaid's order is used, with the
+  // short id first:
+  //   Name | "Long name"
+  //   "Long name" as P        P as "Long name"        (PlantUML, and this tool)
+  //   A as Alice              A as Alice Smith        (Mermaid: id, then the name shown)
+  //   Long name as P          a name with spaces can't be an id, so it is the one shown
   function declaration(rest) {
     const s = rest.trim();
-    const m = s.match(/^(.+)\s+as\s+(\S+|"[^"]*"|“[^”]*”)$/i);
+    const Q = '"[^"]*"|“[^”]*”';
+    let label = null;
+    let alias = null;
+    let m;
+    if ((m = s.match(new RegExp(`^(${Q})\\s+as\\s+(.+)$`, "i")))) [label, alias] = [m[1], m[2]];
+    else if ((m = s.match(new RegExp(`^(.+?)\\s+as\\s+(${Q})$`, "i")))) [label, alias] = [m[2], m[1]];
+    else if ((m = s.match(/^(\S+)\s+as\s+(.+)$/i))) [label, alias] = [m[2], m[1]];
+    else if ((m = s.match(/^(.+)\s+as\s+(\S+)$/i))) [label, alias] = [m[1], m[2]];
     if (m) {
-      let label = m[1].trim();
-      let alias = m[2].trim();
-      // PlantUML writes the alias first: participant P as "Long name"
-      if (isQuoted(alias) && !isQuoted(label)) [label, alias] = [alias, label];
       label = text(unquote(label));
       alias = unquote(alias);
       if (!label || !alias) return null;
       return { label, alias };
     }
-    const label = text(unquote(s));
+    label = text(unquote(s));
     return label ? { label, alias: null } : null;
   }
 

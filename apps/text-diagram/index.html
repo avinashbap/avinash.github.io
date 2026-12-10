@@ -72,6 +72,7 @@
 <main class="wrap">
   <div class="state-note" id="state-note" role="status">
     <p id="state-note-text">This is an example, so you can see how it works. Start over to clear it and use your own.</p>
+    <button type="button" id="state-note-back" hidden>Back to my work</button>
     <button type="button" id="state-note-reset">Start over</button>
   </div>
 
@@ -91,11 +92,16 @@
         <button type="button" id="copy-text">Copy text</button>
         <button type="button" id="copy-link">Copy link</button>
         <button type="button" id="start-over">Start over</button>
+        <button type="button" id="undo" disabled>Undo</button>
       </div>
       <p id="status" class="status" aria-live="polite"></p>
       <div id="problems" class="problems" hidden>
         <p class="problems__title" id="problems-title"></p>
         <ul class="problems__list" aria-labelledby="problems-title"></ul>
+      </div>
+      <div id="skipped" class="skipped" hidden>
+        <p class="skipped__title" id="skipped-title">These lines aren't drawn, so they were skipped. The rest of the diagram is drawn.</p>
+        <ul class="problems__list" aria-labelledby="skipped-title"></ul>
       </div>
     </section>
 
@@ -110,6 +116,7 @@
               <option value="TB">Top to bottom</option>
             </select>
           </span>
+          <button type="button" id="copy-image" disabled>Copy image</button>
           <button type="button" id="download-svg" disabled>Download SVG</button>
           <button type="button" id="download-png" disabled>Download PNG</button>
         </div>
@@ -125,7 +132,7 @@
     <p class="help__intro">
       One statement per line. Names can contain spaces, and capital letters don't matter:
       <code>Web shop</code> and <code>web shop</code> are the same participant.
-      Copy an example into the box above to start from it.
+      Press Use this example to put one in the box above and start from it. Undo brings back what you had.
     </p>
 
     <h3 class="help__kind">Sequence diagrams</h3>
@@ -140,7 +147,8 @@
         <pre id="ex-messages"><code>Customer -> Shop: Place order
 Shop -> Shop: Check stock
 Shop --> Customer: Order confirmed</code></pre>
-        <button type="button" class="copy-example" data-copy="ex-messages" aria-label="Copy the messages example">Copy</button>
+        <div class="example__tools"><button type="button" class="use-example" data-example="ex-messages" aria-label="Use this example: messages">Use this example</button>
+          <button type="button" class="copy-example" data-copy="ex-messages" aria-label="Copy the messages example">Copy</button></div>
       </article>
       <article class="example">
         <h4>Participants</h4>
@@ -148,7 +156,8 @@ Shop --> Customer: Order confirmed</code></pre>
         <pre id="ex-participants"><code>actor Customer
 participant "Payment service" as Pay
 Customer -> Pay: Pay by card</code></pre>
-        <button type="button" class="copy-example" data-copy="ex-participants" aria-label="Copy the participants example">Copy</button>
+        <div class="example__tools"><button type="button" class="use-example" data-example="ex-participants" aria-label="Use this example: participants">Use this example</button>
+          <button type="button" class="copy-example" data-copy="ex-participants" aria-label="Copy the participants example">Copy</button></div>
       </article>
       <article class="example">
         <h4>Notes</h4>
@@ -158,7 +167,8 @@ note over Shop: Opens 9 to 5
 note over Customer, Shop: Spans both
 note left of Customer: On the left
 note right of Shop: On the right</code></pre>
-        <button type="button" class="copy-example" data-copy="ex-notes" aria-label="Copy the notes example">Copy</button>
+        <div class="example__tools"><button type="button" class="use-example" data-example="ex-notes" aria-label="Use this example: notes">Use this example</button>
+          <button type="button" class="copy-example" data-copy="ex-notes" aria-label="Copy the notes example">Copy</button></div>
       </article>
       <article class="example">
         <h4>Blocks</h4>
@@ -174,7 +184,8 @@ end
 loop each item
   Shop -> Warehouse: Reserve
 end</code></pre>
-        <button type="button" class="copy-example" data-copy="ex-blocks" aria-label="Copy the blocks example">Copy</button>
+        <div class="example__tools"><button type="button" class="use-example" data-example="ex-blocks" aria-label="Use this example: blocks">Use this example</button>
+          <button type="button" class="copy-example" data-copy="ex-blocks" aria-label="Copy the blocks example">Copy</button></div>
       </article>
       <article class="example">
         <h4>Titles, comments and line breaks</h4>
@@ -182,7 +193,27 @@ end</code></pre>
         <pre id="ex-extras"><code>title Placing an order
 # Shown to the customer
 Shop -> Customer: Thanks\nfor ordering</code></pre>
-        <button type="button" class="copy-example" data-copy="ex-extras" aria-label="Copy the titles and comments example">Copy</button>
+        <div class="example__tools"><button type="button" class="use-example" data-example="ex-extras" aria-label="Use this example: titles and comments">Use this example</button>
+          <button type="button" class="copy-example" data-copy="ex-extras" aria-label="Copy the titles and comments example">Copy</button></div>
+      </article>
+      <article class="example">
+        <h4>Text from Mermaid or PlantUML</h4>
+        <p>Most sequence diagrams written for Mermaid or PlantUML draw as they are, including <code>autonumber</code>, <code>par</code>/<code>and</code>, <code>critical</code>/<code>option</code> and <code>break</code>. Lines that only style a diagram, such as <code>activate</code> or <code>rect</code>, are skipped and listed.</p>
+        <pre id="ex-mermaid"><code>sequenceDiagram
+autonumber
+participant C as Customer
+participant S as Shop
+C->>S: Place order
+activate S
+par Payment
+  S->>Bank: Take payment
+and Packing
+  S->>Warehouse: Pack items
+end
+S-->>C: Order confirmed
+deactivate S</code></pre>
+        <div class="example__tools"><button type="button" class="use-example" data-example="ex-mermaid" aria-label="Use this example: Mermaid">Use this example</button>
+          <button type="button" class="copy-example" data-copy="ex-mermaid" aria-label="Copy the Mermaid example">Copy</button></div>
       </article>
     </div>
 
@@ -202,7 +233,8 @@ Draft -> Submitted: submit
 Submitted -> Draft: send back
 Submitted -> Approved: approve
 Approved -> [*]</code></pre>
-        <button type="button" class="copy-example" data-copy="ex-transitions" aria-label="Copy the transitions example">Copy</button>
+        <div class="example__tools"><button type="button" class="use-example" data-example="ex-transitions" aria-label="Use this example: transitions">Use this example</button>
+          <button type="button" class="copy-example" data-copy="ex-transitions" aria-label="Copy the transitions example">Copy</button></div>
       </article>
       <article class="example">
         <h4>Names and direction</h4>
@@ -214,7 +246,8 @@ state "Waiting for approval" as Waiting
 Draft -> Waiting: submit
 Waiting -> Waiting: reminder
 Waiting -> [*]</code></pre>
-        <button type="button" class="copy-example" data-copy="ex-direction" aria-label="Copy the names and direction example">Copy</button>
+        <div class="example__tools"><button type="button" class="use-example" data-example="ex-direction" aria-label="Use this example: names and direction">Use this example</button>
+          <button type="button" class="copy-example" data-copy="ex-direction" aria-label="Copy the names and direction example">Copy</button></div>
       </article>
     </div>
   </section>
@@ -245,13 +278,15 @@ Waiting -> [*]</code></pre>
     </p>
     <h2>What it draws</h2>
     <ul>
-      <li><strong>Sequence diagrams</strong> with participants and actors, calls and replies, self-messages, notes, and <code>alt</code>, <code>opt</code> and <code>loop</code> blocks nested to any depth.</li>
+      <li><strong>Sequence diagrams</strong> with participants and actors, calls and replies, self-messages, notes, numbered messages, and <code>alt</code>, <code>opt</code>, <code>loop</code>, <code>par</code>, <code>critical</code> and <code>break</code> blocks nested to any depth.</li>
       <li><strong>State diagrams</strong> with start and end dots, labeled transitions, loops back to earlier states and self-transitions. States are laid out in layers by their distance from the start, left to right or top to bottom.</li>
-      <li><strong>Downloads</strong> as SVG, which stays sharp at any size and opens in most drawing, slide and word-processing apps, or as PNG, a picture at twice the screen size.</li>
+      <li><strong>Downloads</strong> as SVG, which stays sharp at any size and opens in most drawing, slide and word-processing apps, or as PNG, a picture at twice the screen size. Copy image puts the PNG on the clipboard, ready to paste into a document, slide or chat.</li>
     </ul>
     <p class="small">
       The text format is the tool's own, kept small on purpose. If you have used other text-to-diagram tools,
-      the arrows will feel familiar, and <code>-&gt;&gt;</code> and <code>--&gt;&gt;</code> work too.
+      the arrows will feel familiar, and <code>-&gt;&gt;</code> and <code>--&gt;&gt;</code> work too. Mermaid's
+      <code>participant A as Alice</code> reads as the id A shown as Alice, as it does in Mermaid; with quotes,
+      <code>participant "Payment service" as Pay</code> shows the quoted name.
     </p>
   </section>
 </main>

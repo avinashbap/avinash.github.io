@@ -2,6 +2,11 @@
  * Sample plans. They're made up and only illustrate how a Gantt chart works.
  * Each one has something for the checks to find.
  *
+ * Dates are given as days from the Monday three weeks before today (0 is
+ * that Monday, 16 the Wednesday two weeks later) and turned into dates when
+ * a sample opens (Gantt.samplePlan). So a sample is always under way, with
+ * the today line on the chart, and its weekdays never change.
+ *
  *   website-relaunch  a site redesign in four phases: one task set to start
  *                     before the task it waits for ends, and one set to
  *                     start on a Saturday
@@ -18,7 +23,8 @@
 })(typeof self !== "undefined" ? self : this, function () {
   "use strict";
 
-  const t = (group, name, start, days, after, extra) => Object.assign({ group, name, start, days, end: "", after, milestone: false, done: 0 }, extra || {});
+  // startIn: days from the sample's first Monday, or null for no start date.
+  const t = (group, name, startIn, days, after, extra) => Object.assign({ group, name, startIn, days, end: "", after, milestone: false, done: 0 }, extra || {});
 
   const SAMPLES = [
     {
@@ -27,18 +33,18 @@
       plan: {
         name: "Relaunching the website",
         tasks: [
-          t("Plan", "Kick-off", "2027-01-04", null, "", { milestone: true }),
-          t("Plan", "Agree goals and scope", "", 3, "Kick-off", { done: 100 }),
-          t("Plan", "Audit the current pages", "", 5, "Kick-off", { done: 60 }),
-          t("Plan", "Sitemap and content plan", "", 4, "Agree goals and scope, Audit the current pages"),
-          t("Design", "Wireframes", "", 5, "Sitemap and content plan", { done: 20 }),
-          t("Design", "Visual design", "2027-01-20", 8, "Wireframes"),
-          t("Build", "Write the new content", "", 10, "Sitemap and content plan"),
-          t("Build", "Build the page templates", "", 10, "Visual design"),
-          t("Build", "Load the content", "", 5, "Build the page templates, Write the new content"),
-          t("Launch", "Test on phones and browsers", "", 4, "Load the content"),
-          t("Launch", "Set up redirects from old pages", "2027-02-20", 2, ""),
-          t("Launch", "Go live", "", null, "Test on phones and browsers, Set up redirects from old pages", { milestone: true }),
+          t("Plan", "Kick-off", 0, null, "", { milestone: true }),
+          t("Plan", "Agree goals and scope", null, 3, "Kick-off", { done: 100 }),
+          t("Plan", "Audit the current pages", null, 5, "Kick-off", { done: 60 }),
+          t("Plan", "Sitemap and content plan", null, 4, "Agree goals and scope, Audit the current pages"),
+          t("Design", "Wireframes", null, 5, "Sitemap and content plan", { done: 20 }),
+          t("Design", "Visual design", 16, 8, "Wireframes"),
+          t("Build", "Write the new content", null, 10, "Sitemap and content plan"),
+          t("Build", "Build the page templates", null, 10, "Visual design"),
+          t("Build", "Load the content", null, 5, "Build the page templates, Write the new content"),
+          t("Launch", "Test on phones and browsers", null, 4, "Load the content"),
+          t("Launch", "Set up redirects from old pages", 47, 2, ""),
+          t("Launch", "Go live", null, null, "Test on phones and browsers, Set up redirects from old pages", { milestone: true }),
         ],
       },
     },
@@ -48,16 +54,16 @@
       plan: {
         name: "Moving to the new office",
         tasks: [
-          t("Prepare", "Sign the new lease", "2027-03-01", null, "", { milestone: true }),
-          t("Prepare", "Plan the floor layout", "", 5, "Sign the new lease", { done: 40 }),
-          t("Prepare", "Order furniture", "2027-03-08", null, "Plan the floor layout", { end: "2027-03-26" }),
-          t("Prepare", "Book the movers", "", 2, "Plan the floor layout"),
-          t("Prepare", "Set up internet and phones", "", 6, "Test the network"),
-          t("Prepare", "Test the network", "", 1, "Set up internet and phones"),
-          t("Move", "Pack the old office", "2027-03-29", 3, "Book the movers"),
-          t("Move", "Moving day", "", null, "Pack the old office, Order furniture", { milestone: true }),
-          t("Settle in", "Unpack and set up desks", "", 3, "Moving day"),
-          t("Settle in", "Hand back the old keys", "", 1, "Unpack and set up desks, Final clean"),
+          t("Prepare", "Sign the new lease", 0, null, "", { milestone: true }),
+          t("Prepare", "Plan the floor layout", null, 5, "Sign the new lease", { done: 40 }),
+          t("Prepare", "Order furniture", 7, null, "Plan the floor layout", { endIn: 25 }),
+          t("Prepare", "Book the movers", null, 2, "Plan the floor layout"),
+          t("Prepare", "Set up internet and phones", null, 6, "Test the network"),
+          t("Prepare", "Test the network", null, 1, "Set up internet and phones"),
+          t("Move", "Pack the old office", 28, 3, "Book the movers"),
+          t("Move", "Moving day", null, null, "Pack the old office, Order furniture", { milestone: true }),
+          t("Settle in", "Unpack and set up desks", null, 3, "Moving day"),
+          t("Settle in", "Hand back the old keys", null, 1, "Unpack and set up desks, Final clean"),
         ],
       },
     },

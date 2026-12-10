@@ -296,6 +296,15 @@ th.num { text-align: right; white-space: nowrap; }
 .flag--error { background: var(--bad-bg); color: var(--bad); }
 .flag--warning { background: var(--warn-bg); color: var(--warn); }
 .flag--info { background: var(--info-bg); color: var(--link); }
+/* A flag about another field in the row is a button that goes to it. */
+button.flag {
+  border: 1px solid transparent;
+  padding: 0.05rem 0.35rem;
+  font-size: 0.72rem;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+button.flag:hover { border-color: currentColor; }
 .empty { color: var(--muted); }
 
 /* Checks */
@@ -329,6 +338,8 @@ th.num { text-align: right; white-space: nowrap; }
 .issue--info .issue__title { color: var(--link); }
 .issue__level { font-weight: 700; }
 .issue__text { margin: 0.2rem 0 0.5rem; }
+.issue__go { margin: 0 0 0.4rem; }
+.issue__go button { padding: 0.2rem 0.6rem; font-size: 0.85rem; }
 
 /* Export */
 
@@ -484,7 +495,7 @@ th.num { text-align: right; white-space: nowrap; }
   @page { size: landscape; margin: 12mm; }
   .site-bar, .top-tools, .state-note, .status, .how-to, .privacy, .lede, .about, .feedback, .more-tools, .site-footer, .skip-link,
   section[aria-labelledby="themes-title"], section[aria-labelledby="items-title"], section[aria-labelledby="export-title"],
-  .board-tools, #board-title, .check-link, .hint { display: none !important; }
+  .board-tools, #board-title, .check-link, .hint, .issue__go { display: none !important; }
   body { background: #fff; font-size: 10pt; }
   .site-header { border: none; padding: 0; }
   .site-header h1 { display: none; }

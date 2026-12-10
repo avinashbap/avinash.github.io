@@ -94,3 +94,66 @@ test("a first visit opens the example, already sorted", () => {
 test("with no samples it opens empty", () => {
   assert.equal(S.startingPoint("", memoryStorage(), [], "x").from, "empty");
 });
+
+// Samples must not overwrite saved work
+test("the backup key sits next to the storage key", () => {
+  assert.equal(S.BACKUP_KEY, `${KEY}.backup`);
+});
+test("opening a sample link reads storage but writes nothing", () => {
+  const st = memoryStorage();
+  S.saveWork(st, mine());
+  const before = new Map(st.data);
+  S.startingPoint("#sample=booking-kickoff", st, SAMPLES, "returns-workshop");
+  assert.deepEqual(st.data, before);
+});
+test("keepEarlierWork copies the saved work to the backup and returns it", () => {
+  const st = memoryStorage();
+  S.saveWork(st, mine());
+  assert.deepEqual(S.keepEarlierWork(st), mine());
+  assert.deepEqual(S.parseWork(st.data.get(S.BACKUP_KEY)), mine());
+  assert.deepEqual(S.loadWork(st), mine(), "the saved work itself is left alone");
+});
+test("keepEarlierWork keeps nothing when the saved work is blank or missing", () => {
+  const st = memoryStorage();
+  assert.equal(S.keepEarlierWork(st), null);
+  S.saveWork(st, S.blankWork());
+  assert.equal(S.keepEarlierWork(st), null);
+  assert.equal(st.data.has(S.BACKUP_KEY), false);
+  assert.equal(S.keepEarlierWork(blockedStorage()), null);
+  assert.equal(S.keepEarlierWork(null), null);
+});
+test("savedWork is the saved work only when it isn't blank", () => {
+  const st = memoryStorage();
+  assert.equal(S.savedWork(st), null);
+  S.saveWork(st, S.blankWork());
+  assert.equal(S.savedWork(st), null);
+  S.saveWork(st, mine());
+  assert.deepEqual(S.savedWork(st), mine());
+});
+test("a reload after editing a sample opens the edited work, not the sample", () => {
+  const st = memoryStorage();
+  S.saveWork(st, mine());
+  const shown = S.startingPoint("#sample=booking-kickoff", st, SAMPLES, "returns-workshop");
+  // The first edit: the earlier work is kept, the edit saved, the link dropped.
+  assert.ok(S.keepEarlierWork(st));
+  const edited = Object.assign({}, shown.work, { title: "My booking notes" });
+  S.saveWork(st, edited);
+  assert.equal(S.isSampleLink("#sample=booking-kickoff"), true);
+  const reload = S.startingPoint("", st, SAMPLES, "returns-workshop");
+  assert.equal(reload.from, "saved");
+  assert.equal(reload.work.title, "My booking notes");
+  assert.deepEqual(S.parseWork(st.data.get(S.BACKUP_KEY)), mine());
+});
+test("isSampleLink spots only sample links", () => {
+  assert.equal(S.isSampleLink("#sample=returns-workshop"), true);
+  assert.equal(S.isSampleLink("#how-private"), false);
+  assert.equal(S.isSampleLink(""), false);
+});
+test("sameWork ignores item ids", () => {
+  const a = mine();
+  const b = mine();
+  b.items[0].id = "i9";
+  assert.equal(S.sameWork(a, b), true);
+  b.items[0].goal = "y";
+  assert.equal(S.sameWork(a, b), false);
+});

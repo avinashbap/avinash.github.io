@@ -182,3 +182,22 @@ test("malformed saved work is dropped and the example shows instead", () => {
   assert.equal(startPlan("", old, ids).from, "example");
   assert.ok(!old.data.has(STORAGE_KEY));
 });
+
+test("backupWork copies saved work that isn't blank to the backup key, and nothing else", () => {
+  const { BACKUP_KEY, backupWork } = require("../src/storage.js");
+  assert.equal(BACKUP_KEY, "avinashba.text-diagram.v1.backup");
+  const s = memoryStorage({ [STORAGE_KEY]: serializeWork("A -> B: mine") });
+  assert.equal(backupWork(s), "A -> B: mine");
+  assert.deepEqual(parseWork(s.data.get(BACKUP_KEY)), { text: "A -> B: mine" });
+  assert.equal(parseWork(s.data.get(STORAGE_KEY)).text, "A -> B: mine", "the saved work itself is untouched");
+
+  const blank = memoryStorage({ [STORAGE_KEY]: serializeWork("  \n") });
+  assert.equal(backupWork(blank), null);
+  assert.equal(blank.data.has(BACKUP_KEY), false);
+  assert.equal(backupWork(memoryStorage()), null);
+  assert.equal(backupWork(null), null);
+  // Storage that reads but won't write still hands back the text, for Undo.
+  const full = memoryStorage({ [STORAGE_KEY]: serializeWork("x") });
+  full.setItem = () => { throw new Error("QuotaExceededError"); };
+  assert.equal(backupWork(full), "x");
+});

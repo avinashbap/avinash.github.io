@@ -39,6 +39,15 @@
  * that would make two values equal. exportRows(...) builds the rows of the
  * differences CSV.
  *
+ * The summary, for a sign-off or cutover report:
+ *   summaryTiles(counts) and verdictText(counts) are what the results show.
+ *   buildSummary({ beforeName, afterName, result, options, date, notCompared })
+ *   gathers file names, row counts, the tiles, changes per column, the key
+ *   and the rules switched on. summaryText(summary) writes it as plain text
+ *   with tab-separated tables (Excel pastes them into columns), and
+ *   summaryHTML(summary) as a small HTML fragment for Word, Outlook,
+ *   Confluence, Jira or Teams. Every value is escaped with escapeHTML.
+ *
  * Runs in the browser (window.CompareExports) and in Node (require).
  * It makes no network requests.
  */
@@ -513,11 +522,181 @@
     return rows;
   }
 
+  // ---------------------------------------------------------------------------
+  // Summary
+
+  function num(n) {
+    return Number(n).toLocaleString("en-US");
+  }
+
+  function countText(n, word) {
+    return `${num(n)} ${word}${n === 1 ? "" : "s"}`;
+  }
+
+  function joinList(items) {
+    if (items.length <= 1) return items.join("");
+    return `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
+  }
+
+  // The tiles above the results, in the order they're shown. tone says which
+  // colour a tile gets: "changed", "removed", "added", "problem" or "".
+  function summaryTiles(counts) {
+    const c = counts;
+    const tiles = [
+      ["Rows in Before", c.before, ""],
+      ["Rows in After", c.after, ""],
+      ["Matched", c.matched, ""],
+      ["Unchanged", c.unchanged, ""],
+      ["Changed", c.changed, c.changed ? "changed" : ""],
+      ["Only in Before", c.onlyBefore, c.onlyBefore ? "removed" : ""],
+      ["Only in After", c.onlyAfter, c.onlyAfter ? "added" : ""],
+      ["Duplicate keys", c.duplicateKeys, c.duplicateKeys ? "problem" : ""],
+    ];
+    if (c.blankKeys) tiles.push(["Blank keys", c.blankKeys, "problem"]);
+    return tiles.map(([label, value, tone]) => ({ label, value, tone }));
+  }
+
+  function verdictText(counts) {
+    const c = counts;
+    const problems = c.duplicateRows + c.blankKeys;
+    if (!c.changed && !c.onlyBefore && !c.onlyAfter && !problems) {
+      return "The files match. Every row has a partner with the same values in the compared columns.";
+    }
+    const parts = [];
+    if (c.changed) parts.push(countText(c.changed, "changed row"));
+    if (c.onlyBefore) parts.push(`${num(c.onlyBefore)} only in Before`);
+    if (c.onlyAfter) parts.push(`${num(c.onlyAfter)} only in After`);
+    if (problems) parts.push(`${countText(problems, "row")} with key problems`);
+    return `Found ${joinList(parts)}.`;
+  }
+
+  // The rules that are switched on, named as the page names them.
+  function ruleNames(options) {
+    const o = Object.assign({}, DEFAULT_OPTIONS, options);
+    const names = [];
+    if (o.trim) names.push("Trim spaces at the start and end of values");
+    if (o.ignoreCase) names.push("Ignore upper and lower case");
+    if (o.emptyEqualsMissing) names.push("Treat empty and missing as equal");
+    if (o.numbers) names.push(o.thousands ? "Compare numbers as numbers, with thousands separators" : "Compare numbers as numbers");
+    if (o.dates === "mdy") names.push("Same date in different formats, month first");
+    else if (o.dates === "dmy") names.push("Same date in different formats, day first");
+    return names;
+  }
+
+  const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+  // 10 December 2026: the same in every country, unlike 12/10/2026.
+  function formatDate(date) {
+    const d = date instanceof Date ? date : new Date(date);
+    return `${d.getDate()} ${MONTH_NAMES[d.getMonth()]} ${d.getFullYear()}`;
+  }
+
+  function buildSummary(input) {
+    const r = input.result;
+    const c = r.counts;
+    const columns = r.columns
+      .map((col, i) => ({ col, i }))
+      .sort((a, b) => b.col.changed - a.col.changed || a.i - b.i)
+      .map(({ col }) => ({
+        name: col.name,
+        changed: col.changed,
+        formatOnly: col.formatOnly,
+        share: c.matched ? Math.round((col.changed / c.matched) * 100) : 0,
+      }));
+    return {
+      title: "Comparison of two exports",
+      date: input.date || "",
+      files: [
+        { side: "Before", name: input.beforeName || "Pasted text", rows: c.before },
+        { side: "After", name: input.afterName || "Pasted text", rows: c.after },
+      ],
+      key: r.keys.map((k) => k.name),
+      rules: ruleNames(input.options),
+      verdict: verdictText(c),
+      tiles: summaryTiles(c),
+      columns,
+      notCompared: input.notCompared || [],
+    };
+  }
+
+  // What each part of the summary says in a sentence or a table cell.
+  function summaryLines(s) {
+    return {
+      files: s.files.map((f) => [f.side, `${f.name}, ${countText(f.rows, "row")}`]),
+      key: s.key.length ? s.key.join(" + ") : "None chosen",
+      rules: s.rules.length ? s.rules.join("; ") : "None, so every character counts",
+      columnsHead: ["Column", "Rows changed", "Share of matched rows", "Formatting only"],
+      columns: s.columns.map((c) => [c.name, String(c.changed), `${c.share}%`, String(c.formatOnly)]),
+    };
+  }
+
+  // A tab or line break inside a cell would split it in a spreadsheet.
+  function tsvCell(value) {
+    return String(value).replace(/[\t\r\n]+/g, " ");
+  }
+
+  function summaryText(s) {
+    const L = summaryLines(s);
+    const lines = [s.title];
+    if (s.date) lines.push(`Date: ${s.date}`);
+    for (const [side, text] of L.files) lines.push(`${side}: ${tsvCell(text)}`);
+    lines.push(`Key: ${tsvCell(L.key)}`, `Rules switched on: ${L.rules}`, `Result: ${s.verdict}`, "", "Summary");
+    for (const t of s.tiles) lines.push(`${t.label}\t${t.value}`);
+    lines.push("", "Changes per column");
+    if (L.columns.length) {
+      lines.push(L.columnsHead.join("\t"));
+      for (const row of L.columns) lines.push(row.map(tsvCell).join("\t"));
+    } else lines.push("No columns were compared apart from the key.");
+    if (s.notCompared.length) lines.push("", `Not compared: ${tsvCell(s.notCompared.join(", "))}`);
+    return lines.join("\n") + "\n";
+  }
+
+  function escapeHTML(value) {
+    return String(value === undefined || value === null ? "" : value)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  // Inline styles only where they carry meaning: borders and a shaded header
+  // so the tables read as tables, and the tile colours used on the page.
+  const CELL = "border:1px solid #999;padding:4px 8px;text-align:left;vertical-align:top";
+  const HEAD = `${CELL};background:#EEF1F5;font-weight:bold`;
+  const TONES = { changed: "#FFF6DC", removed: "#FCEDEB", problem: "#FCEDEB", added: "#EAF5EE" };
+
+  function summaryHTML(s) {
+    const L = summaryLines(s);
+    const e = escapeHTML;
+    const table = (rows) => `<table style="border-collapse:collapse">${rows.join("")}</table>`;
+    const rowHead = (label, value) => `<tr><th style="${HEAD}">${e(label)}</th><td style="${CELL}">${value}</td></tr>`;
+    const out = [`<h3>${e(s.title)}</h3>`];
+    const details = [];
+    if (s.date) details.push(rowHead("Date", e(s.date)));
+    for (const [side, text] of L.files) details.push(rowHead(side, e(text)));
+    details.push(rowHead("Key", e(L.key)), rowHead("Rules switched on", e(L.rules)), rowHead("Result", `<strong>${e(s.verdict)}</strong>`));
+    out.push(table(details));
+    out.push("<h4>Summary</h4>");
+    out.push(table([`<tr><th style="${HEAD}">Measure</th><th style="${HEAD}">Rows</th></tr>`].concat(s.tiles.map((t) => {
+      const style = t.tone ? `${CELL};background:${TONES[t.tone]}` : CELL;
+      return `<tr><td style="${style}">${e(t.label)}</td><td style="${style}">${e(num(t.value))}</td></tr>`;
+    }))));
+    out.push("<h4>Changes per column</h4>");
+    if (L.columns.length) {
+      out.push(table([`<tr>${L.columnsHead.map((x) => `<th style="${HEAD}">${e(x)}</th>`).join("")}</tr>`]
+        .concat(L.columns.map((row) => `<tr>${row.map((x) => `<td style="${CELL}">${e(x)}</td>`).join("")}</tr>`))));
+    } else out.push("<p>No columns were compared apart from the key.</p>");
+    if (s.notCompared.length) out.push(`<p>Not compared: ${e(s.notCompared.join(", "))}</p>`);
+    return out.join("\n");
+  }
+
   return {
     DEFAULT_OPTIONS, KIND_NAMES,
     normalizeHeader, matchColumns,
     makeNormalizer, canonicalNumber, canonicalDate, explainDifference,
     looksLikeKey, suggestKeys,
     compare, compareSteps, keyText, exportRows,
+    summaryTiles, verdictText, ruleNames, formatDate, buildSummary, summaryText, summaryHTML, escapeHTML,
   };
 });

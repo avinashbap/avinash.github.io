@@ -462,3 +462,115 @@ test("the logic makes no network requests", () => {
     global.fetch = original;
   }
 });
+
+// ---------------------------------------------------------------------------
+// Summary for a sign-off or cutover report (Copy summary)
+
+function sampleSummary(options = {}) {
+  const s = SAMPLES.find((x) => x.id === "customers");
+  const { result } = run(s.before.text, s.after.text, options);
+  return X.buildSummary({ beforeName: s.before.name, afterName: s.after.name, result, options, date: "10 December 2026", notCompared: ["Segment (only in After)"] });
+}
+
+test("summaryTiles lists the tiles in order, with tones only where there is something", () => {
+  const counts = { before: 3, after: 4, matched: 2, unchanged: 1, changed: 1, onlyBefore: 1, onlyAfter: 2, duplicateKeys: 0, duplicateRows: 0, blankKeys: 0, formatOnlyRows: 0 };
+  const tiles = X.summaryTiles(counts);
+  assert.deepEqual(tiles.map((t) => t.label), ["Rows in Before", "Rows in After", "Matched", "Unchanged", "Changed", "Only in Before", "Only in After", "Duplicate keys"]);
+  assert.deepEqual(tiles.map((t) => t.tone), ["", "", "", "", "changed", "removed", "added", ""]);
+  const withBlank = X.summaryTiles(Object.assign({}, counts, { blankKeys: 2 }));
+  assert.deepEqual(withBlank[withBlank.length - 1], { label: "Blank keys", value: 2, tone: "problem" });
+});
+
+test("verdictText says the files match, or lists what was found", () => {
+  const same = { before: 2, after: 2, matched: 2, unchanged: 2, changed: 0, onlyBefore: 0, onlyAfter: 0, duplicateKeys: 0, duplicateRows: 0, blankKeys: 0 };
+  assert.match(X.verdictText(same), /^The files match\./);
+  const diff = Object.assign({}, same, { changed: 1, onlyBefore: 2, onlyAfter: 1, duplicateRows: 2, blankKeys: 1 });
+  assert.equal(X.verdictText(diff), "Found 1 changed row, 2 only in Before, 1 only in After and 3 rows with key problems.");
+});
+
+test("ruleNames names the rules switched on, and none by default", () => {
+  assert.deepEqual(X.ruleNames({}), []);
+  assert.deepEqual(X.ruleNames({ trim: true, ignoreCase: true, emptyEqualsMissing: true, numbers: true, thousands: true, dates: "dmy" }), [
+    "Trim spaces at the start and end of values",
+    "Ignore upper and lower case",
+    "Treat empty and missing as equal",
+    "Compare numbers as numbers, with thousands separators",
+    "Same date in different formats, day first",
+  ]);
+  assert.deepEqual(X.ruleNames({ numbers: true, dates: "mdy" }), ["Compare numbers as numbers", "Same date in different formats, month first"]);
+});
+
+test("formatDate writes the day, the month in words and the year", () => {
+  assert.equal(X.formatDate(new Date(2026, 11, 10)), "10 December 2026");
+  assert.equal(X.formatDate(new Date(2027, 0, 3)), "3 January 2027");
+});
+
+test("buildSummary gathers the files, counts, key, rules and changes per column", () => {
+  const s = sampleSummary({ trim: true });
+  assert.equal(s.date, "10 December 2026");
+  assert.deepEqual(s.files.map((f) => [f.side, f.name]), [["Before", "customers-old-system.csv"], ["After", "customers-new-system.csv"]]);
+  assert.equal(s.files[0].rows, 12);
+  assert.deepEqual(s.key, ["Customer ID"]);
+  assert.deepEqual(s.rules, ["Trim spaces at the start and end of values"]);
+  assert.ok(s.tiles.length >= 8);
+  assert.ok(s.columns.length > 0);
+  for (let i = 1; i < s.columns.length; i++) assert.ok(s.columns[i - 1].changed >= s.columns[i].changed);
+  assert.deepEqual(s.notCompared, ["Segment (only in After)"]);
+});
+
+test("buildSummary calls pasted text by that name", () => {
+  const { result } = run("id,v\n1,a\n", "id,v\n1,b\n");
+  const s = X.buildSummary({ result, options: {}, date: "" });
+  assert.deepEqual(s.files.map((f) => f.name), ["Pasted text", "Pasted text"]);
+  assert.deepEqual(s.columns, [{ name: "v", changed: 1, formatOnly: 0, share: 100 }]);
+});
+
+test("summaryText is readable, with tab-separated tables for Excel", () => {
+  const text = X.summaryText(sampleSummary());
+  const lines = text.split("\n");
+  assert.equal(lines[0], "Comparison of two exports");
+  assert.ok(lines.includes("Date: 10 December 2026"));
+  assert.ok(lines.includes("Before: customers-old-system.csv, 12 rows"));
+  assert.ok(lines.includes("Key: Customer ID"));
+  assert.ok(lines.includes("Rules switched on: None, so every character counts"));
+  assert.ok(lines.some((l) => /^Result: Found /.test(l)));
+  assert.ok(lines.includes("Rows in Before\t12"));
+  assert.ok(lines.includes("Column\tRows changed\tShare of matched rows\tFormatting only"));
+  assert.ok(lines.includes("Not compared: Segment (only in After)"));
+  assert.ok(!text.startsWith("﻿"));
+});
+
+test("summaryText keeps tabs and line breaks inside names from splitting cells", () => {
+  const { result } = run('id,"Te\tam"\n1,a\n', 'id,"Te\tam"\n1,b\n');
+  const text = X.summaryText(X.buildSummary({ beforeName: "a\tb.csv", result, options: {} }));
+  assert.ok(text.split("\n").includes("Te am\t1\t100%\t0"));
+  assert.ok(text.includes("Before: a b.csv, 1 row"));
+});
+
+test("escapeHTML escapes the five special characters", () => {
+  assert.equal(X.escapeHTML(`<a href="x">Tom & 'Jerry'</a>`), "&lt;a href=&quot;x&quot;&gt;Tom &amp; &#39;Jerry&#39;&lt;/a&gt;");
+  assert.equal(X.escapeHTML(undefined), "");
+  assert.equal(X.escapeHTML(42), "42");
+});
+
+test("summaryHTML builds tables with borders and a header row", () => {
+  const html = X.summaryHTML(sampleSummary());
+  assert.match(html, /^<h3>Comparison of two exports<\/h3>/);
+  assert.equal((html.match(/<table style="border-collapse:collapse">/g) || []).length, 3);
+  assert.match(html, /<th style="[^"]*border:1px solid[^"]*font-weight:bold">Column<\/th>/);
+  assert.match(html, /<th style="[^"]*">Before<\/th><td style="[^"]*">customers-old-system\.csv, 12 rows<\/td>/);
+  assert.match(html, /<strong>Found /);
+  // Changed rows keep their colour from the page.
+  assert.match(html, /background:#FFF6DC">Changed<\/td>/);
+  assert.doesNotMatch(html, /<script|on\w+=/i);
+});
+
+test("summaryHTML escapes everything that comes from the files", () => {
+  const { result } = run('id,"<img src=x onerror=alert(1)>"\n1,a\n', 'id,"<img src=x onerror=alert(1)>"\n1,b\n');
+  const html = X.summaryHTML(X.buildSummary({ beforeName: '<script>alert("x")</script>.csv', afterName: "Q&A's.csv", result, options: {}, notCompared: ["<b>x</b> (only in After)"] }));
+  assert.doesNotMatch(html, /<script|<img|<b>/);
+  assert.match(html, /&lt;script&gt;alert\(&quot;x&quot;\)&lt;\/script&gt;\.csv/);
+  assert.match(html, /Q&amp;A&#39;s\.csv/);
+  assert.match(html, /&lt;img src=x onerror=alert\(1\)&gt;/);
+  assert.match(html, /Not compared: &lt;b&gt;x&lt;\/b&gt;/);
+});

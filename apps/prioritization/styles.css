@@ -441,10 +441,24 @@ code { font-family: var(--mono); font-size: 0.88em; }
 .chart-key caption { font-size: 0.95rem; }
 #moscow-check .issue { list-style: none; }
 
+/* Flags in the ranking are buttons that take you to the value to fix. */
+button.flag { font-family: inherit; font-size: 0.72rem; font-weight: 600; line-height: 1.3; text-align: left; cursor: pointer; border: 1px solid transparent; }
+button.flag:hover { border-color: currentColor; text-decoration: underline; }
+.items .ref-input { width: 7rem; padding: 0.3rem 0.35rem; font-size: 0.875rem; }
+.go-to { margin-left: 0.5rem; padding: 0.15rem 0.5rem; font-size: 0.85rem; }
+
+/* On screen the Ranking heading reads "2 Ranking"; printed, it's the
+   backlog's name when it has one. */
+.print-title { display: none; }
+
 @media print {
   .site-bar, .top-tools, .state-note, .status, .notes, .panel, .how-to, .privacy, .about, .feedback, .more-tools, .site-footer,
   .skip-link, section[aria-labelledby="export-title"], section[aria-labelledby="items-title"] { display: none !important; }
   body { background: #fff; }
   .rank-table tr { break-inside: avoid; }
   .chart-row { display: block; }
+  .print-title:not(:empty) { display: inline; }
+  .print-title:not(:empty) + .screen-title { display: none; }
+  .go-to { display: none; }
+  button.flag { border: 0; }
 }

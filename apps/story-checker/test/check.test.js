@@ -187,6 +187,10 @@ test("acceptance criteria: none, incomplete scenarios and no visible result", ()
   const vagueResult = check(GOOD.replace("- The saved list shows the item.", "- Good performance on mobile.\n- Follow the style guide."));
   assert.equal(finding(vagueResult, "no-result").title, "No result to check in criteria 1 and 2");
   assert.equal(investOf(vagueResult).T, false);
+
+  // "needs approval" is a state someone can check.
+  const approval = check(`${GOOD}\nGiven the order is over 500\nWhen I place it\nThen the order needs approval`);
+  assert.equal(finding(approval, "no-result"), undefined);
 });
 
 test("the unhappy path is found in criteria or in a heading", () => {
@@ -288,4 +292,45 @@ test("checking makes no network requests", () => {
   } finally {
     global.fetch = original;
   }
+});
+
+test("placeLines finds the lines behind each place a finding names", () => {
+  const { placeLines, textRange } = require("../src/check.js");
+  const text = "Title\nAs a shopper, I want X so that Y.\n\nAcceptance criteria:\n- One\n- Two\nNotes:\nhello";
+  const r = checkText(text).stories[0];
+  const pick = (place) => {
+    const range = textRange(text, placeLines(r.story, place));
+    return range && text.slice(range.start, range.end);
+  };
+  assert.equal(pick("the story"), "As a shopper, I want X so that Y.");
+  assert.equal(pick("criterion 1"), "- One");
+  assert.equal(pick("criterion 2"), "- Two");
+  assert.equal(pick("the criteria"), "- One\n- Two");
+  assert.equal(pick("the notes"), "hello");
+  assert.equal(placeLines(r.story, "criterion 9"), null);
+  assert.equal(placeLines(r.story, "somewhere"), null);
+  assert.equal(placeLines({}, "the story"), null);
+  // Every place a real finding names can be found.
+  for (const s of require("../src/samples.js").SAMPLES) {
+    for (const res of checkText(s.text).stories) {
+      for (const f of res.findings) for (const place of f.where) assert.ok(placeLines(res.story, place), `${s.id}: ${place}`);
+    }
+  }
+});
+
+test("textRange turns line numbers into offsets in the text", () => {
+  const { textRange } = require("../src/check.js");
+  const text = "one\ntwo\nthree";
+  assert.deepEqual(textRange(text, { first: 1, last: 1 }), { start: 0, end: 3 });
+  assert.deepEqual(textRange(text, { first: 2, last: 3 }), { start: 4, end: 13 });
+  assert.deepEqual(textRange(text, { first: 3, last: 99 }), { start: 8, end: 13 });
+  assert.equal(textRange(text, { first: 4, last: 4 }), null);
+  assert.equal(textRange(text, null), null);
+  assert.deepEqual(textRange("a\r\nb", { first: 1, last: 1 }), { start: 0, end: 1 });
+});
+
+test("a story with no story sentence still has somewhere to go", () => {
+  const { placeLines } = require("../src/check.js");
+  const r = checkText("- just a bullet").stories[0];
+  assert.deepEqual(placeLines(r.story, "the story"), { first: 1, last: 1 });
 });

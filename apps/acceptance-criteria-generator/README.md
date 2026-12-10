@@ -13,7 +13,9 @@ Write a [user story](https://avinashba.com/glossary/user-story/) (As a, I want, 
 - **Vague words** such as fast, easy and user-friendly are flagged, with a suggestion for each.
 - **Step checks**: each scenario is checked for a Given, a When and a Then, in that order.
 
-You can edit, delete, move and add scenarios, then export Markdown, Gherkin (`.feature`) or CSV.
+You can edit, delete, move and add scenarios, then export Markdown, Gherkin (`.feature`) or CSV. The CSV starts with a UTF-8 marker so Excel shows every character. **Copy formatted** puts headings, lists and bold Given/When/Then on the clipboard, for Word, Outlook, Confluence, Jira or Teams, with plain text alongside.
+
+Paste a whole "As a …, I want … so that …" story into the As a field and it's split into the three fields; lines after it go into the rules. Each vague-word check has a "Go to" button that selects the word in the field to fix. Undo brings back anything that Start over, a sample, Generate, Delete or a paste replaced.
 
 It's rule-based, not AI: it reads your rules with simple patterns, so it never makes up rules you didn't write. Always read the draft and fix the wording.
 
@@ -32,7 +34,7 @@ Acceptance Criteria Generator is one static web page with no server behind it.
 - Offline: download the repository (Code, then Download ZIP) and open `apps/acceptance-criteria-generator/index.html`.
 - The first time you open it, it shows the `online-order` sample as a worked example. Press Start over to clear it.
 - After that, it opens with your work, saved in this browser under the key `avinashba.acceptance-criteria-generator.v1`.
-- Link straight to a sample with `#sample=<id>`. The ids are `online-order` and `password-reset`, defined in [`src/samples.js`](src/samples.js). A sample link leaves your saved work alone until you change something.
+- Link straight to a sample with `#sample=<id>`. The ids are `online-order` and `password-reset`, defined in [`src/samples.js`](src/samples.js). A sample, from a link or the picker, is never saved by itself: while it's showing, "Back to my work" opens your saved work again. When you change the sample, it becomes your work, and the work saved before it is copied to `avinashba.acceptance-criteria-generator.v1.backup` first. Undo brings it back.
 
 ## Develop
 

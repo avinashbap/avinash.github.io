@@ -329,6 +329,12 @@ code { font-family: var(--mono); font-size: 0.88em; }
   font-size: 0.9rem;
 }
 
+/* Kept stories with a warning, each with a button that goes to its text */
+.split-checks { list-style: none; padding: 0; margin: 0 0 1rem; display: grid; gap: 0.35rem; max-width: 60rem; font-size: 0.9rem; color: var(--warn); }
+.split-checks[hidden] { display: none; }
+.split-checks li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem 0.6rem; }
+.split-checks button { padding: 0.15rem 0.6rem; font-size: 0.88rem; white-space: nowrap; }
+
 .export-tools label { font-weight: 600; font-size: 0.9rem; }
 .export { min-height: 16rem; }
 
@@ -360,7 +366,7 @@ code { font-family: var(--mono); font-size: 0.88em; }
   .print-list { display: block; padding-left: 1.5rem; }
   .print-list li { margin-bottom: 0.5rem; break-inside: avoid; }
   .site-bar, .top-tools, .state-note, .status, .how-to, .privacy, .about, .feedback, .more-tools, .site-footer,
-  section[aria-labelledby="export-title"], .split__tools, .split--dropped, .patterns, .skip-link, .hint { display: none !important; }
+  section[aria-labelledby="export-title"], .split__tools, .split--dropped, .split-checks, .patterns, .skip-link, .hint { display: none !important; }
   .split textarea, .story-fields textarea, input[type="text"] { border: none; padding: 0; background: none; min-height: 0; resize: none; overflow: visible; }
   .split { break-inside: avoid; }
   body { background: #fff; }

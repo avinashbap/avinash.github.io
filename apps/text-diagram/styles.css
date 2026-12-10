@@ -217,6 +217,28 @@ textarea {
   font-size: inherit;
 }
 
+/* Each problem is a button that puts the cursor on its line. */
+.problems__list .link {
+  font-weight: 400;
+  text-align: left;
+  line-height: inherit;
+}
+.problems__list .link strong { font-weight: 700; }
+
+/* Lines that were read but not drawn, such as Mermaid's activate. A note,
+   not a mistake, so it's quieter than the problems box. */
+.skipped {
+  margin: 0.75rem 0 0;
+  padding: 0.6rem 0.9rem;
+  border-left: 4px solid var(--rule);
+  background: var(--code-bg);
+  color: var(--ink);
+  border-radius: 0 4px 4px 0;
+  font-size: 0.92rem;
+}
+.skipped[hidden] { display: none; }
+.skipped__title { margin: 0 0 0.3rem; }
+
 /* The diagram scales down to fit, but never below a readable size: past
    that, it scrolls inside this box instead of making the page scroll. */
 .diagram {
@@ -292,6 +314,8 @@ code {
 }
 
 .example pre code { background: none; padding: 0; font-size: inherit; }
+
+.example__tools { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: auto; }
 
 /* About and footer */
 

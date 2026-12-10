@@ -31,3 +31,15 @@ test("state.js loads before app.js", () => {
   const state = html.indexOf('<script src="src/state.js"></script>');
   assert.ok(state > 0 && state < html.indexOf('<script src="src/app.js"></script>'));
 });
+
+test("the toolbar has an Undo button that starts disabled, and a place for its messages", () => {
+  assert.match(html, /<button type="button" id="start-over">Start over<\/button>\s*<button type="button" id="undo" disabled>Undo<\/button>\s*<span id="tool-status" class="status tool-status" aria-live="polite"><\/span>/);
+});
+
+test("the example note has a hidden Back to my work button next to Start over", () => {
+  assert.match(html, /<button type="button" id="state-note-reset">Start over<\/button>\s*<button type="button" id="state-note-back" hidden>Back to my work<\/button>\s*<\/div>/);
+});
+
+test("Copy formatted sits next to Copy report", () => {
+  assert.match(html, /<button type="button" id="copy">Copy report<\/button>\s*<button type="button" id="copy-formatted">Copy formatted<\/button>/);
+});

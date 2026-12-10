@@ -3,11 +3,15 @@
  * plan and the exports. Pure functions with no DOM.
  *
  * A map is:
- *   { name: "Project name", people: [ { name, influence 1-5, interest 1-5,
- *     attitude "supportive" | "neutral" | "resistant", notes } ] }
+ *   { name: "Project name", people: [ { name, influence 1-5 or null,
+ *     interest 1-5 or null, attitude "supportive" | "neutral" | "resistant",
+ *     notes } ] }
  *
  * Influence and interest of 3 or more count as high, so 3 is the line
- * between the halves of the grid.
+ * between the halves of the grid. A new person starts "not rated" (null),
+ * so nobody lands in a quadrant until someone has scored them. People who
+ * aren't rated yet are listed in the exports but stay off the grid, out of
+ * the quadrant counts and out of the plan.
  *
  * Runs in the browser (window.StakeholderMap) and in Node (require).
  */
@@ -56,8 +60,15 @@
     },
   ];
 
+  // What each score means, shown in the score pickers. 3 or more is high.
+  const SCORE_WORDS = { 1: "very low", 2: "low", 3: "high", 4: "very high", 5: "highest" };
+  const NOT_RATED = "Not rated yet";
+  const UNNAMED = "Name this stakeholder to include it";
+  const RATE_TO_PLAN = "Rate the stakeholders' influence and interest to see the plan.";
+  const WATCH_TEXT = "Resistant people with high influence can slow or stop the work. Meet them early, learn what worries them, and agree what would help.";
+
   function blankPerson() {
-    return { name: "", influence: 3, interest: 3, attitude: "neutral", notes: "" };
+    return { name: "", influence: null, interest: null, attitude: "neutral", notes: "" };
   }
 
   function blankMap() {
@@ -68,6 +79,21 @@
     const n = Math.round(Number(value));
     if (!Number.isFinite(n)) return HIGH;
     return Math.min(MAX, Math.max(MIN, n));
+  }
+
+  // A score from 1 to 5, or null when it hasn't been given (empty, missing
+  // or not a number).
+  function scoreOf(value) {
+    if (value === null || value === undefined || String(value).trim() === "") return null;
+    const n = Math.round(Number(value));
+    if (!Number.isFinite(n)) return null;
+    return Math.min(MAX, Math.max(MIN, n));
+  }
+
+  // "3 – high", for the score pickers.
+  function scoreLabel(n) {
+    const s = scoreOf(n);
+    return s === null ? "Not rated" : `${s} – ${SCORE_WORDS[s]}`;
   }
 
   function normalizeAttitude(value) {
@@ -83,11 +109,17 @@
     const x = p && typeof p === "object" ? p : {};
     return {
       name: text(x.name),
-      influence: clampScore(x.influence),
-      interest: clampScore(x.interest),
+      influence: scoreOf(x.influence),
+      interest: scoreOf(x.interest),
       attitude: normalizeAttitude(x.attitude),
       notes: text(x.notes),
     };
+  }
+
+  // Both scores given, so the person has a place on the grid.
+  function isRated(person) {
+    const p = normalizePerson(person);
+    return p.influence !== null && p.interest !== null;
   }
 
   function normalize(map) {
@@ -117,10 +149,11 @@
     return QUADRANTS.find((q) => q.id === id);
   }
 
-  // Resistant people with high influence need a plan of their own.
+  // Resistant people with high influence need a plan of their own. Without
+  // an influence score nobody can say yet.
   function isRisk(person) {
     const p = normalizePerson(person);
-    return p.attitude === "resistant" && isHigh(p.influence);
+    return p.attitude === "resistant" && p.influence !== null && isHigh(p.influence);
   }
 
   function displayName(person, index) {
@@ -134,10 +167,34 @@
     return !x.name.trim() && !x.notes.trim();
   }
 
-  function activePeople(map) {
+  // Everyone who goes in the exports: rows with a name or notes, rated or not.
+  function listedPeople(map) {
     return normalize(map).people
       .map((p, index) => ({ ...p, index, label: displayName(p, index) }))
       .filter((p) => !isEmptyPerson(p));
+  }
+
+  // Everyone with a place on the grid, in the quadrants and in the plan.
+  function activePeople(map) {
+    return listedPeople(map).filter(isRated);
+  }
+
+  // Rows still waiting for an influence or interest score, in table order,
+  // including new rows that have no name yet.
+  function unratedPeople(map) {
+    return normalize(map).people
+      .map((p, index) => ({ ...p, index, label: displayName(p, index) }))
+      .filter((p) => !isRated(p));
+  }
+
+  // What the Quadrant column says for a row: its quadrant, or why it isn't
+  // on the grid yet.
+  function rowStatus(person) {
+    const p = normalizePerson(person);
+    if (!isRated(p)) return { id: "unrated", text: NOT_RATED };
+    if (isEmptyPerson(p)) return { id: "unnamed", text: UNNAMED };
+    const q = quadrantOf(p);
+    return { id: q.id, text: q.label };
   }
 
   // Groups people by quadrant, in plan order. Within a quadrant: resistant
@@ -164,7 +221,7 @@
       counts[quadrantId(p)] += 1;
       attitudes[p.attitude] += 1;
     }
-    return { total: people.length, counts, attitudes, risks: people.filter(isRisk).length };
+    return { total: people.length, counts, attitudes, risks: people.filter(isRisk).length, unrated: unratedPeople(map).length };
   }
 
   // Where each person sits on the grid, in a box of size x size. Interest
@@ -196,7 +253,7 @@
         out.push({
           index: p.index,
           label: p.label,
-          number: people.indexOf(p) + 1,
+          number: p.index + 1, // the row's # in the table, even when rows above aren't on the grid
           x: round(cx + dx),
           y: round(cy + dy),
           quadrant: quadrantId(p),
@@ -230,11 +287,32 @@
     return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   }
 
+  // One row per listed person, the same for every export. People not rated
+  // yet have no scores and no quadrant, approach or frequency.
+  function exportRows(map) {
+    return listedPeople(map).map((p) => {
+      const rated = isRated(p);
+      const q = rated ? quadrantOf(p) : null;
+      return {
+        index: p.index,
+        label: p.label,
+        influence: p.influence,
+        interest: p.interest,
+        attitude: ATTITUDE_LABELS[p.attitude],
+        quadrantId: q ? q.id : "unrated",
+        quadrant: q ? q.label : NOT_RATED,
+        approach: q ? q.approach : "",
+        frequency: q ? q.frequency : "",
+        risk: rated && isRisk(p),
+        notes: p.notes,
+      };
+    });
+  }
+
   function toCSV(map) {
     const rows = [["Stakeholder", "Influence", "Interest", "Attitude", "Quadrant", "Approach", "How often", "Watch", "Notes"]];
-    for (const p of activePeople(map)) {
-      const q = quadrantOf(p);
-      rows.push([p.label, p.influence, p.interest, ATTITUDE_LABELS[p.attitude], q.label, q.approach, q.frequency, isRisk(p) ? "Resistant, high influence" : "", p.notes]);
+    for (const r of exportRows(map)) {
+      rows.push([r.label, r.influence === null ? "" : r.influence, r.interest === null ? "" : r.interest, r.attitude, r.quadrant, r.approach, r.frequency, r.risk ? "Resistant, high influence" : "", r.notes]);
     }
     return rows.map((r) => r.map(csvCell).join(",")).join("\r\n") + "\r\n";
   }
@@ -243,24 +321,40 @@
     return text(value).replace(/\\/g, "\\\\").replace(/\|/g, "\\|").replace(/\r?\n/g, " ").trim();
   }
 
+  function scoreText(n) {
+    return n === null ? "–" : String(n);
+  }
+
+  // "Not rated yet: A and B. They join the plan once they have an influence
+  // and an interest." or "" when everyone listed is rated.
+  function unratedLine(map) {
+    const names = exportRows(map).filter((r) => r.quadrantId === "unrated").map((r) => r.label);
+    if (!names.length) return "";
+    const list = names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+    return `${NOT_RATED}: ${list}. They join the grid and the plan once they have an influence and an interest.`;
+  }
+
   function toMarkdown(map) {
     const m = normalize(map);
     const lines = [];
     lines.push(`# Stakeholder map${m.name.trim() ? `: ${mdCell(m.name)}` : ""}`, "");
-    const people = activePeople(m);
-    if (!people.length) {
+    const rows = exportRows(m);
+    if (!rows.length) {
       lines.push("No stakeholders yet.", "");
       return lines.join("\n");
     }
     lines.push("| Stakeholder | Influence | Interest | Attitude | Quadrant | Notes |");
     lines.push("| --- | --- | --- | --- | --- | --- |");
-    for (const p of people) {
-      const flag = isRisk(p) ? " (watch)" : "";
-      lines.push(`| ${mdCell(p.label)}${flag} | ${p.influence} | ${p.interest} | ${ATTITUDE_LABELS[p.attitude]} | ${quadrantOf(p).label} | ${mdCell(p.notes)} |`);
+    for (const r of rows) {
+      const flag = r.risk ? " (watch)" : "";
+      lines.push(`| ${mdCell(r.label)}${flag} | ${scoreText(r.influence)} | ${scoreText(r.interest)} | ${r.attitude} | ${r.quadrant} | ${mdCell(r.notes)} |`);
     }
+    const waiting = unratedLine(m);
+    if (waiting) lines.push("", mdCell(waiting));
     lines.push("", "## Engagement plan", "");
-    for (const g of groupByQuadrant(m)) {
-      if (!g.people.length) continue;
+    const groups = groupByQuadrant(m).filter((g) => g.people.length);
+    if (!groups.length) lines.push(RATE_TO_PLAN, "");
+    for (const g of groups) {
       lines.push(`### ${g.label} (${g.where.toLowerCase()})`, "");
       lines.push(`${g.approach} How often: ${g.frequency.toLowerCase()}.`, "");
       for (const p of g.people) lines.push(`- ${mdCell(p.label)}${isRisk(p) ? " (resistant, high influence)" : ""}`);
@@ -269,9 +363,95 @@
     const r = risks(m);
     if (r.length) {
       lines.push("## Watch closely", "");
-      lines.push("Resistant people with high influence can slow or stop the work. Meet them early, learn what worries them, and agree what would help.", "");
+      lines.push(WATCH_TEXT, "");
       for (const p of r) lines.push(`- ${mdCell(p.label)}${p.notes.trim() ? `: ${mdCell(p.notes)}` : ""}`);
       lines.push("");
+    }
+    return lines.join("\n");
+  }
+
+  // ---------------------------------------------------------------------------
+  // Copy formatted: the same table and plan as the Markdown, as an HTML
+  // fragment for Word, Outlook, Confluence, Jira or Teams, and as plain text
+  // whose table rows are tab-separated, so Excel pastes them into columns.
+  // Every piece of text goes through escapeHTML; nothing typed is ever HTML.
+
+  const QUADRANT_COLOURS = { manage: "#FCEDEB", satisfied: "#FFF6DC", informed: "#EEF3FA", monitor: "#F4F6F9", unrated: "#FFFFFF" };
+  const COPY_COLUMNS = ["#", "Stakeholder", "Influence", "Interest", "Attitude", "Quadrant", "How often", "Notes"];
+
+  function escapeHTML(value) {
+    return text(value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+  }
+
+  function toHTML(map) {
+    const m = normalize(map);
+    const cell = "border:1px solid #BFC6D1;padding:4px 8px;text-align:left;vertical-align:top";
+    const out = [`<h2>Stakeholder map${m.name.trim() ? `: ${escapeHTML(m.name.trim())}` : ""}</h2>`];
+    const rows = exportRows(m);
+    if (!rows.length) {
+      out.push("<p>No stakeholders yet.</p>");
+      return out.join("\n");
+    }
+    out.push('<table style="border-collapse:collapse">');
+    out.push(`<thead><tr>${COPY_COLUMNS.map((c) => `<th style="${cell};background:#F4F6F9;font-weight:bold">${escapeHTML(c)}</th>`).join("")}</tr></thead>`);
+    out.push("<tbody>");
+    for (const r of rows) {
+      const name = `${escapeHTML(r.label)}${r.risk ? " <strong>(watch)</strong>" : ""}`;
+      const cells = [String(r.index + 1), name, escapeHTML(scoreText(r.influence)), escapeHTML(scoreText(r.interest)), escapeHTML(r.attitude), null, escapeHTML(r.frequency), escapeHTML(r.notes)];
+      const tds = cells.map((c, i) => (i === 5
+        ? `<td style="${cell};background:${QUADRANT_COLOURS[r.quadrantId]}">${escapeHTML(r.quadrant)}</td>`
+        : `<td style="${cell}">${c}</td>`));
+      out.push(`<tr>${tds.join("")}</tr>`);
+    }
+    out.push("</tbody>", "</table>");
+    const waiting = unratedLine(m);
+    if (waiting) out.push(`<p>${escapeHTML(waiting)}</p>`);
+    out.push("<h3>Engagement plan</h3>");
+    const groups = groupByQuadrant(m).filter((g) => g.people.length);
+    if (!groups.length) out.push(`<p>${escapeHTML(RATE_TO_PLAN)}</p>`);
+    for (const g of groups) {
+      out.push(`<h4>${escapeHTML(g.label)} (${escapeHTML(g.where.toLowerCase())})</h4>`);
+      out.push(`<p>${escapeHTML(g.approach)} <strong>How often:</strong> ${escapeHTML(g.frequency.toLowerCase())}.</p>`);
+      out.push(`<ul>${g.people.map((p) => `<li>${escapeHTML(p.label)}${isRisk(p) ? " <strong>(resistant, high influence)</strong>" : ""}</li>`).join("")}</ul>`);
+    }
+    const r = risks(m);
+    if (r.length) {
+      out.push("<h3>Watch closely</h3>", `<p>${escapeHTML(WATCH_TEXT)}</p>`);
+      out.push(`<ul>${r.map((p) => `<li><strong>${escapeHTML(p.label)}</strong>${p.notes.trim() ? `: ${escapeHTML(p.notes.trim())}` : ""}</li>`).join("")}</ul>`);
+    }
+    return out.join("\n");
+  }
+
+  // A cell for tab-separated text: tabs and line breaks would split it.
+  function tsvCell(value) {
+    return text(value).replace(/[\t\r\n]+/g, " ").trim();
+  }
+
+  function toPlainText(map) {
+    const m = normalize(map);
+    const lines = [`Stakeholder map${m.name.trim() ? `: ${tsvCell(m.name)}` : ""}`, ""];
+    const rows = exportRows(m);
+    if (!rows.length) {
+      lines.push("No stakeholders yet.");
+      return lines.join("\n");
+    }
+    lines.push(COPY_COLUMNS.join("\t"));
+    for (const r of rows) {
+      lines.push([r.index + 1, `${r.label}${r.risk ? " (watch)" : ""}`, scoreText(r.influence), scoreText(r.interest), r.attitude, r.quadrant, r.frequency, r.notes].map(tsvCell).join("\t"));
+    }
+    const waiting = unratedLine(m);
+    if (waiting) lines.push("", tsvCell(waiting));
+    lines.push("", "Engagement plan");
+    const groups = groupByQuadrant(m).filter((g) => g.people.length);
+    if (!groups.length) lines.push(RATE_TO_PLAN);
+    for (const g of groups) {
+      lines.push("", `${g.label} (${g.where.toLowerCase()})`, `${g.approach} How often: ${g.frequency.toLowerCase()}.`);
+      for (const p of g.people) lines.push(`- ${tsvCell(p.label)}${isRisk(p) ? " (resistant, high influence)" : ""}`);
+    }
+    const r = risks(m);
+    if (r.length) {
+      lines.push("", "Watch closely", WATCH_TEXT);
+      for (const p of r) lines.push(`- ${tsvCell(p.label)}${p.notes.trim() ? `: ${tsvCell(p.notes)}` : ""}`);
     }
     return lines.join("\n");
   }
@@ -281,10 +461,10 @@
   }
 
   return {
-    MIN, MAX, HIGH, ATTITUDES, ATTITUDE_LABELS, QUADRANTS,
-    blankPerson, blankMap, clampScore, normalizeAttitude, normalizePerson, normalize,
-    isHigh, quadrantId, quadrantOf, isRisk, displayName, isEmptyPerson, activePeople,
-    groupByQuadrant, risks, summary, layout, describePerson,
-    csvCell, toCSV, mdCell, toMarkdown, slug,
+    MIN, MAX, HIGH, ATTITUDES, ATTITUDE_LABELS, QUADRANTS, SCORE_WORDS, NOT_RATED, UNNAMED,
+    blankPerson, blankMap, clampScore, scoreOf, scoreLabel, normalizeAttitude, normalizePerson, normalize,
+    isRated, isHigh, quadrantId, quadrantOf, isRisk, displayName, isEmptyPerson, listedPeople, activePeople,
+    unratedPeople, rowStatus, groupByQuadrant, risks, summary, layout, describePerson,
+    csvCell, toCSV, mdCell, toMarkdown, escapeHTML, toHTML, tsvCell, toPlainText, slug,
   };
 });

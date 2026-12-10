@@ -67,16 +67,19 @@
 </header>
 
 <main class="wrap">
-  <div class="toolbar" role="toolbar" aria-label="Samples">
+  <div class="toolbar top-tools" role="toolbar" aria-label="Tools">
     <label for="sample" class="visually-hidden">Load a sample</label>
     <select id="sample">
       <option value="">Try a sample…</option>
     </select>
     <button type="button" id="start-over">Start over</button>
+    <button type="button" id="undo" disabled>Undo</button>
+    <button type="button" id="copy-link">Copy link</button>
   </div>
 
   <div class="state-note" id="state-note" role="status">
     <p id="state-note-text">This is an example, so you can see how it works. Start over to clear it and use your own.</p>
+    <button type="button" id="state-note-back" hidden>Back to my work</button>
     <button type="button" id="state-note-reset">Start over</button>
   </div>
 
@@ -86,24 +89,24 @@
       <p class="hint">These words are reused in every sentence the tool writes.</p>
       <div class="field">
         <label for="flags">What the AI flags</label>
-        <input type="text" id="flags" value="orders likely to ship late" autocomplete="off" spellcheck="true">
+        <input type="text" id="flags" value="" autocomplete="off" spellcheck="true">
       </div>
       <div class="field">
         <label for="action">What a flag leads to</label>
-        <input type="text" id="action" value="a planner reviews the order" autocomplete="off" spellcheck="true">
+        <input type="text" id="action" value="" autocomplete="off" spellcheck="true">
       </div>
       <div class="field-row field-row--words">
         <div class="field">
           <label for="one">One item is called</label>
-          <input type="text" id="one" value="order" autocomplete="off">
+          <input type="text" id="one" value="" autocomplete="off">
         </div>
         <div class="field">
           <label for="many">More than one</label>
-          <input type="text" id="many" value="orders" autocomplete="off">
+          <input type="text" id="many" value="" autocomplete="off">
         </div>
         <div class="field">
           <label for="real">A real case was…</label>
-          <input type="text" id="real" value="late" autocomplete="off" aria-describedby="real-hint">
+          <input type="text" id="real" value="" autocomplete="off" aria-describedby="real-hint">
         </div>
       </div>
       <p class="hint hint--after" id="real-hint">For a real case, finish the sentence "The order was …". For example: late.</p>
@@ -150,13 +153,17 @@
 
   <section id="output" class="output" aria-labelledby="results-title" hidden>
     <h2 id="results-title" class="step__title"><span class="step__num" aria-hidden="true">3</span> What the results mean</h2>
+    <p class="print-only" id="print-title"></p>
 
     <article class="card lead" aria-labelledby="lead-title">
       <h3 class="card__kicker" id="lead-title">The short answer</h3>
       <p class="lead__sentence" id="headline-1"></p>
       <p class="lead__sentence" id="headline-2"></p>
       <p class="lead__facts" id="facts"></p>
-      <button type="button" id="copy-all">Copy the explanation as text</button>
+      <div class="copy-tools">
+        <button type="button" id="copy-all">Copy the explanation as text</button>
+        <button type="button" id="copy-formatted" aria-label="Copy formatted explanation, with tables, for Word, Outlook or Confluence">Copy formatted</button>
+      </div>
     </article>
 
     <article class="card" aria-labelledby="metrics-title">
@@ -285,6 +292,11 @@
     <p>
       Your work is saved only in this browser's own storage, so a refresh doesn't lose it. It never leaves
       your computer. On a shared computer, press Start over when you're done.
+    </p>
+    <p>
+      <strong>Copy link</strong> puts the words, the four counts, the costs and the targets inside the link
+      itself, after the <code>#</code>. Browsers never send that part to a server. Anyone you give the link to
+      can read them, so only share what you would paste in a message.
     </p>
     <p>
       You don't have to take that on trust. The page carries a Content Security Policy that tells your
@@ -439,6 +451,7 @@
 
 <script src="src/metrics.js"></script>
 <script src="src/samples.js"></script>
+<script src="src/share.js"></script>
 <script src="src/state.js"></script>
 <script src="src/app.js"></script>
 </body>

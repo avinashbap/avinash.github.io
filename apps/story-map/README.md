@@ -7,7 +7,9 @@ A story map lays a backlog out in the order people use the product. The big **ac
 - **Holes in the walking skeleton.** Any activity with no story in the first release is flagged on the map and in the checks, because people would get stuck there.
 - **Stories in each release**: how many stories each release has, its share, and how many activities it covers.
 - **Smaller checks**: unnamed activities and steps, empty steps, empty releases, stories not in a release yet and duplicate stories.
-- **Exports** you can copy or download: Markdown grouped by release, and CSV (activity, step, story, release). Print gives a clean page with the map, the checks and the summary.
+- **Exports** you can copy or download: Markdown grouped by release, and CSV (activity, step, story, release) that opens in Excel with the right characters. **Copy formatted** puts a table on the clipboard for Word, Outlook, Confluence, Jira and Teams, and tab-separated text that Excel pastes into columns. Print gives a clean landscape page with the map, the checks and the summary, with every story printed in full.
+- **Checks that take you to the fix.** Each check about one place has a "Go to" button that jumps to the control to change, such as the first release's "+ Story" for an activity with a hole.
+- **Undo** for every change: removing an activity, step, release or story, Start over, loading a sample, and each edited field.
 
 Everything can be done without dragging. Each activity, step, release and story has arrow buttons to move it. In a story, Alt plus an arrow key moves it up and down within its step, or left and right to the next step. A story's release list moves it to another slice.
 
@@ -26,7 +28,8 @@ User Story Map is one static web page with no server behind it. Your map stays i
 - Offline: download the repository (Code, then Download ZIP) and open `apps/story-map/index.html`.
 - The first time you open it, it shows the `online-grocery` sample as a worked example. Press Start over to clear it and make your own.
 - After that, it opens with the map you were working on, saved in this browser under the key `avinashba.story-map.v1`.
-- Link straight to a sample with `#sample=<id>`, for example `index.html#sample=appointment-booking`. A sample link wins over saved work and leaves it alone until you change the sample. The ids are `online-grocery` and `appointment-booking`, defined in [`src/samples.js`](src/samples.js).
+- Link straight to a sample with `#sample=<id>`, for example `index.html#sample=appointment-booking`. The ids are `online-grocery` and `appointment-booking`, defined in [`src/samples.js`](src/samples.js).
+- A sample is never saved by itself. While one is showing, "Back to my work" in the note above the map brings your saved map back. The first change to a sample makes it your work: your earlier map is copied to `avinashba.story-map.v1.backup` first, and Undo brings it back.
 
 ## Develop
 

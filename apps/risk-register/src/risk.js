@@ -15,6 +15,7 @@
   "use strict";
 
   const STORAGE_KEY = "avinashba.risk-register.v1";
+  const BACKUP_KEY = `${STORAGE_KEY}.backup`;
   const STORAGE_VERSION = 1;
   const MAX_RISKS = 200;
   const RESPONSES = ["avoid", "reduce", "transfer", "accept"];
@@ -180,6 +181,16 @@
     return { issues, byRisk, counted: r.risks.length };
   }
 
+  // The field that fixes a check, so "Go to" can put the cursor there.
+  const FIX_FIELD = { "no-title": "title", "accepted-high": "response", "no-response": "response", overdue: "due", "no-due": "due" };
+  const FIELD_NAME = { title: "the title", owner: "the owner", action: "the action", due: "the due date", response: "the response" };
+
+  function fixField(issue, risk) {
+    if (!issue) return "title";
+    if (issue.kind === "no-owner-action") return risk && !text(risk.owner) ? "owner" : "action";
+    return FIX_FIELD[issue.kind] || "title";
+  }
+
   function summaryLine(result) {
     if (!result.counted) return "No risks yet";
     const n = (level) => result.issues.filter((x) => x.level === level).length;
@@ -209,6 +220,61 @@
 
   function toCSV(reg, status) {
     return [COLUMNS, ...rows(reg, status)].map((r) => r.map(csvCell).join(",")).join("\r\n") + "\r\n";
+  }
+
+  // Which risks the export includes, said in words.
+  function includeNote(reg, status) {
+    const r = normalize(reg);
+    const open = filterRisks(r.risks, "open").length;
+    const closed = filterRisks(r.risks, "closed").length;
+    if (status === "open") return `The export includes the open risks only: ${plural(open, "risk")}${closed ? `, leaving out ${plural(closed, "closed risk")}` : ""}.`;
+    if (status === "closed") return `The export includes the closed risks only: ${plural(closed, "risk")}${open ? `, leaving out ${plural(open, "open risk")}` : ""}.`;
+    return `The export includes every risk: ${plural(open, "open risk")} and ${plural(closed, "closed risk")}.`;
+  }
+
+  // "Copy formatted": the ranked risks as a table that keeps its borders,
+  // header row and band colours in Word, Outlook, Confluence, Jira and
+  // Teams, and as tab-separated rows that paste into Excel columns.
+  const BAND_STYLE = { low: "#EAF5EE;color:#1F6E43", medium: "#FFF6DC;color:#7A5300", high: "#FDE2CF;color:#8A3B00", critical: "#FCEDEB;color:#9B2C24" };
+  const CELL = "border:1px solid #999;padding:4px 8px;text-align:left;vertical-align:top";
+
+  function toHTMLTable(reg, status) {
+    const r = normalize(reg);
+    const list = filterRisks(r.risks, status);
+    const bc = bandCounts(list);
+    const out = [`<h2>${esc(r.name || "Risk register")}</h2>`,
+      `<p>${esc(`${plural(list.length, "risk")}${status === "open" || status === "closed" ? ` (${status} only)` : ""}: ${bc.critical} critical, ${bc.high} high, ${bc.medium} medium, ${bc.low} low.`)}</p>`,
+      '<table style="border-collapse:collapse">',
+      `<thead><tr>${COLUMNS.map((c) => `<th style="${CELL};background:#eef2f7">${esc(c)}</th>`).join("")}</tr></thead>`, "<tbody>"];
+    const bands = ranked(list).map((x) => x.band.id);
+    rows(r, status).forEach((row, n) => {
+      const colour = `;background:${BAND_STYLE[bands[n]]}`;
+      out.push(`<tr>${row.map((v, i) => `<td style="${CELL}${i === 5 || i === 6 ? colour : ""}">${esc(v).replace(/\n/g, "<br>")}</td>`).join("")}</tr>`);
+    });
+    out.push("</tbody>", "</table>");
+    return out.join("\n") + "\n";
+  }
+
+  function toTSV(reg, status) {
+    return [COLUMNS, ...rows(reg, status)].map((r) => r.map(tsvCell).join("\t")).join("\r\n") + "\r\n";
+  }
+
+  function tsvCell(v) {
+    const s = String(v == null ? "" : v).replace(/[\t\r\n]+/g, " ").trim();
+    return /^[=+\-@]/.test(s) ? `'${s}` : s;
+  }
+
+  // What the Download button saves. The CSV starts with a byte order mark
+  // so Excel reads accents and dashes as UTF-8; the copy in the box doesn't.
+  function exportFile(reg, format, status, today) {
+    const r = normalize(reg);
+    const name = String(r.name).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "risk-register";
+    if (format === "md") return { text: toMarkdown(r, status, today), type: "text/markdown;charset=utf-8", name: `${name}.md` };
+    return { text: `\uFEFF${toCSV(r, status)}`, type: "text/csv;charset=utf-8", name: `${name}.csv` };
+  }
+
+  function esc(v) {
+    return String(v == null ? "" : v).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
   }
 
   function csvCell(v) {
@@ -307,17 +373,50 @@
     return JSON.stringify(normalize(reg)) === JSON.stringify(normalize(blankRegister()));
   }
 
+  // The saved register, when there is one that isn't blank.
+  function savedWork(storage) {
+    const saved = loadWork(storage);
+    return saved && !isBlankWork(saved) ? saved : null;
+  }
+
+  // Before a changed sample is saved over it, the saved register is copied
+  // to BACKUP_KEY. Returns it, or null when there was nothing to keep.
+  function backupWork(storage) {
+    const saved = savedWork(storage);
+    if (!saved) return null;
+    try {
+      storage.setItem(BACKUP_KEY, serializeWork(saved));
+    } catch (e) {
+      // The register is still on the Undo list in the page.
+    }
+    return saved;
+  }
+
+  // A sample's register with real due dates. Samples give each due date as
+  // a number of days from today (dueIn), so the same actions are overdue
+  // and the same are still to come whenever the sample is opened.
+  function sampleRegister(sample, today) {
+    const now = validDate(today) ? today : todayString();
+    const reg = isObject(sample) && isObject(sample.register) ? sample.register : {};
+    const risks = (Array.isArray(reg.risks) ? reg.risks : []).map((x) => {
+      const r = isObject(x) ? { ...x } : {};
+      if (typeof r.dueIn === "number") r.due = addDays(now, r.dueIn);
+      return r;
+    });
+    return normalize({ ...reg, risks });
+  }
+
   // A #sample=<id> link wins over saved work; then saved work; then the
-  // default sample as a worked example.
-  function startingPoint(hash, storage, samples, defaultId) {
+  // default sample as a worked example. Nothing is saved here.
+  function startingPoint(hash, storage, samples, defaultId, today) {
     const list = Array.isArray(samples) ? samples : [];
     const linked = (String(hash || "").match(/^#sample=([\w-]+)$/) || [])[1];
     const sample = linked && list.find((s) => s.id === linked);
-    if (sample) return { from: "link", register: normalize(sample.register), sampleId: sample.id };
+    if (sample) return { from: "link", register: sampleRegister(sample, today), sampleId: sample.id };
     const saved = loadWork(storage);
     if (saved) return { from: isBlankWork(saved) ? "empty" : "saved", register: saved, sampleId: null };
     const example = list.find((s) => s.id === defaultId);
-    if (example) return { from: "example", register: normalize(example.register), sampleId: example.id };
+    if (example) return { from: "example", register: sampleRegister(example, today), sampleId: example.id };
     return { from: "empty", register: blankRegister(), sampleId: null };
   }
 
@@ -332,6 +431,11 @@
     if (typeof v !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
     const d = new Date(v + "T00:00:00Z");
     return !isNaN(d) && d.toISOString().slice(0, 10) === v;
+  }
+
+  function addDays(v, n) {
+    if (!validDate(v)) return "";
+    return new Date(Date.parse(`${v}T00:00:00Z`) + Math.round(Number(n) || 0) * 86400000).toISOString().slice(0, 10);
   }
 
   function todayString(d) {
@@ -364,11 +468,11 @@
   }
 
   return {
-    STORAGE_KEY, MAX_RISKS, RESPONSES, RESPONSE_LABEL, STATUSES, STATUS_LABEL, BANDS, LIKELIHOOD_WORDS, IMPACT_WORDS, COLUMNS,
+    STORAGE_KEY, BACKUP_KEY, FIELD_NAME, MAX_RISKS, RESPONSES, RESPONSE_LABEL, STATUSES, STATUS_LABEL, BANDS, LIKELIHOOD_WORDS, IMPACT_WORDS, COLUMNS,
     blankRisk, blankRegister, normalize, normalizeRisk, addRisk, removeRisk, moveRisk, updateRisk,
     score, band, riskBand, isSerious, filterRisks, heatCounts, bandCounts, ranked,
-    check, summaryLine, toCSV, toMarkdown, csvCell,
-    openStorage, serializeWork, parseWork, loadWork, saveWork, isBlankWork, startingPoint,
-    label, validDate, todayString, formatDate, plural,
+    check, fixField, summaryLine, toCSV, toMarkdown, csvCell, includeNote, toHTMLTable, toTSV, exportFile,
+    openStorage, serializeWork, parseWork, loadWork, saveWork, isBlankWork, savedWork, backupWork, sampleRegister, startingPoint,
+    label, validDate, addDays, todayString, formatDate, plural,
   };
 });

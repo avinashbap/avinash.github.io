@@ -196,3 +196,78 @@ test("the page has the how-to strip, the note and Start over, and loads state.js
   assert.ok(html.indexOf('src="src/state.js"') > -1 && html.indexOf('src="src/state.js"') < html.indexOf('src="src/app.js"'));
   assert.match(html, /Nothing you load is saved\. Exports often hold customer data, so when you close the tab, it's gone\./);
 });
+
+// ---------------------------------------------------------------------------
+// The example and the user's own data
+
+const example = SAMPLES.find((s) => s.id === "customers");
+
+test("editing a value or a column name in the example doesn't count as the user's own data", () => {
+  const text = example.before.text;
+  assert.equal(S.replacesExample(text, text), false);
+  assert.equal(S.replacesExample(text.replace("Ana Lopez", "Ana Lopes"), text), false);
+  assert.equal(S.replacesExample(text.replace("Customer ID", "Cust ID"), text), false);
+});
+
+test("pasting or typing over the example counts as the user's own data", () => {
+  const text = example.before.text;
+  assert.equal(S.replacesExample("Order,Amount\n1,10\n2,20\n", text), true);
+  assert.equal(S.replacesExample("O", text), true);
+});
+
+test("an empty box doesn't count yet", () => {
+  assert.equal(S.replacesExample("", example.after.text), false);
+  assert.equal(S.replacesExample("  \n ", example.after.text), false);
+});
+
+test("replacesExample doesn't care about line endings", () => {
+  const text = example.before.text;
+  assert.equal(S.replacesExample(text.replace(/\r\n/g, "\n"), text), false);
+});
+
+// ---------------------------------------------------------------------------
+// The page
+
+const page = fs.readFileSync(path.join(__dirname, "../index.html"), "utf8");
+const app = fs.readFileSync(path.join(__dirname, "../src/app.js"), "utf8");
+
+test("the page has Undo in the toolbar, disabled until there's something to undo", () => {
+  assert.match(page, /<button type="button" id="start-over">Start over<\/button>\s*<button type="button" id="undo" disabled>Undo<\/button>/);
+});
+
+test("each side has a Clear button at all times, and the Excel tip next to Open a file", () => {
+  for (const [id, label] of [["before", "Before"], ["after", "After"]]) {
+    const clear = new RegExp(`<button type="button" id="clear-${id}" aria-label="Clear ${label}">Clear</button>`);
+    assert.match(page, clear, id);
+    const side = page.slice(page.indexOf(`id="panel-${id}"`), page.indexOf(`id="text-${id}"`));
+    assert.match(side, /for="file-[a-z]+">Open a file<\/label>[\s\S]*Excel file\? Save it as CSV, or select the cells in Excel and paste them here\./);
+    // Not inside the badge that only shows for big files.
+    assert.ok(page.indexOf(`id="clear-${id}"`) < page.indexOf(`id="badge-${id}"`));
+  }
+});
+
+test("the results have a Copy summary button", () => {
+  assert.match(page, /<button type="button" id="copy-summary">Copy summary<\/button>/);
+});
+
+test("Copy summary puts HTML and plain text on the clipboard, with a plain-text fallback", () => {
+  assert.match(app, /new ClipboardItem\(\{\s*"text\/html": new Blob\(\[html\], \{ type: "text\/html" \}\),\s*"text\/plain": new Blob\(\[plain\], \{ type: "text\/plain" \}\),/);
+  assert.match(app, /Copied as plain text; your browser can't copy formatting\./);
+  assert.match(app, /button\.textContent = "Copied";/);
+  assert.match(app, /, 2000\)/);
+});
+
+test("the differences CSV starts with a byte-order mark and is typed as UTF-8 CSV", () => {
+  assert.match(app, /X\.stringify\(rows, \{ bom: true \}\)/);
+  assert.match(app, /type: "text\/csv;charset=utf-8"/);
+});
+
+test("the page builds its output without innerHTML and sends nothing", () => {
+  assert.doesNotMatch(app, /\.innerHTML|insertAdjacentHTML|outerHTML|fetch\(|XMLHttpRequest|sendBeacon/);
+});
+
+test("undo keeps snapshots in memory only", () => {
+  assert.match(app, /undoStack\.push\(\{ label, state: snapshot\(\) \}\)/);
+  assert.match(app, /if \(undoStack\.length > 100\) undoStack\.shift\(\);/);
+  assert.doesNotMatch(app, /localStorage\.|sessionStorage/);
+});

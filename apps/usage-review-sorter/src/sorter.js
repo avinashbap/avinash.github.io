@@ -25,6 +25,13 @@
  * toTsv(table), toCsv(table) -> text, with spreadsheet formula injection guarded
  * csvExport(analyses, format, options) -> CSV with the sorter's columns added
  * markdownSummary(analyses)  -> a short summary for a steering meeting
+ * summaryHtml(analyses)      -> the same summary as an HTML fragment with bordered
+ *                               tables, for pasting into Word, Outlook, Confluence,
+ *                               Jira or Teams. All text is escaped.
+ * summaryText(analyses)      -> the same as plain text, tables as tab-separated rows
+ * sortItems(analyses, key, direction) -> a sorted copy for the List view; key is
+ *                               index | item | type | group | confidence | uses,
+ *                               direction asc | desc; blanks always go last
  * serializeInventory(rows, format) -> tab-separated text for the input box
  * blankRow(format), cloneRules(rules)
  *
@@ -514,32 +521,33 @@
     }
 
     // Weak evidence and things to check.
+    // Each flag names the field to fix, so the page can go straight to it.
     const flags = [];
-    const weak = (text) => flags.push({ kind: "weak", text });
-    const check = (text) => flags.push({ kind: "check", text });
+    const weak = (text, field) => flags.push({ kind: "weak", text, field });
+    const check = (text, field) => flags.push({ kind: "check", text, field });
     const anyAnswer = answeredCount > 0;
     const important = freq === "Daily" || freq === "Weekly" || serious.length > 0 || (hasUsers && users >= T.manyUsers);
     const retiring = group === "Retire" || chosen.value === "Retire";
 
-    if (freq === "Unknown") weak("How often is Unknown. Check the usage logs, or ask about each business cycle: month end, quarter end and year end.");
-    if (!evidence.raw && anyAnswer) weak("No evidence source is recorded.");
-    else if (evidence.value === "Documentation") weak("Documentation is the only source, and it often drifts from real use. Confirm with usage logs, an interview or a walk-through.");
+    if (freq === "Unknown") weak("How often is Unknown. Check the usage logs, or ask about each business cycle: month end, quarter end and year end.", "often");
+    if (!evidence.raw && anyAnswer) weak("No evidence source is recorded.", "evidence");
+    else if (evidence.value === "Documentation") weak("Documentation is the only source, and it often drifts from real use. Confirm with usage logs, an interview or a walk-through.", "evidence");
     else if (evidence.value && evidence.value !== "Several sources" && (important || retiring)) {
-      weak(`Only one source (${evidence.value}) for an item ${retiring ? "you might retire" : "that matters"}. Combine usage logs, interviews and walk-throughs.`);
+      weak(`Only one source (${evidence.value}) for an item ${retiring ? "you might retire" : "that matters"}. Combine usage logs, interviews and walk-throughs.`, "evidence");
     }
     if (hasUses) {
-      if ((freq === "Daily" || freq === "Weekly") && uses <= T.usesFewMax) weak(`The answer says ${freq}, but the logs show ${count(uses, "use")} in 90 days. Check which is right.`);
-      if ((freq === "Never" || freq === "Rarely") && uses >= T.usesManyMin) weak(`The answer says ${freq}, but the logs show ${count(uses, "use")} in 90 days. Check which is right.`);
-      if (cycle && uses === 0) check(`90 days of logs can miss ${freq.toLowerCase()} work. Check a full business cycle before deciding.`);
+      if ((freq === "Daily" || freq === "Weekly") && uses <= T.usesFewMax) weak(`The answer says ${freq}, but the logs show ${count(uses, "use")} in 90 days. Check which is right.`, "often");
+      if ((freq === "Never" || freq === "Rarely") && uses >= T.usesManyMin) weak(`The answer says ${freq}, but the logs show ${count(uses, "use")} in 90 days. Check which is right.`, "often");
+      if (cycle && uses === 0) check(`90 days of logs can miss ${freq.toLowerCase()} work. Check a full business cycle before deciding.`, "uses90");
     }
-    if (type.raw && !type.value) check(`Type “${short(type.raw)}” isn't one of the template's types.`);
-    if (often.raw && !often.value) check(`How often “${short(often.raw)}” isn't one of the template's answers, so it wasn't counted.`);
-    if (evidence.raw && !evidence.value) check(`Evidence “${short(evidence.raw)}” isn't one of the template's sources.`);
-    if (Number.isNaN(uses)) check(`Uses in last 90 days “${short(row.uses90)}” isn't a number.`);
-    if (Number.isNaN(users)) check(`Users “${short(row.users)}” isn't a number.`);
-    if (vagueWho) check(`“${short(row.who)}” is vague. Name a person or role, as the template asks.`);
-    if (vaguePurpose) check(`“${short(row.decision)}” doesn't say which decision or task it supports.`);
-    if (chosen.raw && !chosen.value) check(`Group “${short(chosen.raw)}” isn't one of the template's groups, so it's shown under Not decided.`);
+    if (type.raw && !type.value) check(`Type “${short(type.raw)}” isn't one of the template's types.`, "type");
+    if (often.raw && !often.value) check(`How often “${short(often.raw)}” isn't one of the template's answers, so it wasn't counted.`, "often");
+    if (evidence.raw && !evidence.value) check(`Evidence “${short(evidence.raw)}” isn't one of the template's sources.`, "evidence");
+    if (Number.isNaN(uses)) check(`Uses in last 90 days “${short(row.uses90)}” isn't a number.`, "uses90");
+    if (Number.isNaN(users)) check(`Users “${short(row.users)}” isn't a number.`, "users");
+    if (vagueWho) check(`“${short(row.who)}” is vague. Name a person or role, as the template asks.`, "who");
+    if (vaguePurpose) check(`“${short(row.decision)}” doesn't say which decision or task it supports.`, "decision");
+    if (chosen.raw && !chosen.value) check(`Group “${short(chosen.raw)}” isn't one of the template's groups, so it's shown under Not decided.`, "group");
 
     let confidence = null;
     if (group !== "Not decided") {
@@ -560,7 +568,7 @@
       lean, // for Not decided: the group the points lean toward, if any
       alternative, // for Automate or Redesign: the other one, when it was close
       score,
-      flags, // [ { kind: "weak" | "check", text } ]
+      flags, // [ { kind: "weak" | "check", text, field } ], field is the row key to fix
       important,
       type, often, evidence, chosen, uses, users,
     };
@@ -627,8 +635,8 @@
       const key = norm(a.name);
       if (seen.has(key)) {
         const first = seen.get(key);
-        a.flags.push({ kind: "check", text: `Also listed as item ${first.index}.` });
-        if (!first.flags.some((f) => f.text.startsWith("Listed more than once"))) first.flags.push({ kind: "check", text: "Listed more than once. See the other rows with the same name." });
+        a.flags.push({ kind: "check", text: `Also listed as item ${first.index}.`, field: "item" });
+        if (!first.flags.some((f) => f.text.startsWith("Listed more than once"))) first.flags.push({ kind: "check", text: "Listed more than once. See the other rows with the same name.", field: "item" });
       } else {
         seen.set(key, a);
       }
@@ -855,8 +863,125 @@
     return lines.join("\n");
   }
 
+  // The meeting summary as parts, so the HTML and the plain text say the
+  // same thing as the Markdown above.
+  function meetingSummary(analyses) {
+    const summary = summarize(analyses);
+    const items = analyses.filter((a) => !a.excluded);
+    const pct = (x) => `${Math.round(x * 100)}%`;
+    const groups = GROUP_NAMES.map((g) => {
+      const inGroup = items.filter((a) => (a.final.group || "Not decided") === g);
+      return {
+        group: g,
+        items: inGroup.map((a) => {
+          const how = a.final.source === "yours"
+            ? `your choice${a.final.group ? "" : ` ("${a.final.label}")`}${a.confirmed ? `, confirmed by ${a.confirmed}` : ""}`
+            : a.suggestion.confidence ? `suggested, ${a.suggestion.confidence.toLowerCase()} confidence` : "no suggestion yet";
+          return { name: a.name, type: a.suggestion.type.value || "", how };
+        }),
+      };
+    }).filter((g) => g.items.length);
+    const discuss = [];
+    for (const a of items) {
+      if (a.disagreement) discuss.push({ name: a.name, text: `you chose ${a.final.label}; the rules suggest ${a.disagreement.group}. ${a.disagreement.because}` });
+      else if (a.final.source === "suggested" && a.suggestion.group === "Not decided") discuss.push({ name: a.name, text: lowerFirst(a.suggestion.because) });
+    }
+    const weak = items.filter((a) => a.flags.some((f) => f.kind === "weak"));
+    if (weak.length) discuss.push({ name: "", text: `Weak evidence on ${count(weak.length, "item")}: ${weak.map((a) => a.name).join(", ")}. Combine usage logs, interviews and walk-throughs.` });
+    return {
+      title: "Usage review summary",
+      headline: headline(summary),
+      intro: `The groups marked "suggested" come from simple rules in Usage Review Sorter. They are a starting point for the conversation with the business owner, who confirms each decision. Confirmed so far: ${summary.confirmed} of ${summary.listed}.`,
+      tables: [
+        { head: ["Group", "Items", "Share"], rows: summary.byGroup.map((g) => [g.group, String(g.count), pct(g.share)]), foot: ["Items listed", String(summary.listed), ""] },
+        { head: ["Type", "Items", "Share"], rows: summary.byType.map((t) => [t.type, String(t.count), pct(t.share)]), foot: ["Items listed", String(summary.listed), ""] },
+      ],
+      shareNote: "Share is the count divided by all listed items, so items without a group or type make the shares add up to less than 100%.",
+      groups,
+      discuss,
+    };
+  }
+
+  // Inline styles only, because the fragment is pasted into other apps. Each
+  // group's row gets a light tint of its colour on the board.
+  const CELL = "border:1px solid #BFC6D1;padding:4px 8px;text-align:left;vertical-align:top";
+  const HEAD_CELL = `${CELL};background:#F3F6FA`;
+  const TINT = { Migrate: "#E6EDF6", Redesign: "#F6EEDF", Automate: "#E4F1E9", Retire: "#F1E8EF", "Not decided": "#EEF0F3" };
+
+  function summaryHtml(analyses) {
+    const m = meetingSummary(analyses);
+    const x = escapeHtml;
+    const cell = (v, i, bg) => `<td style="${CELL}${i ? ";text-align:right" : ""}${bg ? `;background:${bg}` : ""}">${x(v)}</td>`;
+    const table = (t) => `<table style="border-collapse:collapse">` +
+      `<thead><tr>${t.head.map((v, i) => `<th style="${HEAD_CELL}${i ? ";text-align:right" : ""}">${x(v)}</th>`).join("")}</tr></thead>` +
+      `<tbody>${t.rows.map((r) => `<tr>${r.map((v, i) => cell(v, i, TINT[r[0]])).join("")}</tr>`).join("")}</tbody>` +
+      `<tfoot><tr>${t.foot.map((v, i) => `<td style="${CELL}${i ? ";text-align:right" : ""};font-weight:bold">${x(v)}</td>`).join("")}</tr></tfoot></table>`;
+    const parts = [`<h2>${x(m.title)}</h2>`, `<p><strong>${x(m.headline)}</strong></p>`, `<p>${x(m.intro)}</p>`];
+    for (const t of m.tables) parts.push(table(t));
+    parts.push(`<p>${x(m.shareNote)}</p>`);
+    for (const g of m.groups) {
+      parts.push(`<h3>${x(g.group)} (${g.items.length})</h3>`,
+        `<ul>${g.items.map((i) => `<li><strong>${x(i.name)}</strong>${i.type ? ` (${x(i.type)})` : ""}: ${x(i.how)}</li>`).join("")}</ul>`);
+    }
+    if (m.discuss.length) {
+      parts.push("<h3>To discuss</h3>", `<ul>${m.discuss.map((d) => `<li>${d.name ? `<strong>${x(d.name)}</strong>: ` : ""}${x(d.text)}</li>`).join("")}</ul>`);
+    }
+    return parts.join("\n");
+  }
+
+  function summaryText(analyses) {
+    const m = meetingSummary(analyses);
+    // Tabs and line breaks typed in a name would split a row when pasted.
+    const flat = (v) => String(v).replace(/[\t\r\n]+/g, " ");
+    const tsv = (cells) => cells.map(flat).join("\t");
+    const lines = [m.title, "", m.headline, "", m.intro, ""];
+    for (const t of m.tables) lines.push(tsv(t.head), ...t.rows.map(tsv), tsv(t.foot), "");
+    lines.push(m.shareNote, "");
+    for (const g of m.groups) {
+      lines.push(`${g.group} (${g.items.length})`, ...g.items.map((i) => flat(`- ${i.name}${i.type ? ` (${i.type})` : ""}: ${i.how}`)), "");
+    }
+    if (m.discuss.length) lines.push("To discuss", ...m.discuss.map((d) => flat(`- ${d.name ? `${d.name}: ` : ""}${d.text}`)), "");
+    return lines.join("\n");
+  }
+
+  // ---------------------------------------------------------------------------
+  // Sorting the List view. Ties keep the sheet's order, and blanks go last
+  // whichever way the column is sorted, so the answers stay together.
+
+  const CONFIDENCE_RANK = { Low: 1, Medium: 2, High: 3 };
+  const SORT_VALUE = {
+    index: (a) => a.index,
+    item: (a) => (a.excluded ? null : a.name),
+    type: (a) => a.suggestion.type.value || String(a.row.type || "").trim() || null,
+    group: (a) => {
+      const i = GROUP_NAMES.indexOf(a.final.group || "Not decided");
+      return i < 0 ? GROUP_NAMES.length : i;
+    },
+    confidence: (a) => CONFIDENCE_RANK[a.suggestion.confidence] || null,
+    uses: (a) => {
+      const n = parseCount(a.row.uses90);
+      return Number.isFinite(n) ? n : null;
+    },
+  };
+
+  function sortItems(analyses, key, direction) {
+    const value = SORT_VALUE[key] || SORT_VALUE.index;
+    const sign = direction === "desc" ? -1 : 1;
+    return analyses.slice().sort((a, b) => {
+      const va = value(a);
+      const vb = value(b);
+      if (va === null || vb === null) return (va === null) - (vb === null) || a.index - b.index;
+      const order = typeof va === "number" ? va - vb : String(va).localeCompare(String(vb), "en", { sensitivity: "base", numeric: true });
+      return sign * order || a.index - b.index;
+    });
+  }
+
   // ---------------------------------------------------------------------------
   // Small helpers
+
+  function escapeHtml(text) {
+    return String(text == null ? "" : text).replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]);
+  }
 
   function cloneRules(rules) {
     return JSON.parse(JSON.stringify(rules || R.DEFAULT_RULES));
@@ -914,7 +1039,8 @@
 
   return {
     parseInventory, normalize, parseCount, findPhrases, assess, analyze, summarize, headline,
-    inventoryTable, toTsv, toCsv, csvExport, markdownSummary, serializeInventory, blankRow, cloneRules,
+    inventoryTable, toTsv, toCsv, csvExport, markdownSummary, summaryHtml, summaryText, sortItems, escapeHtml,
+    serializeInventory, blankRow, cloneRules,
     guardCell, notesWithReason, isExampleRow, splitDelimited, detectDelimiter,
     KEYS, OPTIONAL_KEYS, HEADERS,
   };

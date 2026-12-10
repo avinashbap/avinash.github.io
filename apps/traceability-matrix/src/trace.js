@@ -324,6 +324,52 @@
     return lines.join("\n") + "\n";
   }
 
+  // Tab-separated rows, the plain text that goes with Copy formatted, so a
+  // paste into Excel lands in columns. Tabs and line breaks inside a cell
+  // would start a new cell or row, so they become spaces.
+  function tsvCell(v) {
+    return String(v == null ? "" : v).replace(/[\t\r\n]+/g, " ").trim();
+  }
+
+  function toTSV(m) {
+    const { header, body } = exportRows(m);
+    return [header, ...body].map((row) => row.map(tsvCell).join("\t")).join("\r\n") + "\r\n";
+  }
+
+  function escapeHTML(v) {
+    return String(v == null ? "" : v)
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+  }
+
+  // Status colours, as cell backgrounds, so the table reads the same once
+  // pasted into Word, Outlook, Confluence, Jira or Teams.
+  const STATUS_BG = { Covered: "#EAF5EE", Orphan: "#FFF6DC" };
+  const GAP_BG = "#FCEDEB";
+  const CELL = "border:1px solid #9AA5B5;padding:4px 8px;text-align:left;vertical-align:top";
+
+  // A self-contained HTML fragment of the matrix for the clipboard: the
+  // name, the coverage line and the table. Every piece of text is escaped.
+  function toHTML(m) {
+    const { header, body, analysis } = exportRows(m);
+    const out = [];
+    if (m.name) out.push(`<h2>${escapeHTML(m.name)}</h2>`);
+    out.push(`<p>${escapeHTML(summaryLine(analysis))}</p>`);
+    out.push('<table style="border-collapse:collapse;border:1px solid #9AA5B5">');
+    out.push(`<thead><tr>${header.map((x) => `<th style="${CELL};background:#E8EDF4">${escapeHTML(x)}</th>`).join("")}</tr></thead>`);
+    out.push("<tbody>");
+    for (const row of body) {
+      const status = row[row.length - 1];
+      const cells = row.map((x, i) => {
+        const bg = i === row.length - 1 ? `;background:${STATUS_BG[status] || GAP_BG}` : "";
+        return `<td style="${CELL}${bg}">${escapeHTML(x)}</td>`;
+      });
+      out.push(`<tr>${cells.join("")}</tr>`);
+    }
+    out.push("</tbody></table>");
+    return out.join("\n");
+  }
+
   // ---------------------------------------------------------------------------
   // Import
 
@@ -365,19 +411,22 @@
     return rows.map((r) => r.map((x) => x.trim())).filter((r) => r.some((x) => x !== ""));
   }
 
-  const HEADER_WORDS = /^(#|no\.?|key|id|ref|reference|(requirement|req|story|user story|test|test case|design|release)s?( id| key| no\.?)?)$/i;
+  // The first cell of a header row, including the column names Jira and
+  // Azure DevOps use in their exports.
+  const HEADER_WORDS = /^(#|no\.?|key|id|ref|reference|issue key|work item id|title|summary|(requirement|req|story|user story|test|test case|design|release)s?( id| key| no\.?)?)$/i;
   const INLINE_ID = /^([A-Za-z][\w.]*[-_.]?\d+[\w.]*)\s*[:\-–]\s*(.+)$/;
 
   // Reads pasted lines into entries: { rows: [{ id, text, traces: [] }], notes }.
   // Columns: id, text, and optionally the requirement ids it traces to.
   // A single column is read as "ID: text", or as text that gets a new id.
-  function parseEntries(text, kind) {
+  // existing is the list the rows are going into: a row without an id gets
+  // the next id free in that list and in the paste, so it's added as a new
+  // entry instead of replacing the text of one already there.
+  function parseEntries(text, kind, existing) {
     const rows = parseDelimited(text);
     const notes = [];
     if (rows.length && HEADER_WORDS.test(rows[0][0])) rows.shift();
-    const out = [];
-    const prefix = prefixOf(kind);
-    for (const cells of rows) {
+    const read = rows.map((cells) => {
       let id = "";
       let body = "";
       let traces = [];
@@ -392,18 +441,30 @@
           body = cleanText(match[2]);
         } else body = cleanText(cells[0]);
       }
-      if (!id) id = nextId(out, prefix);
-      if (out.some((o) => sameId(o.id, id))) {
-        notes.push(`${id} appears more than once. Only the first one was kept.`);
+      return { id, text: body, traces };
+    });
+    const prefix = prefixOf(kind);
+    const taken = (Array.isArray(existing) ? existing : []).filter((x) => x && x.id).map((x) => ({ id: x.id }));
+    for (const e of read) if (e.id) taken.push({ id: e.id });
+    const out = [];
+    for (const e of read) {
+      if (!e.id) {
+        e.id = nextId(taken, prefix);
+        taken.push({ id: e.id });
+      }
+      if (out.some((o) => sameId(o.id, e.id))) {
+        notes.push(`${e.id} appears more than once. Only the first one was kept.`);
         continue;
       }
-      out.push({ id, text: body, traces });
+      out.push(e);
     }
     return { rows: out, notes };
   }
 
+  // Trace ids are separated by semicolons or commas. Spaces stay inside an
+  // id, so "Sign up" is one name, not two.
   function splitIds(s) {
-    return String(s).split(/[;,\s]+/).map(cleanId).filter(Boolean);
+    return String(s).split(/[;,]+/).map(cleanId).filter(Boolean);
   }
 
   // Adds parsed entries to the matrix. An id already there keeps its links
@@ -444,7 +505,7 @@
     isLinked, setLink, toggleLink, linkedItems, linkedRequirements,
     nextId, addEntry, removeEntry, renameEntry, setText, moveEntry,
     analyze, filterRows, summaryLine, percentOf,
-    exportRows, csvCell, toCSV, toMarkdown,
+    exportRows, csvCell, toCSV, toMarkdown, tsvCell, toTSV, escapeHTML, toHTML,
     parseDelimited, parseEntries, importEntries, splitIds,
   };
 });

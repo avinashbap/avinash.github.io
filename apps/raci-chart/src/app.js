@@ -9,8 +9,11 @@
  * the chart in place, so focus is never lost.
  *
  * Every change is saved in this browser's own storage shortly after it's
- * made. A first visit opens a sample as a worked example, which isn't saved
- * until it's changed.
+ * made. A sample (picked, linked with #sample=<id>, or shown on a first
+ * visit) is never saved by itself. The first change to it makes it the
+ * user's chart: the chart saved before is copied to a backup key first, and
+ * Undo brings it back. Undo also brings back anything removed, replaced or
+ * cleared while the tab is open.
  */
 (function () {
   "use strict";
@@ -24,41 +27,111 @@
     example: "This is an example, so you can see how it works. Start over to clear it and use your own.",
     saved: "Your work from last time is back. It's saved only in this browser, on this computer.",
   };
+  const ADOPTED = {
+    edit: "This example is now your work. Your earlier work is kept: Undo brings it back.",
+    replace: "Your earlier work is kept: Undo brings it back.",
+  };
   const WORD = { R: "Responsible", A: "Accountable", C: "Consulted", I: "Informed" };
 
   let chart = R.blankChart();
   let result = R.check(chart);
   let saveTimer = null;
   let statusTimer = null;
+  let sampleShowing = false;   // a sample is on screen and hasn't been changed
+  let adoptedText = "";        // said with the next message, after a sample becomes the user's chart
+  let editStart = null;        // the chart when focus entered a name field, for undoing typed edits
   const storage = R.openStorage(window);
+  const undoStack = [];        // { label, json, sample, key }
 
   // ---------------------------------------------------------------------------
   // Toolbar
 
   for (const s of R.SAMPLES) $("sample").append(h("option", { value: s.id }, s.label));
 
+  // A sample is named in the address (#sample=<id>) and isn't saved, so the
+  // chart saved in this browser stays as it was until the sample is changed.
   $("sample").addEventListener("change", (e) => {
     const s = R.SAMPLES.find((x) => x.id === e.target.value);
     e.target.value = "";
     if (!s) return;
     flushSave();
-    hideNote();
+    const had = hasWork();
+    if (had) pushUndo(`loading the ${s.label.toLowerCase()} sample`, JSON.stringify(chart), sampleShowing);
     load(s.chart);
+    sampleShowing = true;
     history.replaceState(null, "", `#sample=${s.id}`);
-    say(`Loaded the sample “${s.label}”. It's made up. Your own chart comes back if you reload without the sample link.`);
+    showNote(NOTE.example);
+    say(`Loaded the sample “${s.label}”. It's made up.${had ? " Undo brings back what you had." : ""}`);
   });
 
   $("start-over").addEventListener("click", startOver);
   $("state-note-reset").addEventListener("click", startOver);
 
+  // Back to an empty chart, saved at once, so a reload shows the empty
+  // chart and not the example. Undo brings the old chart back.
   function startOver() {
+    const had = hasWork();
+    if (had) record("starting over");
     load(R.blankChart());
-    history.replaceState(null, "", location.pathname + location.search);
-    hideNote();
+    changed(true);
     saveNow();
-    say("Started over with an empty chart of three roles.");
+    const kept = adoptedText;
+    adoptedText = "";
+    say(`Started over with an empty chart of three roles.${kept ? ` ${kept}` : had ? " Undo brings back the old one." : ""}`);
     const first = document.querySelector(".task-input");
     if (first) first.focus();
+  }
+
+  // The chart saved in this browser, while a sample is showing on top of it.
+  $("state-note-back").addEventListener("click", () => {
+    const saved = savedWork();
+    if (!saved) return updateBackButton();
+    pushUndo("going back to your work", JSON.stringify(chart), true);
+    load(saved);
+    sampleShowing = false;
+    dropSampleLink();
+    hideNote();
+    say("Back to your work. Undo shows the example again.");
+    $("name").focus();
+  });
+
+  $("undo").addEventListener("click", () => {
+    const last = undoStack.pop();
+    if (!last) return;
+    // Save a change that's still waiting first, so it can't be written
+    // over a sample that Undo brings back.
+    flushSave();
+    load(JSON.parse(last.json));
+    dropSampleLink();
+    if (last.sample) {
+      sampleShowing = true;
+      showNote(NOTE.example);
+    } else {
+      sampleShowing = false;
+      hideNote();
+      changed();
+    }
+    $("undo").disabled = !undoStack.length;
+    say(`Undid ${last.label}.`);
+  });
+
+  // Typing shouldn't add an undo step per key. The chart as it was when a
+  // name field got focus becomes one step when the field's change is
+  // committed (on leaving it, or Enter). Ctrl+Z in a field stays the
+  // browser's own undo.
+  const main = document.querySelector("main");
+  main.addEventListener("focusin", (e) => {
+    if (isNameField(e.target)) editStart = JSON.stringify(chart);
+  });
+  main.addEventListener("change", (e) => {
+    if (!isNameField(e.target)) return;
+    const now = JSON.stringify(chart);
+    if (editStart !== null && now !== editStart) pushUndo("your last edit", editStart, false);
+    editStart = now;
+  });
+
+  function isNameField(el) {
+    return el.matches("#name, .role-input, .task-input");
   }
 
   $("paste-toggle").addEventListener("click", () => togglePaste(true));
@@ -71,19 +144,23 @@
     else $("paste-toggle").focus();
   }
 
+  // The pasted rows replace the chart. Undo brings the old one back.
   $("paste-import").addEventListener("click", () => {
     const out = R.importChart($("paste").value);
-    showNotes(out.notes);
     if (!out.chart) {
+      showNotes(out.notes);
       say(out.notes[0] || "Nothing to import.", "warn");
       return;
     }
+    const had = hasWork();
+    if (had) record("importing rows");
     out.chart.name = chart.name;
     load(out.chart);
-    changed();
+    showNotes(out.notes);
+    changed(true);
     $("paste").value = "";
     togglePaste(false);
-    say(`Imported ${count(out.chart.tasks.length, "task")} and ${count(out.chart.roles.length, "role")}.`, "ok");
+    say(`Imported ${count(out.chart.tasks.length, "task")} and ${count(out.chart.roles.length, "role")}.${had ? " Undo brings back the chart you had." : ""}`, "ok");
   });
 
   function showNotes(notes) {
@@ -102,6 +179,8 @@
   });
 
   $("add-task").addEventListener("click", () => {
+    if (chart.tasks.length >= R.MAX_TASKS) return say(`A chart can have up to ${R.MAX_TASKS} tasks.`, "warn");
+    record("adding a task");
     chart = R.addTask(chart);
     renderGrid();
     edited();
@@ -111,6 +190,7 @@
 
   $("add-role").addEventListener("click", () => {
     if (chart.roles.length >= R.MAX_ROLES) return say(`A chart can have up to ${R.MAX_ROLES} roles.`, "warn");
+    record("adding a role");
     chart = R.addRole(chart);
     renderGrid();
     edited();
@@ -193,12 +273,20 @@
       "task-down": () => R.moveTask(chart, i, 1),
       "task-del": () => R.removeTask(chart, i),
     };
-    const name = act.dataset.act.startsWith("role") ? chart.roles[i] || `Role ${i + 1}` : chart.tasks[i].name || `Task ${i + 1}`;
+    const isRole = act.dataset.act.startsWith("role");
+    const name = isRole ? R.roleLabel(chart, i) : R.taskLabel(chart, i);
+    const verb = { "role-left": "moving %s left", "role-right": "moving %s right", "task-up": "moving %s up", "task-down": "moving %s down" }[act.dataset.act];
+    record((verb || "removing %s").replace("%s", () => name));
     chart = ops[act.dataset.act]();
     renderGrid();
     edited();
-    if (act.dataset.act.endsWith("del")) say(`Removed ${name}.`);
-    else {
+    if (act.dataset.act.endsWith("del")) {
+      // Keep focus nearby: the same button on the next row or column.
+      const left = isRole ? chart.roles.length : chart.tasks.length;
+      const next = left ? document.querySelector(`button[data-act="${act.dataset.act}"][data-i="${Math.min(i, left - 1)}"]`) : null;
+      (next || $(isRole ? "add-role" : "add-task")).focus();
+      say(`Removed ${name}${isRole ? " and its column" : ""}. Undo brings it back.`);
+    } else {
       const again = document.querySelector(`button[data-act="${act.dataset.act}"][data-i="${i + (/left|up/.test(act.dataset.act) ? -1 : 1)}"]`);
       if (again && !again.disabled) again.focus();
     }
@@ -237,11 +325,18 @@
     target.focus();
   }
 
+  // Going through the letters of one cell is one undo step, so a few clicks
+  // to reach C don't need a few Undos.
   function setFromCell(cell, value) {
     const t = Number(cell.dataset.t);
     const r = Number(cell.dataset.r);
-    chart = R.setCell(chart, t, r, value);
+    // Focus first, so a name being typed is committed as its own undo step.
     focusCell(t, r);
+    if (chart.tasks[t].cells[r] === R.letter(value)) return;
+    const key = `cell-${t}-${r}`;
+    const top = undoStack[undoStack.length - 1];
+    if (!top || top.key !== key) record(`changing ${R.roleLabel(chart, r)} for ${R.taskLabel(chart, t)}`, key);
+    chart = R.setCell(chart, t, r, value);
     paintCell(cell, chart.tasks[t].cells[r]);
     edited();
   }
@@ -282,10 +377,48 @@
     const box = $("checks");
     if (!result.counted) return box.replaceChildren(h("p", { class: "empty" }, "Add a task to check the chart."));
     if (!result.issues.length) return box.replaceChildren(h("p", { class: "check check--ok" }, h("span", { class: "check__mark", "aria-hidden": "true" }, "✓"), " Every task has one A and at least one R, and no role looks overloaded."));
-    box.replaceChildren(h("ul", { class: "issues" }, ...result.issues.map((x) =>
-      h("li", { class: `issue issue--${x.level}` },
-        h("p", { class: "issue__title" }, h("span", { class: "issue__level" }, `${LEVEL[x.level]}: `), x.title),
-        h("p", { class: "issue__text" }, x.text)))));
+    box.replaceChildren(h("ul", { class: "issues" }, ...result.issues.map(issueItem)));
+  }
+
+  // Each issue about one task or role has a button that goes to the field
+  // to change.
+  function issueItem(x) {
+    const item = h("li", { class: `issue issue--${x.level}` },
+      h("p", { class: "issue__title" }, h("span", { class: "issue__level" }, `${LEVEL[x.level]}: `), x.title),
+      h("p", { class: "issue__text" }, x.text));
+    const target = R.issueTarget(chart, x);
+    if (target) {
+      const name = target.field === "role" ? R.roleLabel(chart, target.role) : R.taskLabel(chart, target.task);
+      const go = h("button", { type: "button", class: "link", "data-go": JSON.stringify(target) }, `Go to ${name}`);
+      item.append(h("p", { class: "issue__actions" }, go));
+    }
+    return item;
+  }
+
+  $("checks").addEventListener("click", (e) => {
+    const go = e.target.closest("button[data-go]");
+    if (go) goTo(JSON.parse(go.dataset.go));
+  });
+
+  function goTo(target) {
+    let el = null;
+    if (target.field === "role") el = $(`role-${target.role}`);
+    else if (target.field === "task") el = $(`task-${target.task}`);
+    else el = document.querySelector(`.cell[data-t="${target.task}"][data-r="${target.role}"]`) || $(`task-${target.task}`);
+    if (!el) return;
+    el.scrollIntoView({ block: "center" });
+    const flash = target.field === "role" ? el.closest("th") : el.closest("tr");
+    if (flash) {
+      flash.classList.remove("flash");
+      void flash.offsetWidth;
+      flash.classList.add("flash");
+      setTimeout(() => flash.classList.remove("flash"), 1600);
+    }
+    if (el.classList.contains("cell")) {
+      document.querySelectorAll(".cell[tabindex='0']").forEach((c) => c.setAttribute("tabindex", "-1"));
+      el.setAttribute("tabindex", "0");
+    }
+    el.focus({ preventScroll: true });
   }
 
   function renderSummary() {
@@ -307,23 +440,74 @@
 
   $("format").addEventListener("change", renderExport);
 
-  $("copy").addEventListener("click", () => {
-    const text = $("export").value;
-    const done = () => say("Copied.", "ok");
-    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, () => fallbackCopy(text, done));
-    else fallbackCopy(text, done);
+  $("copy").addEventListener("click", (e) => {
+    const b = e.currentTarget;
+    copyText($("export").value, () => {
+      copied(b);
+      say("Copied.", "ok");
+    });
   });
 
+  // HTML for Word, Outlook, Confluence, Jira and Teams, with the letters in
+  // their colours, and tab-separated text so a paste into Excel fills the
+  // columns.
+  $("copy-formatted").addEventListener("click", (e) => {
+    const b = e.currentTarget;
+    const plain = R.toTSV(chart);
+    const plainOnly = () => copyText(plain, () => {
+      copied(b);
+      say("Copied as plain text; your browser can't copy formatting.", "warn");
+    });
+    if (typeof ClipboardItem === "undefined" || !navigator.clipboard || !navigator.clipboard.write) return plainOnly();
+    let item;
+    try {
+      item = new ClipboardItem({
+        "text/html": new Blob([R.toHTML(chart)], { type: "text/html" }),
+        "text/plain": new Blob([plain], { type: "text/plain" }),
+      });
+    } catch (err) {
+      return plainOnly();
+    }
+    navigator.clipboard.write([item]).then(() => {
+      copied(b);
+      say("Copied the chart with its colours. Paste it into Word, Outlook, Confluence, Jira or Teams, or into Excel to get columns.", "ok");
+    }, plainOnly);
+  });
+
+  function copyText(text, done) {
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, () => fallbackCopy(text, done));
+    else fallbackCopy(text, done);
+  }
+
   function fallbackCopy(text, done) {
-    const area = $("export");
+    const back = document.activeElement;
+    const area = h("textarea", { class: "visually-hidden", "aria-hidden": "true" });
+    area.value = text;
+    document.body.append(area);
     area.select();
     document.execCommand("copy");
+    area.remove();
+    if (back && back.focus) back.focus();
     done();
+  }
+
+  // Shows "Copied" on the button itself for 2 seconds.
+  function copied(b) {
+    if (!b.dataset.label) b.dataset.label = b.textContent;
+    b.textContent = "Copied";
+    clearTimeout(Number(b.dataset.timer));
+    b.dataset.timer = String(setTimeout(() => {
+      b.textContent = b.dataset.label;
+      delete b.dataset.label;
+    }, 2000));
   }
 
   $("download").addEventListener("click", () => {
     const md = $("format").value === "md";
-    const blob = new Blob([$("export").value], { type: md ? "text/markdown" : "text/csv" });
+    // A byte order mark tells Excel the CSV is UTF-8, so characters such as
+    // "é" or "€" open correctly.
+    const body = md ? $("export").value : `﻿${$("export").value}`;
+    const blob = new Blob([body], { type: md ? "text/markdown;charset=utf-8" : "text/csv;charset=utf-8" });
     const a = h("a", { href: URL.createObjectURL(blob), download: `${slug(chart.name) || "raci-chart"}.${md ? "md" : "csv"}` });
     document.body.append(a);
     a.click();
@@ -350,40 +534,102 @@
     changed();
   }
 
-  function changed() {
+  // The chart has been changed by the user: a sample on screen becomes
+  // their chart, the note goes, a sample link leaves the address (it would
+  // win over the saved chart on reload) and the chart is saved shortly.
+  // replaced is true when the change replaced the whole chart.
+  function changed(replaced) {
+    adoptSample(replaced);
     hideNote();
-    if (/^#sample=/.test(location.hash)) history.replaceState(null, "", location.pathname + location.search);
+    dropSampleLink();
     clearTimeout(saveTimer);
     saveTimer = setTimeout(saveNow, SAVE_DELAY);
+  }
+
+  // The first change to a sample, just before it's saved over the user's
+  // own chart: that chart is copied to a backup key, and Undo brings it back.
+  function adoptSample(replaced) {
+    if (!sampleShowing) return;
+    sampleShowing = false;
+    // A typed edit to the sample isn't its own undo step: the first Undo
+    // brings back the earlier work.
+    editStart = null;
+    const earlier = R.backupSavedWork(storage);
+    if (!earlier) return;
+    pushUndo(replaced ? "replacing your earlier work" : "making the example your work", JSON.stringify(earlier), false);
+    adoptedText = replaced ? ADOPTED.replace : ADOPTED.edit;
+    say("");
+    // The action's own message, said straight after, keeps the note.
+    setTimeout(() => (adoptedText = ""), 0);
   }
 
   function saveNow() {
     clearTimeout(saveTimer);
     saveTimer = null;
+    if (sampleShowing) return;
     R.saveWork(storage, chart);
   }
 
+  // Saves a change that's still waiting, and nothing otherwise, so an
+  // untouched sample is never saved.
   function flushSave() {
     if (saveTimer !== null) saveNow();
   }
 
   window.addEventListener("pagehide", flushSave);
 
+  function dropSampleLink() {
+    if (/^#sample=/.test(location.hash)) history.replaceState(null, "", location.pathname + location.search);
+  }
+
+  // The saved chart, or null when there's none or it's empty.
+  function savedWork() {
+    const saved = R.loadWork(storage);
+    return saved && !R.isBlankWork(saved) ? saved : null;
+  }
+
+  function hasWork() {
+    return !R.isBlankWork(chart);
+  }
+
+  // Called just before a change made with a button, so Undo can go back to
+  // the chart as it is now.
+  function record(label, key) {
+    pushUndo(label, JSON.stringify(chart), sampleShowing, key);
+  }
+
+  function pushUndo(label, json, sample, key) {
+    undoStack.push({ label, json, sample: Boolean(sample), key: key || null });
+    if (undoStack.length > 100) undoStack.shift();
+    $("undo").disabled = false;
+  }
+
   function showNote(text) {
     $("state-note-text").textContent = text;
     $("state-note").hidden = false;
+    updateBackButton();
   }
 
   function hideNote() {
     $("state-note").hidden = true;
   }
 
+  // "Back to my work" shows while a sample is on screen and there is saved
+  // work to go back to.
+  function updateBackButton() {
+    $("state-note-back").hidden = !(sampleShowing && savedWork());
+  }
+
   function say(message, tone) {
     const status = $("status");
-    status.className = `status${tone === "warn" ? " status--warn" : tone === "ok" ? " status--ok" : ""}`;
-    status.textContent = message;
+    let text = message;
+    // After a sample became the user's chart, the first Undo brings back
+    // their earlier chart, so that's what the message says.
+    if (adoptedText) text = `${message.replace(/\s*Undo [^.]*\.$/, "")} ${adoptedText}`.trim();
+    status.className = `status${tone === "warn" ? " status--warn" : tone === "ok" || adoptedText ? " status--ok" : ""}`;
+    status.textContent = text;
     clearTimeout(statusTimer);
-    statusTimer = setTimeout(() => (status.textContent = ""), tone === "warn" ? 15000 : 8000);
+    statusTimer = setTimeout(() => (status.textContent = ""), tone === "warn" || adoptedText ? 15000 : 8000);
   }
 
   function slug(s) {
@@ -413,9 +659,11 @@
   // ---------------------------------------------------------------------------
   // Start. The note starts visible in the page; hide it first, then show it
   // again when there's something to say. Nothing is painted in between.
+  // A sample, linked or shown on a first visit, isn't saved until changed.
   hideNote();
   const start = R.startingPoint(location.hash, storage, R.SAMPLES, DEFAULT_SAMPLE);
   load(start.chart);
-  if (start.from === "example") showNote(NOTE.example);
+  sampleShowing = start.from === "link" || start.from === "example";
+  if (sampleShowing) showNote(NOTE.example);
   else if (start.from === "saved") showNote(NOTE.saved);
 })();

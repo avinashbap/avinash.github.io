@@ -1,7 +1,7 @@
 // Run with: node --test
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { parse, parseSteps, detectDelimiter, delimiterName, stringify, guardCell } = require("../src/csv.js");
+const { parse, parseSteps, detectDelimiter, delimiterName, stringify, guardCell, isExcelFile, EXCEL_MESSAGE } = require("../src/csv.js");
 
 test("reads a simple comma-separated file", () => {
   const t = parse("id,name\n1,Ana\n2,Ben\n");
@@ -218,4 +218,85 @@ test("reads 100,000 rows of 20 columns quickly", () => {
   assert.equal(t.rows.length, 100000);
   assert.equal(t.rows[99999][1], "Name 99999, Jr.");
   assert.ok(ms < 5000, `took ${ms} ms`);
+});
+
+// ---------------------------------------------------------------------------
+// Row offsets, so a warning can take the user to the line at fault
+
+test("each row records where it starts in the text", () => {
+  const text = "id,name\n1,Ana\r\n2,\"B\nen\"\n3,Cy\n";
+  const t = parse(text);
+  assert.equal(t.offsets.length, t.rows.length);
+  assert.deepEqual(t.offsets.map((o) => text.slice(o, o + 2)), ["1,", "2,", "3,"]);
+});
+
+test("offsets count a byte-order mark, so they point into the text as given", () => {
+  const text = "﻿id,name\n1,Ana\n";
+  const t = parse(text);
+  assert.equal(text.slice(t.offsets[0], t.offsets[0] + 5), "1,Ana");
+});
+
+test("issues about one row give its row number and where it starts", () => {
+  const text = "a,b,c\n1,2,3\n4,5\n6,7,8,9\n10,\"x\"y,11\n";
+  const t = parse(text);
+  const long = t.issues.find((i) => /more values/.test(i.message));
+  assert.equal(long.row, 4);
+  assert.equal(text.slice(long.offset).split("\n")[0], "6,7,8,9");
+  const short = t.issues.find((i) => /fewer values/.test(i.message));
+  assert.equal(short.row, 3);
+  assert.match(short.message, /\(first on row 3\)/);
+  assert.equal(text.slice(short.offset).split("\n")[0], "4,5");
+  const stray = t.issues.find((i) => /closing quote/.test(i.message));
+  assert.equal(stray.row, 5);
+  assert.equal(text.slice(stray.offset).split("\n")[0], '10,"x"y,11');
+});
+
+test("an unclosed quote and renamed headers point at their rows", () => {
+  const text = "a,a\n1,2\n3,\"oops\n4,5\n";
+  const t = parse(text);
+  const unclosed = t.issues.find((i) => i.level === "error");
+  assert.equal(unclosed.row, 3);
+  assert.equal(text.slice(unclosed.offset, unclosed.offset + 3), "3,\"");
+  const renamed = t.issues.find((i) => /renamed/.test(i.message));
+  assert.equal(renamed.row, 1);
+  assert.equal(renamed.offset, 0);
+});
+
+test("whole-file notes have no row", () => {
+  const t = parse("a,b\n,,\n1,2\n");
+  const skipped = t.issues.find((i) => /Skipped/.test(i.message));
+  assert.equal(skipped.offset, undefined);
+});
+
+// ---------------------------------------------------------------------------
+// Excel workbooks
+
+test("an .xlsx file is spotted by its zip signature, whatever its name", () => {
+  assert.equal(isExcelFile("report.csv", new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0x14, 0x00])), true);
+  assert.equal(isExcelFile("", [0x50, 0x4b, 0x03, 0x04]), true);
+});
+
+test("an old .xls file is spotted by its OLE2 signature", () => {
+  assert.equal(isExcelFile("export.dat", new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1])), true);
+});
+
+test("an Excel name is enough, even when the file is empty", () => {
+  for (const name of ["a.xlsx", "B.XLS", "c.xlsm", " d.xlsb "]) assert.equal(isExcelFile(name, new Uint8Array(0)), true, name);
+});
+
+test("CSV and text files are not Excel files", () => {
+  const csv = new Uint8Array(Buffer.from("id,name\n1,Ana\n"));
+  assert.equal(isExcelFile("data.csv", csv), false);
+  assert.equal(isExcelFile("PK.csv", new Uint8Array(Buffer.from("PK,name\n"))), false);
+  assert.equal(isExcelFile("xlsx-notes.txt", csv), false);
+  assert.equal(isExcelFile(undefined, undefined), false);
+});
+
+test("the Excel message says what to do instead", () => {
+  assert.equal(EXCEL_MESSAGE, "This is an Excel file. Save it as CSV, or select the cells in Excel and paste them here.");
+});
+
+test("the byte-order mark for Excel is U+FEFF", () => {
+  assert.ok(stringify([["a"]], { bom: true }).startsWith("﻿"));
+  assert.ok(!stringify([["a"]]).startsWith("﻿"));
 });

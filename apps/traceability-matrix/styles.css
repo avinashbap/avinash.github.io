@@ -481,3 +481,24 @@ code { font-family: var(--mono); font-size: 0.88em; }
 .issue--info .issue__title { color: var(--link); }
 .issue__level { font-weight: 700; }
 .issue__text { margin: 0.2rem 0 0.5rem; }
+
+/* Ids in the findings are buttons that go to where they're fixed. */
+.issue__text .link {
+  border: none;
+  background: none;
+  padding: 0;
+  color: var(--link);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.issue__text .link:hover { background: none; text-decoration-thickness: 2px; }
+
+.grid tr.flash > *,
+.entry.flash input { animation: flash 1.6s ease-out; }
+@keyframes flash { from { background: #FFF1A8; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .grid tr.flash > *,
+  .entry.flash input { animation: none; }
+}

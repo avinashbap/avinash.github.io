@@ -203,3 +203,64 @@ test("the access sample is steady", () => {
   assert.equal(E.headline(v.queue, v.period), "A new item joining now will wait about 3 days before it's picked up.");
   assert.equal(Q.compareLevers(v.queue, v.levers).best, "finishMore");
 });
+
+// Changing the period converts the rates, so they keep their meaning.
+
+test("week to sprint doubles the rates; the count waiting stays", () => {
+  const change = S.convertPeriod({ ...S.EMPTY, waiting: "30", finished: "10", arrivals: "12", period: "week" }, "sprint");
+  assert.equal(change.raw.period, "sprint");
+  assert.equal(change.raw.waiting, "30");
+  assert.equal(change.raw.finished, "20");
+  assert.equal(change.raw.arrivals, "24");
+  assert.deepEqual(change.changes.map((c) => [c.field, c.from, c.to]), [["finished", "10", "20"], ["arrivals", "12", "24"]]);
+  assert.equal(E.periodChangeSentence(change), "The rates were converted to match: 10 finished a week is 20 a sprint, and 12 arriving a week is 24 a sprint.");
+});
+
+test("sprint to week halves the rates, and the wait in days doesn't change", () => {
+  const before = { ...S.EMPTY, waiting: "60", finished: "30", arrivals: "24", period: "sprint" };
+  const change = S.convertPeriod(before, "week");
+  assert.equal(change.raw.finished, "15");
+  assert.equal(change.raw.arrivals, "12");
+  const days = (r) => {
+    const v = S.validate(r);
+    return Q.waitPeriods(v.queue.waiting, v.queue.finished) * v.period.days;
+  };
+  assert.equal(days(change.raw), days(before));
+});
+
+test("week to month and back returns the number that was typed", () => {
+  const month = S.convertPeriod({ ...S.EMPTY, finished: "10", period: "week" }, "month");
+  assert.equal(month.raw.finished, "43.48");
+  assert.equal(S.convertPeriod(month.raw, "week").raw.finished, "10");
+});
+
+test("switching to custom days starts from the old period's length", () => {
+  const custom = S.convertPeriod({ ...S.EMPTY, finished: "10", period: "week" }, "custom");
+  assert.equal(custom.raw.days, "7");
+  assert.equal(custom.raw.finished, "10");
+  assert.equal(E.periodChangeSentence(custom), "");
+  const set = S.convertPeriod({ ...S.EMPTY, finished: "10", period: "week", days: "10" }, "custom");
+  assert.equal(set.raw.days, "10");
+  assert.equal(set.raw.finished, "14.29");
+  assert.match(E.periodChangeSentence(set), /10 finished a week is 14\.29 every 10 days/);
+  assert.equal(S.convertPeriod({ ...S.EMPTY, finished: "8", period: "custom", days: "1" }, "week").raw.finished, "56");
+});
+
+test("blank, invalid and unknown rates aren't converted", () => {
+  const blank = S.convertPeriod({ ...S.EMPTY, waiting: "30", finished: "", arrivals: "lots", period: "week" }, "sprint");
+  assert.equal(blank.raw.finished, "");
+  assert.equal(blank.raw.arrivals, "lots");
+  assert.deepEqual(blank.changes, []);
+  assert.equal(blank.unknown, false);
+  const noDays = S.convertPeriod({ ...S.EMPTY, finished: "10", period: "custom", days: "" }, "week");
+  assert.equal(noDays.raw.finished, "10");
+  assert.equal(noDays.unknown, true);
+  assert.match(E.periodChangeSentence(noDays), /weren't converted.*per week/);
+});
+
+test("a tiny rate never rounds to zero, and the same period changes nothing", () => {
+  assert.equal(S.convertPeriod({ ...S.EMPTY, finished: "0.001", period: "sprint" }, "week").raw.finished, "0.0005");
+  const same = S.convertPeriod({ ...S.EMPTY, finished: "10", period: "week" }, "week");
+  assert.deepEqual(same.changes, []);
+  assert.equal(same.raw.finished, "10");
+});

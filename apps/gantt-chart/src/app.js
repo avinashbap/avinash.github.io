@@ -9,8 +9,10 @@
  * place, so focus is never lost.
  *
  * Every change is saved in this browser's own storage shortly after it's
- * made. A first visit opens a sample as a worked example, which isn't saved
- * until it's changed.
+ * made. A sample, whether picked, linked to or shown on a first visit, is
+ * never saved by itself: the saved plan stays as it was until the sample is
+ * changed, and then it's kept as a backup and on the Undo list. Anything
+ * that throws tasks away can be undone with the Undo button.
  */
 (function () {
   "use strict";
@@ -23,6 +25,7 @@
   const SAVE_DELAY = 400;
   const NOTE = {
     example: "This is an example, so you can see how it works. Start over to clear it and use your own.",
+    exampleSaved: "This is an example, so you can see how it works. Your own plan is still saved in this browser.",
     saved: "Your work from last time is back. It's saved only in this browser, on this computer.",
   };
 
@@ -30,36 +33,78 @@
   let result = G.schedule(plan);
   let saveTimer = null;
   let statusTimer = null;
+  let sampleShowing = false;   // a sample is on screen and hasn't been changed
+  let keptNote = false;        // the next message should say the earlier plan was kept
   const storage = G.openStorage(window);
+  const undoStack = [];
 
   // ---------------------------------------------------------------------------
   // Toolbar
 
   for (const s of G.SAMPLES) $("sample").append(h("option", { value: s.id }, s.label));
 
+  // A sample is named in the address (#sample=<id>) and isn't saved, so the
+  // plan saved in this browser stays as it was until the sample is changed.
   $("sample").addEventListener("change", (e) => {
     const s = G.SAMPLES.find((x) => x.id === e.target.value);
     e.target.value = "";
     if (!s) return;
     flushSave();
-    hideNote();
-    load(s.plan);
+    const had = !G.isBlankWork(plan);
+    if (had) pushUndo(`loading the sample “${s.label}”`, sampleShowing);
+    showSample(s);
     history.replaceState(null, "", `#sample=${s.id}`);
-    say(`Loaded the sample “${s.label}”. It's made up. Your own plan comes back if you reload without the sample link.`);
+    say(`Loaded the sample “${s.label}”. It's made up.${G.savedWork(storage) ? " Your own plan is still saved: Back to my work brings it back." : had ? " Undo brings back what you had." : ""}`);
   });
 
   $("start-over").addEventListener("click", startOver);
   $("state-note-reset").addEventListener("click", startOver);
+  $("state-note-back").addEventListener("click", backToMyWork);
 
+  // Back to one empty task, saved at once, so a reload shows the empty plan
+  // and not the example. Undo brings the old plan back while the tab is open.
   function startOver() {
+    const had = !G.isBlankWork(plan);
+    if (had) record("starting over");
     load(G.blankPlan());
     history.replaceState(null, "", location.pathname + location.search);
     hideNote();
     saveNow();
-    say("Started over with one empty task.");
+    say(`Started over with one empty task.${had ? " Undo brings back the old plan." : ""}`);
     const first = document.querySelector(".task-name");
     if (first) first.focus();
   }
+
+  function backToMyWork() {
+    const saved = G.savedWork(storage);
+    if (!saved) return hideNote();
+    sampleShowing = false;
+    load(saved);
+    history.replaceState(null, "", location.pathname + location.search);
+    hideNote();
+    say("Your own plan is back.", "ok");
+    $("tasks-title").focus();
+  }
+
+  $("undo").addEventListener("click", () => {
+    const last = undoStack.pop();
+    $("undo").disabled = !undoStack.length;
+    if (!last) return;
+    if (last.sample) {
+      // The sample that was showing comes back as a sample, unsaved.
+      clearTimeout(saveTimer);
+      saveTimer = null;
+      load(JSON.parse(last.json));
+      sampleShowing = true;
+      history.replaceState(null, "", location.pathname + location.search);
+      showSampleNote();
+    } else {
+      sampleShowing = false;
+      load(JSON.parse(last.json));
+      changed();
+    }
+    say(last.done || `Undid ${last.label}.`);
+  });
 
   $("paste-toggle").addEventListener("click", () => togglePaste(true));
   $("paste-cancel").addEventListener("click", () => togglePaste(false));
@@ -71,21 +116,38 @@
     else $("paste-toggle").focus();
   }
 
-  $("paste-import").addEventListener("click", () => {
+  $("paste-import").addEventListener("click", () => importRows(false));
+  $("paste-add").addEventListener("click", () => importRows(true));
+
+  // Replace the plan puts the pasted tasks in place of the ones there are
+  // (Undo brings them back); Add to the plan puts them after them.
+  function importRows(add) {
     const out = G.importPlan($("paste").value);
     showNotes(out.notes);
     if (!out.plan) {
       say(out.notes[out.notes.length - 1] || "Nothing to import.", "warn");
       return;
     }
-    out.plan.name = plan.name;
-    load(out.plan);
+    const used = plan.tasks.some(G.isUsed);
+    let message;
+    if (add) {
+      const res = G.appendPlan(plan, out.plan);
+      if (!res.added) return say(`There's no room for more tasks: a plan can have up to ${G.MAX_TASKS}.`, "warn");
+      record(`adding ${count(res.added, "task")}`);
+      load(res.plan);
+      message = `Added ${count(res.added, "task")} to the plan${res.over ? `, and left out ${res.over} over the limit of ${G.MAX_TASKS}` : ""}.${used ? " Undo takes them out again." : ""}`;
+    } else {
+      if (used) record("replacing the plan");
+      out.plan.name = plan.name;
+      load(out.plan);
+      message = `Imported ${count(out.plan.tasks.length, "task")}.${used ? " Undo brings back the plan you had." : ""}`;
+    }
     showNotes(out.notes);
     changed();
     $("paste").value = "";
     togglePaste(false);
-    say(`Imported ${count(out.plan.tasks.length, "task")}.`, "ok");
-  });
+    say(message, "ok");
+  }
 
   function showNotes(notes) {
     const list = $("import-notes");
@@ -102,14 +164,19 @@
     edited();
   });
 
-  $("add-task").addEventListener("click", () => {
+  $("add-task").addEventListener("click", () => insertTask());
+
+  // Adds a task at the end, or below row `at - 1`, and puts the cursor in
+  // its name. Links by row number are renumbered to match.
+  function insertTask(at) {
     if (plan.tasks.length >= G.MAX_TASKS) return say(`A plan can have up to ${G.MAX_TASKS} tasks.`, "warn");
-    plan = G.addTask(plan);
+    plan = G.addTask(plan, at);
     renderRows();
     edited();
-    const inputs = document.querySelectorAll(".task-name");
-    if (inputs.length) inputs[inputs.length - 1].focus();
-  });
+    const i = at === undefined ? plan.tasks.length - 1 : at;
+    const input = $(`t${i}-name`);
+    if (input) input.focus();
+  }
 
   const FIELDS = [
     { key: "group", head: "Group", type: "text", cls: "group-input", hint: "Group or phase" },
@@ -134,7 +201,7 @@
     plan.tasks.forEach((task, ti) => {
       const row = h("tr", { "data-task": ti }, h("th", { scope: "row", class: "num" }, String(ti + 1), h("div", { class: "flags", id: `flags-${ti}` })));
       for (const f of FIELDS) {
-        const attrs = { type: f.type, class: f.cls || null, "data-key": f.key, "data-i": ti, "aria-label": `${f.hint}, row ${ti + 1}`, autocomplete: "off" };
+        const attrs = { type: f.type, id: `t${ti}-${f.key}`, class: f.cls || null, "data-key": f.key, "data-i": ti, "aria-label": `${f.hint}, row ${ti + 1}`, autocomplete: "off" };
         if (f.key === "days") Object.assign(attrs, { min: "1", max: "2000", step: "1", inputmode: "numeric" });
         if (f.key === "done") Object.assign(attrs, { min: "0", max: "100", step: "5", inputmode: "numeric" });
         if (f.key === "name") attrs.placeholder = "Name this task";
@@ -148,6 +215,7 @@
       row.append(h("td", { class: "ends", id: `ends-${ti}` }));
       const label = task.name || `Task ${ti + 1}`;
       row.append(h("td", null, h("div", { class: "row-actions" },
+        button("+", { "aria-label": `+ Insert a task below ${label}`, title: "Insert a task below", "data-act": "insert", "data-i": ti }, plan.tasks.length >= G.MAX_TASKS),
         button("↑", { "aria-label": `↑ Move ${label} up`, title: "Move up", "data-act": "up", "data-i": ti }, ti === 0),
         button("↓", { "aria-label": `↓ Move ${label} down`, title: "Move down", "data-act": "down", "data-i": ti }, ti === plan.tasks.length - 1),
         button("×", { "aria-label": `× Remove ${label}`, title: "Remove this task", class: "delete", "data-act": "del", "data-i": ti }))));
@@ -165,10 +233,36 @@
     if (key === "milestone") {
       t.milestone = input.checked;
       input.closest("tr").querySelectorAll('input[data-key="days"], input[data-key="end"]').forEach((x) => (x.disabled = t.milestone));
-    } else if (key === "days") t.days = G.readDays(input.value);
-    else if (key === "done") t.done = G.readDone(input.value);
+    } else if (key === "days") {
+      // A task has working days or an end date: typing one clears the other.
+      t.days = G.readDays(input.value);
+      if (input.value !== "" && t.end) clearField(input, "end", "");
+    } else if (key === "end") {
+      t.end = input.value;
+      if (input.value && t.days !== null) clearField(input, "days", null);
+    } else if (key === "done") t.done = G.readDone(input.value);
     else t[key] = input.value;
     edited();
+  });
+
+  function clearField(input, key, empty) {
+    const i = Number(input.dataset.i);
+    plan.tasks[i][key] = empty;
+    const other = $(`t${i}-${key}`);
+    if (other) other.value = "";
+  }
+
+  // Enter in the last task's name adds a task below it.
+  $("tasks").addEventListener("keydown", (e) => {
+    const input = e.target.closest('input[data-key="name"]');
+    if (!input || e.key !== "Enter" || e.isComposing) return;
+    e.preventDefault();
+    const i = Number(input.dataset.i);
+    if (i === plan.tasks.length - 1) insertTask();
+    else {
+      const next = $(`t${i + 1}-name`);
+      if (next) next.focus();
+    }
   });
 
   $("tasks").addEventListener("click", (e) => {
@@ -177,14 +271,26 @@
     const i = Number(act.dataset.i);
     const name = plan.tasks[i].name || `Task ${i + 1}`;
     const kind = act.dataset.act;
-    plan = kind === "del" ? G.removeTask(plan, i) : G.moveTask(plan, i, kind === "up" ? -1 : 1);
+    if (kind === "insert") return insertTask(i + 1);
+    if (kind === "del") {
+      record(`removing ${name}`);
+      const res = G.removeTaskReport(plan, i);
+      plan = res.plan;
+      renderRows();
+      edited();
+      const lost = res.dropped.map((d) => `${G.taskLabel(plan, d.task)} no longer waits for it (${d.token} was taken out)`);
+      say(`Removed ${name}. ${lost.length ? `${lost.join("; ")}. ` : ""}Undo brings it back.`);
+      const next = $(`t${Math.min(i, plan.tasks.length - 1)}-name`);
+      if (next) next.focus();
+      else $("add-task").focus();
+      return;
+    }
+    record(`moving ${name}`);
+    plan = G.moveTask(plan, i, kind === "up" ? -1 : 1);
     renderRows();
     edited();
-    if (kind === "del") say(`Removed ${name}. Tasks that pointed to it by row number may now point to another task.`);
-    else {
-      const again = document.querySelector(`button[data-act="${kind}"][data-i="${i + (kind === "up" ? -1 : 1)}"]`);
-      if (again && !again.disabled) again.focus();
-    }
+    const again = document.querySelector(`button[data-act="${kind}"][data-i="${i + (kind === "up" ? -1 : 1)}"]`);
+    if (again && !again.disabled) again.focus();
   });
 
   // ---------------------------------------------------------------------------
@@ -285,11 +391,32 @@
       h("p", { class: "issue__text" }, `The plan starts on ${G.niceDate(result.projectStart)} and takes ${count(result.totalDays, "working day")}.`)));
     for (const x of result.issues) items.push(h("li", { class: `issue issue--${x.level}` },
       h("p", { class: "issue__title" }, h("span", { class: "issue__level" }, `${LEVEL[x.level]}: `), x.title),
-      h("p", { class: "issue__text" }, x.text)));
+      h("p", { class: "issue__text" }, x.text),
+      h("p", { class: "issue__actions" }, goButton(x))));
     const nodes = [h("ul", { class: "issues" }, ...items)];
     if (!result.issues.some((x) => x.level !== "info")) nodes.unshift(h("p", { class: "check check--ok" }, h("span", { class: "check__mark", "aria-hidden": "true" }, "✓"), " Every task has dates, no task starts before the task it waits for, and there are no loops."));
     box.replaceChildren(...nodes);
   }
+
+  // "Go to the task": the field that fixes the check, such as Depends on
+  // for a loop or Start for a task with no start.
+  function goButton(x) {
+    const field = G.fixField(x);
+    const label = G.taskLabel(plan, x.task);
+    return h("button", { type: "button", class: "link", "data-go": x.task, "data-field": field, "aria-label": `Go to the task: ${G.FIELD_NAME[field]} of ${label}, row ${x.task + 1}` }, "Go to the task");
+  }
+
+  $("checks").addEventListener("click", (e) => {
+    const go = e.target.closest("button[data-go]");
+    if (!go) return;
+    const i = Number(go.dataset.go);
+    let target = $(`t${i}-${go.dataset.field}`);
+    if (!target || target.disabled) target = $(`t${i}-name`);
+    if (target) {
+      target.scrollIntoView({ block: "center" });
+      target.focus();
+    }
+  });
 
   function renderExport() {
     $("export").value = $("format").value === "md" ? G.toMarkdown(result) : G.toCSV(result);
@@ -297,36 +424,73 @@
 
   $("format").addEventListener("change", renderExport);
 
-  $("copy").addEventListener("click", () => {
-    const text = $("export").value;
-    const done = () => say("Copied.", "ok");
-    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, () => fallbackCopy(done));
-    else fallbackCopy(done);
+  $("copy").addEventListener("click", (e) => {
+    const btn = e.currentTarget;
+    copyText($("export").value, () => {
+      flash(btn);
+      say("Copied.", "ok");
+    });
   });
 
-  function fallbackCopy(done) {
-    $("export").select();
+  // A table with borders and a header row for Word, Outlook, Confluence,
+  // Jira and Teams, and tab-separated rows for Excel.
+  $("copy-formatted").addEventListener("click", (e) => {
+    const btn = e.currentTarget;
+    const html = G.toHTMLTable(result);
+    const text = G.toTSV(result);
+    const plain = () => copyText(text, () => {
+      flash(btn);
+      say("Copied as plain text; your browser can't copy formatting.", "ok");
+    });
+    if (!window.ClipboardItem || !navigator.clipboard || !navigator.clipboard.write) return plain();
+    const item = new ClipboardItem({ "text/html": new Blob([html], { type: "text/html" }), "text/plain": new Blob([text], { type: "text/plain" }) });
+    navigator.clipboard.write([item]).then(() => {
+      flash(btn);
+      say("Copied with formatting. Paste it into Word, Outlook, Confluence, Jira, Teams or Excel.", "ok");
+    }, plain);
+  });
+
+  function copyText(text, done) {
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, () => fallbackCopy(text, done));
+    else fallbackCopy(text, done);
+  }
+
+  function fallbackCopy(text, done) {
+    const area = h("textarea", { class: "visually-hidden", "aria-hidden": "true" });
+    area.value = text;
+    document.body.append(area);
+    area.select();
     document.execCommand("copy");
+    area.remove();
     done();
   }
 
+  // The button says "Copied" for two seconds.
+  function flash(btn) {
+    if (!btn.dataset.label) btn.dataset.label = btn.textContent;
+    btn.textContent = "Copied";
+    clearTimeout(btn.flashTimer);
+    btn.flashTimer = setTimeout(() => (btn.textContent = btn.dataset.label), 2000);
+  }
+
+  // The CSV download starts with a byte order mark, so Excel reads it as UTF-8.
   $("download").addEventListener("click", () => {
-    const md = $("format").value === "md";
-    download($("export").value, md ? "text/markdown" : "text/csv", md ? "md" : "csv");
+    const f = G.exportFile(result, $("format").value);
+    download(f.text, f.type, f.name);
   });
 
   $("download-svg").addEventListener("click", () => {
-    download(G.toSVG(result, { today: G.todayDay() }), "image/svg+xml", "svg");
+    download(G.toSVG(result, { today: G.todayDay() }), "image/svg+xml", `${slug(plan.name) || "gantt-chart"}.svg`);
   });
 
-  function download(text, type, ext) {
+  function download(text, type, name) {
     const blob = new Blob([text], { type });
-    const a = h("a", { href: URL.createObjectURL(blob), download: `${slug(plan.name) || "gantt-chart"}.${ext}` });
+    const a = h("a", { href: URL.createObjectURL(blob), download: name });
     document.body.append(a);
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-    say("Downloaded.", "ok");
+    say(`Downloaded ${name}.`, "ok");
   }
 
   $("print").addEventListener("click", () => window.print());
@@ -341,16 +505,65 @@
     renderRows();
   }
 
+  // Shows a sample, with dates around today, without saving it.
+  function showSample(s) {
+    load(G.samplePlan(s, G.todayDay()));
+    sampleShowing = true;
+    showSampleNote();
+  }
+
+  function showSampleNote() {
+    const mine = Boolean(G.savedWork(storage));
+    showNote(mine ? NOTE.exampleSaved : NOTE.example);
+    $("state-note-back").hidden = !mine;
+  }
+
   function edited() {
     refresh();
     changed();
   }
 
+  // The plan has been changed by the user: hide the note, drop a sample
+  // link from the address (so a reload shows this plan, not the sample)
+  // and save shortly. A changed sample becomes the user's plan; the one
+  // saved before is kept as a backup and on the Undo list.
   function changed() {
+    const kept = adopt();
     hideNote();
     if (/^#sample=/.test(location.hash)) history.replaceState(null, "", location.pathname + location.search);
     clearTimeout(saveTimer);
     saveTimer = setTimeout(saveNow, SAVE_DELAY);
+    if (kept) {
+      keptNote = false;
+      say("This example is now your work. Your earlier work is kept: Undo brings it back.");
+    }
+  }
+
+  function adopt() {
+    if (!sampleShowing) return false;
+    sampleShowing = false;
+    const earlier = G.backupWork(storage);
+    if (!earlier) return false;
+    pushUndo("turning the example into your work", false, JSON.stringify(earlier), "Your earlier plan is back.");
+    keptNote = true;
+    return true;
+  }
+
+  // Called just before a change made with a button, so Undo can go back to
+  // the plan as it is now.
+  function record(label) {
+    adopt();
+    pushUndo(label, false);
+  }
+
+  function pushUndo(label, sample, json, done) {
+    const snap = json || JSON.stringify(plan);
+    const top = undoStack[undoStack.length - 1];
+    // The same plan twice in a row is one step, with the newer wording.
+    if (top && top.json === snap) return Object.assign(top, { label, sample: Boolean(sample), done });
+    undoStack.push({ label, json: snap, sample: Boolean(sample), done });
+    if (undoStack.length > 100) undoStack.shift();
+    $("undo").disabled = false;
   }
 
   function saveNow() {
@@ -367,6 +580,7 @@
 
   function showNote(text) {
     $("state-note-text").textContent = text;
+    $("state-note-back").hidden = true;
     $("state-note").hidden = false;
   }
 
@@ -377,7 +591,8 @@
   function say(message, tone) {
     const status = $("status");
     status.className = `status${tone === "warn" ? " status--warn" : tone === "ok" ? " status--ok" : ""}`;
-    status.textContent = message;
+    status.textContent = keptNote ? `${message} Your earlier work is kept as well.` : message;
+    keptNote = false;
     clearTimeout(statusTimer);
     statusTimer = setTimeout(() => (status.textContent = ""), tone === "warn" ? 15000 : 8000);
   }
@@ -410,8 +625,9 @@
   // Start. The note starts visible in the page; hide it first, then show it
   // again when there's something to say. Nothing is painted in between.
   hideNote();
-  const start = G.startingPoint(location.hash, storage, G.SAMPLES, DEFAULT_SAMPLE);
-  load(start.plan);
-  if (start.from === "example") showNote(NOTE.example);
-  else if (start.from === "saved") showNote(NOTE.saved);
+  const start = G.startingPoint(location.hash, storage, G.SAMPLES, DEFAULT_SAMPLE, G.todayDay());
+  const sample = start.sampleId && G.SAMPLES.find((x) => x.id === start.sampleId);
+  if (sample) showSample(sample);
+  else load(start.plan);
+  if (start.from === "saved") showNote(NOTE.saved);
 })();

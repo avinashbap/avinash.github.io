@@ -10,7 +10,10 @@
  *
  * Every change is saved in this browser's own storage shortly after it's
  * made. A first visit opens a sample as a worked example, which isn't saved
- * until it's changed.
+ * until it's changed. Opening a sample never saves; the first change to one
+ * makes it the person's work, and the work saved before it is copied to a
+ * backup key and kept as an Undo step. Every change made with a button
+ * (Start over, Remove, an import, a sample) can be undone.
  */
 (function () {
   "use strict";
@@ -32,40 +35,85 @@
   };
   const PLACEHOLDER = { reach: "e.g. 2000", impact: "0.25–3", confidence: "e.g. 80%", effort: "e.g. 3", value: "e.g. 5", time: "e.g. 3", risk: "e.g. 2", size: "e.g. 5" };
 
+  const ADOPT = "This example is now your work. Your earlier work is kept: Undo brings it back.";
+
   let board = P.blankBoard();
   let result = P.rank(board);
   let saveTimer = null;
   let statusTimer = null;
+  let showingSample = false;   // an untouched sample is on screen; it isn't saved until it's changed
+  let holdStatus = false;      // keeps the "now your work" message for the rest of this event
   const storage = P.openStorage(window);
+  const undoStack = [];        // { label, json, sample }: what Undo brings back
 
   // ---------------------------------------------------------------------------
   // Toolbar
 
   for (const s of P.SAMPLES) $("sample").append(h("option", { value: s.id }, s.label));
 
+  // A sample is named in the address (#sample=<id>) and isn't saved, so the
+  // backlog saved in this browser stays as it was until the sample is changed.
   $("sample").addEventListener("change", (e) => {
     const s = P.SAMPLES.find((x) => x.id === e.target.value);
     e.target.value = "";
     if (!s) return;
     flushSave();
-    hideNote();
+    const had = hasWork();
+    if (had) record(`loading the ${s.label.toLowerCase()} sample`);
     load(s.board);
+    showingSample = true;
     history.replaceState(null, "", `#sample=${s.id}`);
-    say(`Loaded the sample “${s.label}”. It's made up. Your own backlog comes back if you reload without the sample link.`);
+    showSampleNote();
+    say(`Loaded the sample “${s.label}”. It's made up.${had ? " Undo brings back what you had." : ""}`);
   });
 
   $("start-over").addEventListener("click", startOver);
   $("state-note-reset").addEventListener("click", startOver);
 
+  // Back to three empty items, saved at once, so a reload shows the empty
+  // list and not the example. Undo brings the old list back.
   function startOver() {
+    const had = hasWork();
+    if (had) record("starting over");
+    const kept = adoptSample(true);
     load(P.blankBoard(board.method));
     history.replaceState(null, "", location.pathname + location.search);
     hideNote();
     saveNow();
-    say("Started over with three empty items.");
-    const first = document.querySelector(".name-input");
-    if (first) first.focus();
+    say(kept ? "Started over with three empty items. Your earlier work is kept: Undo brings it back."
+      : `Started over with three empty items.${had ? " Undo brings back the old one." : ""}`);
+    focusFirstItem();
   }
+
+  // While a sample is showing, the note offers the backlog saved in this
+  // browser. The sample stays one Undo step away.
+  $("state-note-back").addEventListener("click", () => {
+    const saved = P.loadWork(storage);
+    if (!saved) return;
+    record("going back to your work");
+    showingSample = false;
+    load(saved);
+    history.replaceState(null, "", location.pathname + location.search);
+    hideNote();
+    say("Back to your work.");
+    focusFirstItem();
+  });
+
+  $("undo").addEventListener("click", () => {
+    const last = undoStack.pop();
+    $("undo").disabled = !undoStack.length;
+    if (!last) return;
+    showingSample = false;
+    load(JSON.parse(last.json));
+    if (last.sample) {
+      // An untouched sample comes back as a sample, so it isn't saved.
+      clearTimeout(saveTimer);
+      saveTimer = null;
+      showingSample = true;
+      showSampleNote();
+    } else changed();
+    say(`Undid ${last.label}.`);
+  });
 
   $("paste-toggle").addEventListener("click", () => togglePaste(true));
   $("paste-cancel").addEventListener("click", () => togglePaste(false));
@@ -77,20 +125,36 @@
     else $("paste-toggle").focus();
   }
 
-  $("paste-import").addEventListener("click", () => {
+  $("paste-import").addEventListener("click", () => importPasted(false));
+  $("paste-add").addEventListener("click", () => importPasted(true));
+
+  // Replace swaps the list for the pasted rows; Add puts them after the
+  // items already there. Either way Undo brings back the list as it was.
+  function importPasted(add) {
     const out = P.importItems($("paste").value, board.method);
-    showNotes(out.notes);
     if (!out.items) {
+      showNotes(out.notes);
       say(out.notes[out.notes.length - 1] || "Nothing to import.", "warn");
       return;
     }
-    load({ name: board.name, method: board.method, items: out.items });
+    const had = hasWork();
+    if (had) record(add ? "adding the pasted rows" : "replacing the list");
+    let message;
+    if (add) {
+      const next = P.appendItems(board, out.items);
+      load(next.board);
+      if (next.dropped) out.notes.push(`${count(next.dropped, "row")} didn't fit: a backlog can have up to ${P.MAX_ITEMS} items.`);
+      message = `Added ${count(next.added, "item")} to the list.`;
+    } else {
+      load({ name: board.name, method: board.method, items: out.items });
+      message = `Imported ${count(out.items.length, "item")}.`;
+    }
     showNotes(out.notes);
-    changed();
     $("paste").value = "";
     togglePaste(false);
-    say(`Imported ${count(out.items.length, "item")}.`, "ok");
-  });
+    say(`${message}${had ? " Undo brings back the list you had." : ""}`, "ok");
+    changed();
+  }
 
   function showNotes(notes) {
     const list = $("import-notes");
@@ -133,11 +197,13 @@
 
   function renderTable() {
     const fields = P.METHODS[board.method].fields;
+    const refs = P.hasRefs(board);
     for (const radio of document.querySelectorAll('input[name="method"]')) radio.checked = radio.value === board.method;
     $("method-hint").textContent = HINTS[board.method];
     const table = $("items");
     const caption = table.querySelector("caption");
     const head = h("thead", null, h("tr", null,
+      refs ? h("th", { scope: "col" }, "Ref") : null,
       h("th", { scope: "col", class: "item-col" }, "Item"),
       ...fields.map((f) => h("th", { scope: "col", class: "field-col" }, colLabel(f))),
       h("th", { scope: "col" }, h("span", { class: "visually-hidden" }, "Row actions"))));
@@ -150,11 +216,21 @@
         board.items[i].name = name.value;
         edited();
       });
-      const row = h("tr", { "data-i": i }, h("th", { scope: "row" }, name));
+      const row = h("tr", { "data-i": i });
+      if (refs) {
+        const ref = h("input", { type: "text", class: "ref-input", id: `item-${i}-ref`, autocomplete: "off", "aria-label": `Ref for item ${i + 1}`, placeholder: "Ref" });
+        ref.value = item.ref;
+        ref.addEventListener("input", () => {
+          board.items[i].ref = ref.value;
+          edited();
+        });
+        row.append(h("td", null, ref));
+      }
+      row.append(h("th", { scope: "row" }, name));
       for (const f of fields) {
         let input;
         if (f === "moscow") {
-          input = h("select", { class: "field-input", "aria-label": `MoSCoW for item ${i + 1}`, "data-f": f },
+          input = h("select", { class: "field-input", id: `item-${i}-${f}`, "aria-label": `MoSCoW for item ${i + 1}`, "data-f": f },
             h("option", { value: "" }, "Choose…"),
             ...P.MOSCOW.map((m) => h("option", { value: m }, P.MOSCOW_LABEL[m])));
           input.value = item.moscow;
@@ -163,7 +239,7 @@
             edited();
           });
         } else {
-          input = h("input", { type: "text", inputmode: "decimal", class: "field-input", autocomplete: "off", "aria-label": `${colLabel(f)} for item ${i + 1}`, placeholder: PLACEHOLDER[f], "data-f": f });
+          input = h("input", { type: "text", inputmode: "decimal", class: "field-input", id: `item-${i}-${f}`, autocomplete: "off", "aria-label": `${colLabel(f)} for item ${i + 1}`, placeholder: PLACEHOLDER[f], "data-f": f });
           input.value = item[f];
           input.addEventListener("input", () => {
             board.items[i][f] = input.value;
@@ -192,21 +268,41 @@
       down: () => P.moveItem(board, i, 1),
       del: () => P.removeItem(board, i),
     };
+    if (act.dataset.act === "del") record(`removing ${name}`);
     board = ops[act.dataset.act]();
     renderTable();
-    edited();
-    if (act.dataset.act === "del") say(`Removed ${name}.`);
-    else {
+    if (act.dataset.act === "del") {
+      say(`Removed ${name}. Undo brings it back.`);
+      // Focus moves to the item that took its place, or the one above.
+      const next = $(`item-${Math.min(i, board.items.length - 1)}`);
+      if (next) next.focus();
+      else $("add-item").focus();
+    } else {
       const again = document.querySelector(`button[data-act="${act.dataset.act}"][data-i="${i + (act.dataset.act === "up" ? -1 : 1)}"]`);
       if (again && !again.disabled) again.focus();
     }
+    edited();
   });
+
+  // Flags and checks are buttons that take you to the value to fix.
+  document.querySelector("main").addEventListener("click", (e) => {
+    const go = e.target.closest("[data-go]");
+    if (go) goTo(go.dataset.go);
+  });
+
+  function goTo(id) {
+    const el = $(id);
+    if (!el) return;
+    el.scrollIntoView({ block: "center" });
+    el.focus({ preventScroll: true });
+  }
 
   // ---------------------------------------------------------------------------
   // Ranking, checks, chart, export
 
   function refresh() {
     result = P.rank(board);
+    $("print-title").textContent = board.name;
     markInputs();
     renderRanking();
     renderMoscow();
@@ -238,20 +334,28 @@
     if (!result.rows.length) return box.replaceChildren(h("p", { class: "empty" }, "Add an item and its values to rank it."));
     const ve = board.method === "value-effort";
     const mo = board.method === "moscow";
+    const refs = P.hasRefs(board);
+    // Each problem or warning is a button to the value at fault.
+    const flag = (r, f, kind) => h("button", {
+      type: "button", class: `flag flag--${kind}`, "data-go": `item-${r.index}-${f.field}`,
+      "aria-label": `${f.text} Go to ${colLabel(f.field)} for ${r.label}`,
+    }, f.text);
     const table = h("table", { class: "rank-table" },
       h("caption", { class: "visually-hidden" }, `Ranked with ${P.METHODS[board.method].label}`),
       h("thead", null, h("tr", null,
         h("th", { scope: "col", class: "num" }, "Rank"),
+        refs ? h("th", { scope: "col" }, "Ref") : null,
         h("th", { scope: "col" }, "Item"),
         h("th", { scope: "col", class: mo ? "" : "num" }, mo ? "Group" : "Score"),
         ve ? h("th", { scope: "col" }, "Quadrant") : null,
         h("th", { scope: "col" }, "How it was worked out"))),
       h("tbody", null, ...result.rows.map((r) => {
-        const notes = r.problems.map((p) => h("span", { class: "flag flag--error" }, p.text))
-          .concat(r.warnings.map((w) => h("span", { class: "flag flag--warning" }, w.text)));
+        const notes = r.problems.map((p) => flag(r, p, "error"))
+          .concat(r.warnings.map((w) => flag(r, w, "warning")));
         if (r.tiedWith.length) notes.push(h("span", { class: "flag flag--info" }, `Tied with ${P.joinList(r.tiedWith)}`));
         return h("tr", { class: r.score === null ? "unscored" : "" },
           h("td", { class: "num rank-no" }, r.rank === null ? "–" : String(r.rank)),
+          refs ? h("td", null, r.item.ref) : null,
           h("th", { scope: "row" }, r.label),
           h("td", { class: mo ? "" : "num score" }, r.score === null ? "Not ranked" : mo ? P.MOSCOW_LABEL[r.item.moscow] : P.fmt(r.score)),
           ve ? h("td", null, r.quadrant ? P.QUADRANTS[r.quadrant].label : "") : null,
@@ -276,11 +380,21 @@
     box.replaceChildren(
       h("h3", { class: "section-title" }, "Must check"),
       verdict,
-      c.unknown ? h("p", { class: "hint" }, `${count(c.unknown, "item")} with no effort ${c.unknown === 1 ? "isn't" : "aren't"} counted.`) : "",
+      c.unknown ? h("p", { class: "hint" }, `${count(c.unknown, "item")} with no effort ${c.unknown === 1 ? "isn't" : "aren't"} counted.`,
+        h("button", { type: "button", class: "go-to", "data-go": `item-${firstWithoutEffort()}-effort` }, c.unknown === 1 ? "Go to its effort" : "Go to the first one")) : "",
       h("div", { class: "table-wrap" }, h("table", { class: "summary-table" },
         h("caption", { class: "visually-hidden" }, "Effort by MoSCoW group"),
         h("thead", null, h("tr", null, h("th", { scope: "col" }, "Group"), h("th", { scope: "col", class: "num" }, "Items"), h("th", { scope: "col", class: "num" }, "Effort"), h("th", { scope: "col", class: "num" }, "Share of planned effort"))),
         h("tbody", null, ...rows))));
+  }
+
+  // The first item with a MoSCoW group but no effort the Must check can use.
+  function firstWithoutEffort() {
+    return board.items.findIndex((it) => {
+      if (!P.isUsed(it) || !it.moscow) return false;
+      const e = P.readNumber(it.effort);
+      return e === null || Number.isNaN(e) || e < 0;
+    });
   }
 
   function renderChart() {
@@ -309,15 +423,18 @@
     svg.append(s("text", { x: p.x - 4, y: p.y + 10, class: "tick", "text-anchor": "end" }, "10"));
     svg.append(s("text", { x: p.x - 4, y: p.y + p.h, class: "tick", "text-anchor": "end" }, "0"));
     svg.append(s("text", { x: p.x, y: p.y + p.h + 14, class: "tick" }, "0"));
-    svg.append(s("text", { x: p.x + p.w, y: p.y + p.h + 14, class: "tick", "text-anchor": "end" }, P.fmt(L.maxEffort)));
+    // The tick marks the largest effort itself; the axis runs a little past it.
+    if (L.effortTick) svg.append(s("text", { x: L.effortTick.x, y: p.y + p.h + 14, class: "tick", "text-anchor": "middle" }, L.effortTick.label));
+    // Dots carry each item's rank, the same number as in the ranking. A
+    // title shows the item, value and effort on hover.
     for (const d of L.dots) {
       const g = s("g", { class: `dot dot--${d.quadrant}` });
-      g.append(s("circle", { cx: d.cx, cy: d.cy, r: 10 }), s("text", { x: d.cx, y: d.cy + 4, "text-anchor": "middle" }, String(d.n)));
+      g.append(s("title", null, d.title), s("circle", { cx: d.cx, cy: d.cy, r: 10 }), s("text", { x: d.cx, y: d.cy + 4, "text-anchor": "middle" }, String(d.n)));
       svg.append(g);
     }
     const key = h("table", { class: "summary-table chart-key" },
-      h("caption", null, "Items on the chart"),
-      h("thead", null, h("tr", null, h("th", { scope: "col", class: "num" }, "No."), h("th", { scope: "col" }, "Item"), h("th", { scope: "col", class: "num" }, "Value"), h("th", { scope: "col", class: "num" }, "Effort"), h("th", { scope: "col" }, "Quadrant"))),
+      h("caption", null, "Items on the chart, by rank"),
+      h("thead", null, h("tr", null, h("th", { scope: "col", class: "num" }, "Rank"), h("th", { scope: "col" }, "Item"), h("th", { scope: "col", class: "num" }, "Value"), h("th", { scope: "col", class: "num" }, "Effort"), h("th", { scope: "col" }, "Quadrant"))),
       h("tbody", null, ...L.dots.map((d) => h("tr", null, h("td", { class: "num" }, String(d.n)), h("th", { scope: "row" }, d.label), h("td", { class: "num" }, P.fmt(d.value)), h("td", { class: "num" }, P.fmt(d.effort)), h("td", null, P.QUADRANTS[d.quadrant].label)))));
     box.replaceChildren(
       h("h3", { class: "section-title" }, "Value vs Effort chart"),
@@ -331,22 +448,63 @@
 
   $("format").addEventListener("change", renderExport);
 
-  $("copy").addEventListener("click", () => {
-    const text = $("export").value;
-    const done = () => say("Copied.", "ok");
-    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, () => fallbackCopy(done));
-    else fallbackCopy(done);
+  $("copy").addEventListener("click", (e) => {
+    const btn = e.currentTarget;
+    copyText($("export").value, () => {
+      flash(btn);
+      say("Copied.", "ok");
+    });
   });
 
-  function fallbackCopy(done) {
-    $("export").select();
+  // HTML for Word, Outlook, Confluence, Jira and Teams, with tab-separated
+  // text alongside, so a spreadsheet puts each value in its own column.
+  $("copy-formatted").addEventListener("click", (e) => copyFormatted(e.currentTarget, P.toHTML(board), P.toTSV(board)));
+
+  function copyFormatted(btn, html, text) {
+    const plain = () => copyText(text, () => {
+      flash(btn);
+      say("Copied as plain text; your browser can't copy formatting.");
+    });
+    if (!(window.ClipboardItem && navigator.clipboard && navigator.clipboard.write)) return plain();
+    const item = new ClipboardItem({
+      "text/html": new Blob([html], { type: "text/html" }),
+      "text/plain": new Blob([text], { type: "text/plain" }),
+    });
+    navigator.clipboard.write([item]).then(() => {
+      flash(btn);
+      say("Copied with formatting. Paste it into Word, Outlook, Confluence, Jira or Teams.", "ok");
+    }, plain);
+  }
+
+  function copyText(text, done) {
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, () => fallbackCopy(text, done));
+    else fallbackCopy(text, done);
+  }
+
+  function fallbackCopy(text, done) {
+    const area = h("textarea", { class: "visually-hidden", "aria-hidden": "true" });
+    area.value = text;
+    document.body.append(area);
+    area.select();
     document.execCommand("copy");
+    area.remove();
     done();
+  }
+
+  // The button itself says "Copied" for 2 seconds.
+  function flash(btn) {
+    if (!btn.dataset.label) btn.dataset.label = btn.textContent;
+    btn.textContent = "Copied";
+    clearTimeout(Number(btn.dataset.timer));
+    btn.dataset.timer = String(setTimeout(() => (btn.textContent = btn.dataset.label), 2000));
   }
 
   $("download").addEventListener("click", () => {
     const md = $("format").value === "md";
-    const blob = new Blob([$("export").value], { type: md ? "text/markdown" : "text/csv" });
+    // The CSV starts with a UTF-8 marker so Excel shows accents and symbols.
+    const blob = md
+      ? new Blob([$("export").value], { type: "text/markdown" })
+      : new Blob(["\uFEFF" + $("export").value], { type: "text/csv;charset=utf-8" });
     const a = h("a", { href: URL.createObjectURL(blob), download: `${slug(board.name) || "prioritized-backlog"}.${md ? "md" : "csv"}` });
     document.body.append(a);
     a.click();
@@ -372,7 +530,11 @@
     changed();
   }
 
+  // Every change by the person comes through here: it makes a showing
+  // sample their work, drops a sample link from the address (it would win
+  // over the saved backlog on reload) and saves shortly.
   function changed() {
+    adoptSample();
     hideNote();
     if (/^#sample=/.test(location.hash)) history.replaceState(null, "", location.pathname + location.search);
     clearTimeout(saveTimer);
@@ -391,9 +553,55 @@
 
   window.addEventListener("pagehide", flushSave);
 
+  // The first change to a sample makes it the person's work. The backlog
+  // saved before it is copied to the backup key and put on top of the Undo
+  // list, so one Undo brings it back. Returns true when there was one.
+  function adoptSample(quiet) {
+    if (!showingSample) return false;
+    showingSample = false;
+    const earlier = P.backupWork(storage);
+    if (!earlier) return false;
+    pushUndo("your changes to the example", JSON.stringify(earlier), false);
+    if (!quiet) {
+      say(ADOPT);
+      holdStatus = true;
+      setTimeout(() => (holdStatus = false), 0);
+    }
+    return true;
+  }
+
+  function pushUndo(label, json, sample) {
+    undoStack.push({ label, json, sample: Boolean(sample) });
+    if (undoStack.length > 100) undoStack.shift();
+    $("undo").disabled = false;
+  }
+
+  // Called just before a change made with a button, so Undo can go back to
+  // the backlog as it is now.
+  function record(label) {
+    pushUndo(label, JSON.stringify(board), showingSample);
+  }
+
+  function hasWork() {
+    return !P.isBlankWork(board);
+  }
+
+  function focusFirstItem() {
+    const first = document.querySelector(".name-input");
+    if (first) first.focus();
+  }
+
   function showNote(text) {
     $("state-note-text").textContent = text;
+    $("state-note-back").hidden = true;
     $("state-note").hidden = false;
+  }
+
+  // The example note, with Back to my work when there's a saved backlog.
+  function showSampleNote() {
+    showNote(NOTE.example);
+    const saved = P.loadWork(storage);
+    $("state-note-back").hidden = !(saved && !P.isBlankWork(saved));
   }
 
   function hideNote() {
@@ -401,6 +609,7 @@
   }
 
   function say(message, tone) {
+    if (holdStatus) return;
     const status = $("status");
     status.className = `status${tone === "warn" ? " status--warn" : tone === "ok" ? " status--ok" : ""}`;
     status.textContent = message;
@@ -445,6 +654,8 @@
   hideNote();
   const start = P.startingPoint(location.hash, storage, P.SAMPLES, DEFAULT_SAMPLE);
   load(start.board);
-  if (start.from === "example") showNote(NOTE.example);
-  else if (start.from === "saved") showNote(NOTE.saved);
+  if (start.from === "example" || start.from === "link") {
+    showingSample = true;
+    showSampleNote();
+  } else if (start.from === "saved") showNote(NOTE.saved);
 })();

@@ -24,6 +24,7 @@
         meeting: "workshop",
         audience: "E",
         minutes: 90,
+        attendees: "Returns team lead, two customer service advisers",
         topics: ["rules", "exceptions", "data", "integrations"],
         items: [
           { qid: "process-2", notes: "A customer asks online or by phone. Returns from shops come in a weekly batch." },

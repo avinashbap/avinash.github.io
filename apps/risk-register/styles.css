@@ -288,6 +288,11 @@ tfoot th { font-weight: 700; color: var(--ink); border-bottom: none; }
 .flag--error { background: var(--bad-bg); color: var(--bad); }
 .flag--warning { background: var(--warn-bg); color: var(--warn); }
 .flag--info { background: var(--info-bg); color: var(--link); }
+/* Flags on a card are buttons that go to the field at fault. */
+button.flag { border: none; cursor: pointer; font-family: inherit; text-decoration: underline; text-underline-offset: 2px; }
+button.flag:hover { border: none; filter: brightness(0.96); }
+.print-only { display: none; }
+.long-text { white-space: normal; min-width: 12rem; max-width: 22rem; }
 
 .empty { color: var(--muted); }
 
@@ -463,7 +468,9 @@ table.heat-table { width: auto; }
 @media print {
   .site-bar, .top-tools, .state-note, .status, .how-to, .privacy, .about, .feedback, .more-tools, .site-footer, .skip-link,
   section[aria-labelledby="risks-title"], section[aria-labelledby="export-title"], .check-link, .filter-tools select, .filter-tools label, .issue__actions { display: none !important; }
+  .ranked-table { max-width: none; font-size: 0.85rem; }
   body { background: #fff; }
   .block { break-inside: avoid; }
+  .print-only { display: table-cell; }
   .score-badge, .band-cell--low, .band-cell--medium, .band-cell--high, .band-cell--critical, .heat { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }

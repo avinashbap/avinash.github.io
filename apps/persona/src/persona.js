@@ -36,14 +36,30 @@
 
   const STORAGE_KEY = "avinashba.persona.v1";
   const STORAGE_VERSION = 1;
+  const BACKUP_KEY = `${STORAGE_KEY}.backup`;
 
-  // Words that describe a thing to build rather than an outcome a person wants.
+  // Words that name a thing to build rather than an outcome a person wants.
+  // They only count in feature-shaped wording (see featureWord): everyday
+  // words such as report, form, page and menu are left out, because "Send the
+  // board report on time" is a perfectly good goal.
   const FEATURE_WORDS = [
-    "dashboard", "app", "apps", "button", "screen", "feature", "portal", "widget", "chatbot", "bot",
-    "notification", "notifications", "dropdown", "popup", "pop-up", "filter", "filters", "export",
-    "integration", "api", "plugin", "tab", "menu", "page", "website", "report", "reports", "tool", "login",
-    "checkbox", "form", "search bar", "ai", "alert", "alerts",
+    "dashboard", "dashboards", "app", "apps", "button", "buttons", "screen", "screens", "feature", "features",
+    "portal", "widget", "chatbot", "bot", "notification", "notifications", "dropdown", "popup", "pop-up",
+    "filter", "filters", "export", "exports", "integration", "api", "plugin", "website", "checkbox",
+    "search bar", "ai", "alert", "alerts",
   ];
+  // Words that can only mean a thing to build, so "an app" or "email
+  // notifications" counts even without "wants".
+  const SURE_FEATURES = new Set([
+    "dashboard", "dashboards", "app", "apps", "button", "buttons", "portal", "widget", "chatbot", "bot",
+    "notification", "notifications", "dropdown", "popup", "pop-up", "plugin", "checkbox", "search bar", "api",
+  ]);
+  // Words that are also everyday verbs ("export the orders", "filter out
+  // spam", "screen the calls"): they count only after "a" or "an".
+  const VERB_LIKE = new Set(["export", "exports", "filter", "filters", "alert", "alerts", "screen", "screens"]);
+  const WANT_WORDS = new Set(["want", "wants", "wanted", "need", "needs", "needed", "have", "has", "having", "get", "gets", "getting", "got"]);
+  const DETERMINERS = new Set(["a", "an", "the", "some", "more", "its", "their", "his", "her", "my", "our", "your"]);
+  const NEGATIONS = new Set(["without", "no", "not", "never"]);
   const STOP = new Set(("a an the and or but to of in on for with at by from into than then that this these those it its is are was were be been " +
     "i me my we our you your they them their he she his her not no can cant cannot dont do does did have has had get gets got " +
     "very too so just only also more less much many some any all every each when what which who how why where while about " +
@@ -163,11 +179,48 @@
     return w;
   }
 
-  // A goal that names a thing to build ("wants a dashboard") rather than
-  // what the person is trying to achieve.
+  // A goal that names a thing to build rather than what the person is trying
+  // to achieve. Only feature-shaped wording counts:
+  //   "Wants a dashboard of sales", "Needs the new portal"  (want/need/have/get + a/an/the + feature)
+  //   "An app to rebook", "Email notifications"            (the goal starts with the feature)
+  //   "See sales on a dashboard"                           (a/an + a word that can only be a feature)
+  // Up to two describing words may sit before the feature ("a simple mobile app").
+  // Returns the feature word, or null.
   function featureWord(goal) {
-    const s = ` ${String(goal || "").toLowerCase().replace(/[^\p{L}\p{N}\s-]/gu, " ")} `;
-    return FEATURE_WORDS.find((w) => s.includes(` ${w} `)) || null;
+    const tokens = String(goal || "").toLowerCase().replace(/[^\p{L}\p{N}\s-]/gu, " ").split(/\s+/).filter(Boolean);
+    for (let j = 0; j < tokens.length; j++) {
+      const term = FEATURE_WORDS.find((w) => w.split(" ").every((part, n) => tokens[j + n] === part));
+      if (!term) continue;
+      const sure = SURE_FEATURES.has(term);
+      const verbLike = VERB_LIKE.has(term);
+      // Try the feature word with 0, 1 or 2 describing words before it.
+      for (let mods = 0; mods <= 2; mods++) {
+        const k = j - mods;
+        if (k < 0) break;
+        if (mods && !isDescribingWord(tokens[k])) break;
+        const before = tokens[k - 1];
+        const atStart = k === 0;
+        if (before === undefined) {
+          if (atStart && sure) return term;
+          continue;
+        }
+        if (WANT_WORDS.has(before)) {
+          if (sure) return term;
+          continue;
+        }
+        if (!DETERMINERS.has(before)) continue;
+        if (NEGATIONS.has(tokens[k - 2])) continue;
+        const ledIn = k - 1 === 0 || WANT_WORDS.has(tokens[k - 2]);
+        const indefinite = before === "a" || before === "an";
+        if (indefinite && (sure || ledIn)) return term;
+        if (!indefinite && ledIn && !verbLike) return term;
+      }
+    }
+    return null;
+  }
+
+  function isDescribingWord(w) {
+    return Boolean(w) && !STOP.has(w) && !DETERMINERS.has(w) && !NEGATIONS.has(w);
   }
 
   function isFeatureGoal(goal) {
@@ -182,45 +235,58 @@
     return null;
   }
 
+  // Each issue names the persona and the field at fault (a key of the
+  // persona), and for a line in a list, which line, so the page can take
+  // the user straight to it.
   function check(set) {
     const s = normalize(set);
     const issues = [];
     const byPersona = s.personas.map(() => []);
-    const add = (i, level, kind, title, msg) => {
-      const x = { persona: i, level, kind, title, text: msg };
+    const add = (i, level, kind, field, title, msg, line) => {
+      const x = { persona: i, level, kind, field, line: line === undefined ? -1 : line, title, text: msg };
       issues.push(x);
       if (i !== null) byPersona[i].push(x);
     };
     s.personas.forEach((p, i) => {
       const name = personaName(p, i);
-      if (!p.label) add(i, "error", "no-name", `Persona ${i + 1} has no name`, "Give it a short label people will remember, like “Busy store manager”.");
-      if (!p.basedOn) add(i, "warning", "no-evidence", `${name} isn't based on anything yet`, "Say what research it comes from: interviews, support tickets, a survey, site analytics. Without that it's a guess.");
-      if (!p.goals.length) add(i, "warning", "no-goals", `${name} has no goals`, "Goals say what this person is trying to get done. Most design decisions start there.");
-      p.goals.forEach((g) => {
+      if (!p.label) add(i, "error", "no-name", "label", `Persona ${i + 1} has no name`, "Give it a short label people will remember, like “Busy store manager”.");
+      if (!p.basedOn) add(i, "warning", "no-evidence", "basedOn", `${name} isn't based on anything yet`, "Say what research it comes from: interviews, support tickets, a survey, site analytics. Without that it's a guess.");
+      if (!p.goals.length) add(i, "warning", "no-goals", "goals", `${name} has no goals`, "Goals say what this person is trying to get done. Most design decisions start there.");
+      p.goals.forEach((g, n) => {
         const w = featureWord(g);
-        if (w) add(i, "warning", "feature-goal", `${name}: “${g}” sounds like a feature`, `It names a ${w} to build. Say what the person wants to achieve instead, and the ${w} can be one way to get there.`);
+        if (w) add(i, "warning", "feature-goal", "goals", `${name}: “${g}” sounds like a feature`, `“${w}” names a thing to build. Say what the person wants to achieve instead, and the ${w} can be one way to get there.`, n);
       });
-      p.frustrations.forEach((f) => {
-        if (!matchingGoal(f, p)) add(i, "info", "unmatched-frustration", `${name}: no goal answers “${f}”`, "Add a goal or a gain that shares a word with this frustration, or ask whether it matters for this persona.");
+      p.frustrations.forEach((f, n) => {
+        if (!matchingGoal(f, p)) add(i, "info", "unmatched-frustration", "frustrations", `${name}: no goal answers “${f}”`, "Add a goal or a gain that shares a word with this frustration, or ask whether it matters for this persona.", n);
       });
       QUADRANTS.forEach((q) => {
-        if (!p[q].length) add(i, "warning", "empty-quadrant", `${name}: ${TITLES[q]} is empty`, `Each of the four quadrants needs at least one note. Fill in what this person ${q === "feels" ? "feels" : q}.`);
+        if (!p[q].length) add(i, "warning", "empty-quadrant", q, `${name}: ${TITLES[q]} is empty`, `Each of the four quadrants needs at least one note. Fill in what this person ${q === "feels" ? "feels" : q}.`);
       });
       EXTRA.forEach((q) => {
-        if (!p[q].length) add(i, "info", "empty-extra", `${name}: no ${TITLES[q].toLowerCase()}`, q === "pains" ? "Pains are the fears and obstacles behind the frustrations." : "Gains are what success looks like for this person.");
+        if (!p[q].length) add(i, "info", "empty-extra", q, `${name}: no ${TITLES[q].toLowerCase()}`, q === "pains" ? "Pains are the fears and obstacles behind the frustrations." : "Gains are what success looks like for this person.");
       });
-      if (!p.quote) add(i, "info", "no-quote", `${name} has no quote`, "A short line in their own words makes the persona easier to remember. Use a real one from research if you can.");
+      if (!p.quote) add(i, "info", "no-quote", "quote", `${name} has no quote`, "A short line in their own words makes the persona easier to remember. Use a real one from research if you can.");
     });
     const seen = new Map();
     s.personas.forEach((p, i) => {
       const key = p.label.toLowerCase();
       if (!key) return;
-      if (seen.has(key)) add(i, "warning", "duplicate-name", `Two personas are called “${p.label}”`, "Give each persona its own name so people know which one you mean.");
+      if (seen.has(key)) add(i, "warning", "duplicate-name", "label", `Two personas are called “${p.label}”`, "Give each persona its own name so people know which one you mean.");
       else seen.set(key, i);
     });
     const order = { error: 0, warning: 1, info: 2 };
     issues.sort((a, b) => (a.persona - b.persona) || (order[a.level] - order[b.level]));
     return { issues, byPersona, counted: s.personas.length };
+  }
+
+  // Where line n starts and ends in text typed one item per line, so a check
+  // can select the exact line at fault. Out of range gives [0, 0].
+  function lineRange(value, n) {
+    const lines = String(value == null ? "" : value).split("\n");
+    if (!(n >= 0 && n < lines.length)) return [0, 0];
+    let start = 0;
+    for (let i = 0; i < n; i++) start += lines[i].length + 1;
+    return [start, start + lines[n].length];
   }
 
   function summaryLine(result) {
@@ -287,6 +353,67 @@
     return rows.map((r) => r.map(csvCell).join(",")).join("\r\n") + "\r\n";
   }
 
+  // "Copy formatted": the same personas as a small HTML fragment for Word,
+  // Outlook, Confluence, Jira or Teams, plus readable plain text for places
+  // that don't take formatting. All text is escaped, never inserted as HTML.
+  const CELL_STYLE = "border:1px solid #9aa3b2;padding:4px 8px;vertical-align:top;text-align:left";
+  const HEAD_STYLE = `${CELL_STYLE};background:#f1f3f6;font-weight:bold`;
+
+  function escapeHTML(v) {
+    return String(v == null ? "" : v).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+  }
+
+  function toHTML(set) {
+    const s = normalize(set);
+    const out = [];
+    if (s.name) out.push(`<h1>${escapeHTML(s.name)}</h1>`);
+    s.personas.forEach((p, i) => {
+      out.push(`<h2>${escapeHTML(personaName(p, i))}</h2>`);
+      if (p.role) out.push(`<p><strong>Role:</strong> ${escapeHTML(p.role)}</p>`);
+      if (p.context) out.push(`<p><strong>Context:</strong> ${escapeHTML(p.context)}</p>`);
+      out.push(`<p><strong>Based on:</strong> ${p.basedOn ? escapeHTML(p.basedOn) : "<em>not recorded yet</em>"}</p>`);
+      if (p.quote) out.push(`<blockquote><p>“${escapeHTML(p.quote)}”</p></blockquote>`);
+      for (const k of PROFILE_LISTS) {
+        if (!p[k].length) continue;
+        out.push(`<h3>${TITLES[k]}</h3>`, `<ul>${p[k].map((x) => `<li>${escapeHTML(x)}</li>`).join("")}</ul>`);
+      }
+      out.push("<h3>Empathy map</h3>", '<table style="border-collapse:collapse"><tbody>');
+      for (const [a, b] of [["says", "thinks"], ["does", "feels"], ["pains", "gains"]]) {
+        out.push(`<tr><th style="${HEAD_STYLE}">${TITLES[a]}</th><th style="${HEAD_STYLE}">${TITLES[b]}</th></tr>`);
+        out.push(`<tr><td style="${CELL_STYLE}">${htmlCell(p[a])}</td><td style="${CELL_STYLE}">${htmlCell(p[b])}</td></tr>`);
+      }
+      out.push("</tbody></table>");
+    });
+    return out.join("\n");
+  }
+
+  function htmlCell(list) {
+    return list.length ? list.map(escapeHTML).join("<br>") : "<em>none yet</em>";
+  }
+
+  function toPlainText(set) {
+    const s = normalize(set);
+    const out = [];
+    if (s.name) out.push(s.name, "");
+    s.personas.forEach((p, i) => {
+      out.push(personaName(p, i));
+      if (p.role) out.push(`Role: ${p.role}`);
+      if (p.context) out.push(`Context: ${p.context}`);
+      out.push(`Based on: ${p.basedOn || "not recorded yet"}`);
+      if (p.quote) out.push(`“${p.quote}”`);
+      out.push("");
+      for (const k of PROFILE_LISTS) {
+        if (!p[k].length) continue;
+        out.push(TITLES[k], ...p[k].map((x) => `- ${x}`), "");
+      }
+      out.push("Empathy map");
+      for (const k of MAP_LISTS) out.push(`${TITLES[k]}: ${p[k].length ? p[k].join("; ") : "none yet"}`);
+      out.push("", "");
+    });
+    return out.join("\n").trimEnd() + "\n";
+  }
+
   // ---------------------------------------------------------------------------
   // Saving in this browser. Every call is wrapped in try/catch: storage can
   // be missing, full or blocked.
@@ -345,6 +472,35 @@
     }
   }
 
+  // Before an example becomes the user's work, the work saved earlier is
+  // copied here, so it isn't lost even after Undo is gone.
+  function saveBackup(storage, set) {
+    if (!storage) return false;
+    try {
+      storage.setItem(BACKUP_KEY, serializeWork(set));
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  // Start over removes the backup, so a shared computer keeps nothing.
+  function clearBackup(storage) {
+    if (!storage) return false;
+    try {
+      storage.removeItem(BACKUP_KEY);
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  // The saved work, if there is any worth keeping (not the empty set).
+  function keepableWork(storage) {
+    const saved = loadWork(storage);
+    return saved && !isBlankWork(saved) ? saved : null;
+  }
+
   function isBlankWork(set) {
     return JSON.stringify(normalize(set)) === JSON.stringify(normalize(blankSet()));
   }
@@ -380,13 +536,13 @@
 
   return {
     TEXT_FIELDS, PROFILE_LISTS, QUADRANTS, EXTRA, MAP_LISTS, LISTS, TITLES, MAX_PERSONAS, MAX_ITEMS,
-    STORAGE_KEY, STORAGE_VERSION,
+    STORAGE_KEY, STORAGE_VERSION, BACKUP_KEY,
     blankPersona, blankSet, toLines, fromLines, normalizePersona, normalize,
     addPersona, removePersona, movePersona, duplicatePersona, setField,
     initials, personaName, isEmptyPersona,
-    words, stem, featureWord, isFeatureGoal, matchingGoal, check, summaryLine,
-    toMarkdown, toCSV, csvCell,
-    openStorage, serializeWork, parseWork, loadWork, saveWork, isBlankWork, startingPoint,
+    words, stem, featureWord, isFeatureGoal, matchingGoal, check, summaryLine, lineRange,
+    toMarkdown, toCSV, csvCell, escapeHTML, toHTML, toPlainText,
+    openStorage, serializeWork, parseWork, loadWork, saveWork, saveBackup, clearBackup, keepableWork, isBlankWork, startingPoint,
     joinList,
   };
 });

@@ -8,8 +8,10 @@
  * updates it in place, so focus is never lost.
  *
  * Every change is saved in this browser's own storage shortly after it's
- * made. A first visit opens a sample as a worked example, which isn't saved
- * until it's changed.
+ * made. A sample, whether it's the first-visit example, picked from the list
+ * or linked with #sample=<id>, is never saved by itself: the person's saved
+ * work stays as it was until they change the sample. Then the saved work is
+ * copied to a backup key first, and Undo brings it back.
  */
 (function () {
   "use strict";
@@ -20,42 +22,107 @@
   const SAVE_DELAY = 400;
   const NOTE = {
     example: "This is an example, so you can see how it works. Start over to clear it and use your own.",
+    sample: "This is an example, so you can see how it works. Your own work is still saved: Back to my work opens it again.",
     saved: "Your work from last time is back. It's saved only in this browser, on this computer.",
   };
+  const ADOPTED = "This example is now your work. Your earlier work is kept: Undo brings it back.";
   const FIELDS = ["title", "story", "criteria", "notes"];
 
   let work = S.blankWork();
+  let sampleShowing = false;   // an unchanged sample is on screen, and isn't saved
+  let editStart = null;        // { json, sample } when focus entered a field, for undoing typed edits
   let saveTimer = null;
   let statusTimer = null;
   const storage = S.openStorage(window);
+  const undoStack = [];
+  const copyLabels = new Map(); // button → { label, timer } while it says "Copied"
 
   // ---------------------------------------------------------------------------
-  // Toolbar
+  // Toolbar: samples, start over, undo
 
   for (const s of S.SAMPLES) $("sample").append(h("option", { value: s.id }, s.label));
 
+  // A sample is named in the address (#sample=<id>) and isn't saved.
   $("sample").addEventListener("change", (e) => {
     const s = S.SAMPLES.find((x) => x.id === e.target.value);
     e.target.value = "";
     if (!s) return;
+    const had = hasWork();
     flushSave();
-    hideNote();
+    if (had) pushUndo(`loading the ${s.label.toLowerCase()} sample`);
     load(s.work);
+    showSample();
     history.replaceState(null, "", `#sample=${s.id}`);
-    say(`Loaded the sample “${s.label}”. It's made up. Your own work comes back if you reload without the sample link.`);
+    say(`Loaded the sample “${s.label}”. It's made up.${had ? " Undo brings back what you had." : ""}`);
   });
 
   $("start-over").addEventListener("click", startOver);
   $("state-note-reset").addEventListener("click", startOver);
 
+  // Back to an empty story, saved at once, so a reload shows it and not the
+  // example. Undo brings back what was there while the tab is open. Starting
+  // over from a sample keeps the saved work, like any other change to it.
   function startOver() {
+    const had = hasWork();
+    const wasSample = sampleShowing;
+    const kept = wasSample && adoptSample();
+    if (!kept && had) pushUndo("starting over", null, wasSample);
     load(S.blankWork());
+    sampleShowing = false;
     history.replaceState(null, "", location.pathname + location.search);
     hideNote();
     saveNow();
-    say("Started over with an empty story.");
+    say(kept ? "Started over with an empty story. Your earlier work is kept: Undo brings it back."
+      : `Started over with an empty story.${had ? " Undo brings back the old one." : ""}`);
     $("story").focus();
   }
+
+  $("state-note-back").addEventListener("click", () => {
+    const own = S.loadOwnWork(storage);
+    if (!own) {
+      hideNote();
+      return;
+    }
+    pushUndo("going back to your work");
+    load(own);
+    sampleShowing = false;
+    hideNote();
+    history.replaceState(null, "", location.pathname + location.search);
+    say("Your own work is back. Undo shows the example again.", "ok");
+    $("story").focus();
+  });
+
+  $("undo").addEventListener("click", () => {
+    const last = undoStack.pop();
+    $("undo").disabled = !undoStack.length;
+    if (!last) return;
+    editStart = null;
+    if (last.sample) {
+      // Back to an unchanged sample: shown, not saved, like any sample.
+      flushSave();
+      load(JSON.parse(last.json));
+      showSample();
+    } else {
+      sampleShowing = false;
+      load(JSON.parse(last.json));
+      changed();
+    }
+    say(last.done || `Undid ${last.label}.`);
+  });
+
+  // Typing shouldn't add an undo step per key. The work as it was when a
+  // field got focus becomes one step when the field's change is committed.
+  // Field handlers below run first, because they sit deeper in the page.
+  const main = document.querySelector("main");
+  main.addEventListener("focusin", (e) => {
+    if (isWorkField(e.target)) editStart = snapshot();
+  });
+  main.addEventListener("change", (e) => {
+    if (!isWorkField(e.target) || editStart === null) return;
+    const now = snapshot();
+    if (now.json !== editStart.json) pushUndo("your last edit", editStart.json, editStart.sample);
+    editStart = now;
+  });
 
   // ---------------------------------------------------------------------------
   // Story fields
@@ -121,8 +188,8 @@
     keep.addEventListener("change", () => {
       work = S.setKeep(work, x.id, keep.checked);
       li.classList.toggle("split--dropped", !keep.checked);
-      afterCardChange();
-      say(keep.checked ? `Kept story ${n}.` : `Dropped story ${n}. It stays here, crossed out, in case you want it back.`);
+      const adopted = afterCardChange();
+      say(adopted ? ADOPTED : keep.checked ? `Kept story ${n}.` : `Dropped story ${n}. It stays here, crossed out, in case you want it back.`);
     });
 
     const tools = h("div", { class: "split__tools" },
@@ -130,23 +197,24 @@
     if (x.custom) {
       tools.append(h("button", { type: "button", class: "delete", "aria-label": `Remove story ${n}` }, "Remove"));
       tools.lastChild.addEventListener("click", () => {
+        const adopted = record(`removing story ${n}`);
         work = S.removeCustom(work, x.id);
         renderSplits();
-        changed();
-        say(`Removed story ${n}.`);
+        say(adopted ? ADOPTED : `Removed story ${n}. Undo brings it back.`);
         $("add-story").focus();
       });
     } else {
       const reset = h("button", { type: "button", "aria-label": `Undo my edits to story ${n}` }, "Undo my edits");
       reset.hidden = !x.edited;
       reset.addEventListener("click", () => {
+        const adopted = record(`going back to the suggestion for story ${n}`);
         work = S.resetEdit(work, x.id);
         area.value = x.suggested;
         reset.hidden = true;
         paintWarn(warn, S.valueWarning(x.suggested));
         afterCardChange();
         area.focus();
-        say(`Story ${n} is back to the suggestion.`);
+        say(adopted ? ADOPTED : `Story ${n} is back to the suggestion. Undo brings your edit back.`);
       });
       tools.append(reset);
       area.addEventListener("input", () => {
@@ -174,13 +242,14 @@
     el.hidden = !text;
   }
 
-  // A change inside a card: no redraw, so focus stays put.
+  // A change inside a card: no redraw, so focus stays put. Returns true when
+  // the change turned a sample into the person's work.
   function afterCardChange() {
     const r = S.resolve(work);
     renderStatus(r);
     renderPrint(r);
     renderExport();
-    changed();
+    return changed();
   }
 
   function renderStatus(r) {
@@ -189,6 +258,29 @@
     const warn = r.items.some((x) => x.keep && x.warning);
     status.className = `check-status${r.items.length ? (warn ? " check-status--warn" : " check-status--ok") : ""}`;
     status.hidden = !r.items.length;
+    renderChecks(r);
+  }
+
+  // Each kept story with a warning gets a button that takes you to its text.
+  function renderChecks(r) {
+    const list = $("split-checks");
+    const items = [];
+    r.items.forEach((x, i) => {
+      if (!x.keep || !x.warning) return;
+      const n = i + 1;
+      const go = h("button", { type: "button" }, `Go to story ${n}`);
+      go.addEventListener("click", () => goTo(`split-${n}`));
+      items.push(h("li", null, go, h("span", null, x.warning)));
+    });
+    list.replaceChildren(...items);
+    list.hidden = !items.length;
+  }
+
+  function goTo(id) {
+    const el = $(id);
+    if (!el) return;
+    el.focus({ preventScroll: true });
+    el.scrollIntoView({ block: "center", behavior: "smooth" });
   }
 
   function renderPrint(r) {
@@ -197,10 +289,11 @@
 
   $("add-story").addEventListener("click", () => {
     if (work.custom.length >= S.MAX_CUSTOM) return say(`You can add up to ${S.MAX_CUSTOM} stories of your own.`, "warn");
+    const adopted = record("adding a story");
     const role = S.parseStory(work.input.story).role || "user";
     work = S.addCustom(work, `As ${S.article(role)} ${role}, I want `);
     renderSplits();
-    changed();
+    if (adopted) say(ADOPTED);
     const areas = document.querySelectorAll("#splits textarea");
     const last = areas[areas.length - 1];
     if (last) {
@@ -218,22 +311,71 @@
 
   $("format").addEventListener("change", renderExport);
 
-  $("copy").addEventListener("click", () => {
-    const text = $("export").value;
-    const done = () => say("Copied.", "ok");
-    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, () => fallbackCopy(done));
-    else fallbackCopy(done);
+  $("copy").addEventListener("click", (e) => {
+    const btn = e.currentTarget;
+    copyText($("export").value, () => {
+      flashCopied(btn);
+      say("Copied.", "ok");
+    });
   });
 
-  function fallbackCopy(done) {
-    $("export").select();
+  // HTML for Word, Outlook, Confluence, Jira and Teams, with tab-separated
+  // text beside it, so a paste into Excel fills columns.
+  $("copy-formatted").addEventListener("click", (e) => {
+    const btn = e.currentTarget;
+    const plain = S.toTSV(work);
+    const plainOnly = () => copyText(plain, () => {
+      flashCopied(btn);
+      say("Copied as plain text; your browser can't copy formatting.");
+    });
+    if (!(navigator.clipboard && navigator.clipboard.write && typeof window.ClipboardItem === "function")) return plainOnly();
+    let item;
+    try {
+      item = new window.ClipboardItem({
+        "text/html": new Blob([S.toHTML(work)], { type: "text/html" }),
+        "text/plain": new Blob([plain], { type: "text/plain" }),
+      });
+    } catch (err) {
+      return plainOnly();
+    }
+    navigator.clipboard.write([item]).then(() => {
+      flashCopied(btn);
+      say("Copied the kept stories as a table. Paste into Word, Outlook, Confluence, Jira or Teams, or into Excel for columns.", "ok");
+    }, plainOnly);
+  });
+
+  function copyText(text, done) {
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, () => fallbackCopy(text, done));
+    else fallbackCopy(text, done);
+  }
+
+  function fallbackCopy(text, done) {
+    const area = h("textarea", { class: "visually-hidden", "aria-hidden": "true" });
+    area.value = text;
+    document.body.append(area);
+    area.select();
     document.execCommand("copy");
+    area.remove();
     done();
   }
 
+  // The button itself says "Copied" for two seconds.
+  function flashCopied(btn) {
+    const state = copyLabels.get(btn) || { label: btn.textContent, timer: null };
+    clearTimeout(state.timer);
+    btn.textContent = "Copied";
+    state.timer = setTimeout(() => {
+      btn.textContent = state.label;
+      copyLabels.delete(btn);
+    }, 2000);
+    copyLabels.set(btn, state);
+  }
+
+  // CSV starts with a byte order mark, so Excel reads it as UTF-8.
   $("download").addEventListener("click", () => {
     const csv = $("format").value === "csv";
-    const blob = new Blob([$("export").value], { type: csv ? "text/csv" : "text/markdown" });
+    const text = $("export").value;
+    const blob = csv ? new Blob(["\uFEFF" + text], { type: "text/csv;charset=utf-8" }) : new Blob([text], { type: "text/markdown;charset=utf-8" });
     const a = h("a", { href: URL.createObjectURL(blob), download: `${slug(work.input.title) || "story-split"}.${csv ? "csv" : "md"}` });
     document.body.append(a);
     a.click();
@@ -253,11 +395,44 @@
     renderSplits();
   }
 
+  // The work has been changed by the person: hide the note, drop a sample
+  // link from the address (it would win over the saved work on reload) and
+  // save shortly. The first change to a sample makes it their work. Returns
+  // true when that change kept earlier saved work.
   function changed() {
+    const adopted = sampleShowing && adoptSample();
+    if (adopted) say(ADOPTED);
     hideNote();
     if (/^#sample=/.test(location.hash)) history.replaceState(null, "", location.pathname + location.search);
     clearTimeout(saveTimer);
     saveTimer = setTimeout(saveNow, SAVE_DELAY);
+    return adopted;
+  }
+
+  // Called just before a change made with a button, so Undo can go back to
+  // the work as it is now. When the change turns a sample into the person's
+  // work, Undo brings back their earlier work instead. Returns true then.
+  function record(label) {
+    const wasSample = sampleShowing;
+    if (wasSample && adoptSample()) {
+      changed();
+      return true;
+    }
+    pushUndo(label, null, wasSample);
+    changed();
+    return false;
+  }
+
+  // The sample on screen becomes the person's work. Saved work with anything
+  // in it is copied to the backup key first and becomes an undo step.
+  // Returns true when there was saved work to keep.
+  function adoptSample() {
+    sampleShowing = false;
+    const own = S.backupWork(storage);
+    if (!own) return false;
+    pushUndo("your earlier work", JSON.stringify(own), false, "Your earlier work is back.");
+    editStart = null;
+    return true;
   }
 
   function saveNow() {
@@ -266,19 +441,51 @@
     S.saveWork(storage, work);
   }
 
+  // Saves a change that's still waiting, and nothing otherwise, so an
+  // unchanged sample is never saved.
   function flushSave() {
     if (saveTimer !== null) saveNow();
   }
 
   window.addEventListener("pagehide", flushSave);
 
-  function showNote(text) {
+  function showSample() {
+    sampleShowing = true;
+    const own = S.loadOwnWork(storage);
+    showNote(own ? NOTE.sample : NOTE.example, Boolean(own));
+  }
+
+  function showNote(text, back) {
     $("state-note-text").textContent = text;
+    $("state-note-back").hidden = !back;
     $("state-note").hidden = false;
   }
 
   function hideNote() {
     $("state-note").hidden = true;
+  }
+
+  function snapshot() {
+    return { json: JSON.stringify(work), sample: sampleShowing };
+  }
+
+  function pushUndo(label, json, sample, done) {
+    const step = { label, json: json || JSON.stringify(work), sample: sample === undefined ? sampleShowing : Boolean(sample), done };
+    const top = undoStack[undoStack.length - 1];
+    if (top && top.json === step.json && top.sample === step.sample) return;
+    undoStack.push(step);
+    if (undoStack.length > 100) undoStack.shift();
+    $("undo").disabled = false;
+  }
+
+  function hasWork() {
+    return !S.isBlankWork(work);
+  }
+
+  // Fields that edit the work. The sample picker and the export controls
+  // change it in other ways, or not at all.
+  function isWorkField(el) {
+    return el.matches("input, textarea") && !el.closest(".top-tools, .export-tools, #export");
   }
 
   function say(message, tone) {
@@ -309,6 +516,6 @@
   hideNote();
   const start = S.startingPoint(location.hash, storage, S.SAMPLES, DEFAULT_SAMPLE);
   load(start.work);
-  if (start.from === "example") showNote(NOTE.example);
-  else if (start.from === "saved") showNote(NOTE.saved);
+  if (start.from === "example" || start.from === "link") showSample();
+  else if (start.from === "saved") showNote(NOTE.saved, false);
 })();

@@ -5,10 +5,12 @@
  *
  * A board is:
  *   { name: "", method: "rice" | "wsjf" | "moscow" | "value-effort",
- *     items: [{ name, reach, impact, confidence, effort,
+ *     items: [{ ref, name, reach, impact, confidence, effort,
  *               value, time, risk, size, moscow }] }
  * Every field except name and moscow holds the text the person typed, so
  * "80%" stays "80%" and a blank stays blank. Numbers are read when scoring.
+ * ref is an optional reference such as an issue key ("CP-12") or work item
+ * id, kept with the item when it's pasted from a tracker export.
  *
  * Runs in the browser (window.Prio) and in Node (require).
  */
@@ -28,6 +30,7 @@
   const MAX_ITEMS = 300;
 
   const LABELS = {
+    ref: "Ref",
     name: "Item",
     reach: "Reach",
     impact: "Impact",
@@ -68,9 +71,11 @@
   };
   const METHOD_IDS = Object.keys(METHODS);
 
-  // Column names a pasted header row may use.
+  // Column names a pasted header row may use. Jira and Azure DevOps exports
+  // name items "Summary" or "Title" and give each one a key or id.
   const ALIASES = {
-    name: ["item", "name", "title", "feature", "request", "story", "backlog item", "task", "idea"],
+    ref: ["issue key", "key", "id", "issue id", "work item id", "ref", "reference"],
+    name: ["item", "name", "title", "summary", "feature", "request", "story", "backlog item", "task", "idea"],
     reach: ["reach", "r"],
     impact: ["impact", "i"],
     confidence: ["confidence", "confidence %", "conf", "c"],
@@ -81,15 +86,19 @@
     size: ["job size", "size", "js", "story points", "points"],
     moscow: ["moscow", "priority", "category", "must/should/could/won't"],
   };
+  // These columns only mean MoSCoW when every value in them is Must, Should,
+  // Could or Won't. A tracker's Priority column holds High, Medium or 1, 2, 3.
+  const LOOSE_MOSCOW = ["priority", "category"];
 
   const STORAGE_KEY = "avinashba.prioritization.v1";
+  const BACKUP_KEY = STORAGE_KEY + ".backup";
   const STORAGE_VERSION = 1;
 
   // ---------------------------------------------------------------------------
   // Model
 
   function blankItem() {
-    return { name: "", reach: "", impact: "", confidence: "", effort: "", value: "", time: "", risk: "", size: "", moscow: "" };
+    return { ref: "", name: "", reach: "", impact: "", confidence: "", effort: "", value: "", time: "", risk: "", size: "", moscow: "" };
   }
 
   function blankBoard(method) {
@@ -99,6 +108,7 @@
   function normalizeItem(raw) {
     const it = isObject(raw) ? raw : {};
     const out = blankItem();
+    out.ref = text(it.ref, 40);
     out.name = text(it.name, 200);
     for (const f of FIELDS) out[f] = text(it[f], 20);
     out.moscow = readMoscow(it.moscow) || "";
@@ -136,17 +146,33 @@
 
   function setField(board, i, field, value) {
     const b = normalize(board);
-    if (!b.items[i] || !(field === "name" || field === "moscow" || FIELDS.includes(field))) return b;
-    b.items[i][field] = field === "moscow" ? readMoscow(value) || "" : text(value, field === "name" ? 200 : 20);
+    if (!b.items[i] || !(field === "name" || field === "ref" || field === "moscow" || FIELDS.includes(field))) return b;
+    b.items[i][field] = field === "moscow" ? readMoscow(value) || "" : text(value, field === "name" ? 200 : field === "ref" ? 40 : 20);
     return b;
   }
 
   function isUsed(item) {
-    return Boolean(item.name || FIELDS.some((f) => item[f] !== "") || item.moscow);
+    return Boolean(item.name || item.ref || FIELDS.some((f) => item[f] !== "") || item.moscow);
   }
 
   function itemLabel(item, i) {
-    return item.name || `Item ${i + 1}`;
+    return item.name || item.ref || `Item ${i + 1}`;
+  }
+
+  // True when any item carries a reference, so the Ref column is shown.
+  function hasRefs(board) {
+    return normalize(board).items.some((it) => it.ref);
+  }
+
+  // Puts pasted items after the items already in the list. Empty rows in the
+  // list are dropped first, so the new items don't sit below blank ones.
+  function appendItems(board, items) {
+    const b = normalize(board);
+    const kept = b.items.filter(isUsed);
+    const room = MAX_ITEMS - kept.length;
+    const adding = (Array.isArray(items) ? items : []).map(normalizeItem);
+    b.items = kept.concat(adding.slice(0, Math.max(0, room)));
+    return { board: b, added: Math.min(adding.length, Math.max(0, room)), dropped: Math.max(0, adding.length - Math.max(0, room)) };
   }
 
   // ---------------------------------------------------------------------------
@@ -162,12 +188,29 @@
   }
 
   // Confidence as a share from 0 to 1. "80", "80%" and "0.8" all mean 80%.
-  function readConfidence(value) {
+  // A number up to 1 typed without % is ambiguous: "1" may be 100% or 1%.
+  // scale says how to read it: "share" (0.8 is 80%, 1 is 100%) or "percent"
+  // (1 is 1%). Without a scale the value is read on its own, as a share.
+  // Values typed with % are always percentages.
+  function readConfidence(value, scale) {
     const raw = String(value == null ? "" : value).trim();
     const n = readNumber(raw);
     if (n === null || Number.isNaN(n)) return n;
-    if (!raw.endsWith("%") && n > 0 && n <= 1 && !Number.isInteger(n)) return n;
-    return n / 100;
+    if (raw.endsWith("%")) return n / 100;
+    const s = scale === "share" || scale === "percent" ? scale : n <= 1 ? "share" : "percent";
+    return s === "share" && n <= 1 ? n : n / 100;
+  }
+
+  // How a list of items writes confidence. Numbers up to 1 are shares only
+  // when every confidence typed without % is 1 or less; otherwise they are
+  // percentages, so "1" next to "80" is 1%, and "1" next to "0.8" is 100%.
+  function confidenceScale(items) {
+    const nums = (Array.isArray(items) ? items : [])
+      .map((it) => String(it && it.confidence != null ? it.confidence : "").trim())
+      .filter((raw) => raw && !raw.endsWith("%"))
+      .map(readNumber)
+      .filter((n) => n !== null && !Number.isNaN(n));
+    return nums.length && nums.every((n) => n <= 1) ? "share" : "percent";
   }
 
   function readMoscow(value) {
@@ -185,13 +228,15 @@
 
   // Scores one item. Returns { score, problems: [{ field, kind, text }],
   // warnings: [...], explain }. score is null when a value is missing or
-  // can't be used.
-  function scoreItem(item, method) {
+  // can't be used. opts.confidenceScale is how the whole list writes
+  // confidence (see confidenceScale); rank passes it.
+  function scoreItem(item, method, opts) {
     const m = METHODS[method] ? method : "rice";
+    const scale = opts && opts.confidenceScale;
     const problems = [];
     const warnings = [];
     const num = (field, opts) => {
-      const n = field === "confidence" ? readConfidence(item[field]) : readNumber(item[field]);
+      const n = field === "confidence" ? readConfidence(item[field], scale) : readNumber(item[field]);
       if (n === null) problems.push({ field, kind: "missing", text: `${LABELS[field]} is missing.` });
       else if (Number.isNaN(n)) problems.push({ field, kind: "invalid", text: `${LABELS[field]} “${item[field]}” isn't a number.` });
       else if (opts && opts.positive && n <= 0) problems.push({ field, kind: "invalid", text: `${LABELS[field]} must be more than 0.` });
@@ -208,6 +253,11 @@
       if (impact !== null && !IMPACTS.includes(impact)) warnings.push({ field: "impact", kind: "scale", text: `Impact ${fmt(impact)} isn't on the usual scale of 0.25, 0.5, 1, 2 or 3.` });
       if (conf !== null && conf > 1) {
         problems.push({ field: "confidence", kind: "invalid", text: "Confidence can't be more than 100%." });
+      }
+      const rawConf = String(item.confidence == null ? "" : item.confidence).trim();
+      const typed = readNumber(rawConf);
+      if (scale === "percent" && !rawConf.endsWith("%") && typed !== null && typed > 0 && typed <= 1) {
+        warnings.push({ field: "confidence", kind: "scale", text: `Confidence ${fmt(typed)} is read as ${fmt(typed)}%, because other items use percentages. Type ${fmt(typed * 100)} for ${fmt(typed * 100)}%.` });
       }
       if (problems.length) return { score: null, problems, warnings, explain: "" };
       const score = (reach * impact * conf) / effort;
@@ -262,9 +312,10 @@
   function rank(board) {
     const b = normalize(board);
     const rows = [];
+    const confidence = confidenceScale(b.items.filter(isUsed));
     b.items.forEach((item, i) => {
       if (!isUsed(item)) return;
-      const r = scoreItem(item, b.method);
+      const r = scoreItem(item, b.method, { confidenceScale: confidence });
       rows.push({ index: i, label: itemLabel(item, i), item, score: r.score, problems: r.problems, warnings: r.warnings, explain: r.explain, rank: null, tiedWith: [] });
     });
     if (b.method === "value-effort") {
@@ -347,17 +398,27 @@
 
   // Positions for the 2×2 chart in a box of the given size, with a margin
   // for the axis labels. Value runs up 0 to 10; effort runs right from 0 to
-  // a bit more than the largest effort. Points on the same spot are nudged
-  // apart so each stays visible.
+  // a bit more than the largest effort, and the tick on the effort axis
+  // marks the largest effort itself. Each dot carries the item's rank, the
+  // same number as in the ranking, and the dots come in rank order. Points
+  // on the same spot are nudged apart so each stays visible.
   function chartLayout(board, opts) {
     const o = Object.assign({ width: 560, height: 400, pad: 48 }, opts || {});
-    const q = quadrants(board);
-    const maxEffort = Math.max(1, ...q.points.map((p) => p.effort)) * 1.1;
+    const b = normalize(board);
+    const q = quadrants(b);
+    const ranked = rank(Object.assign({}, b, { method: "value-effort" }));
+    const place = {};
+    ranked.rows.forEach((r, k) => {
+      if (r.rank !== null) place[r.index] = { rank: r.rank, order: k };
+    });
+    const points = q.points.filter((p) => place[p.index]).sort((a, b2) => place[a.index].order - place[b2.index].order);
+    const topEffort = points.length ? Math.max(...points.map((p) => p.effort)) : null;
+    const maxEffort = Math.max(1, topEffort || 0) * 1.1;
     const plot = { x: o.pad, y: 16, w: o.width - o.pad - 16, h: o.height - o.pad - 16 };
     const x = (e) => plot.x + (e / maxEffort) * plot.w;
     const y = (v) => plot.y + plot.h - (Math.min(10, Math.max(0, v)) / 10) * plot.h;
     const seen = {};
-    const dots = q.points.map((p, n) => {
+    const dots = points.map((p) => {
       let cx = x(p.effort);
       let cy = y(p.value);
       const spot = `${Math.round(cx)},${Math.round(cy)}`;
@@ -366,10 +427,15 @@
         cx += 10 * Math.cos(k * 2.1);
         cy += 10 * Math.sin(k * 2.1);
       }
-      return { n: n + 1, index: p.index, label: p.label, value: p.value, effort: p.effort, quadrant: p.quadrant, cx: round1(cx), cy: round1(cy) };
+      const n = place[p.index].rank;
+      return {
+        n, index: p.index, label: p.label, value: p.value, effort: p.effort, quadrant: p.quadrant, cx: round1(cx), cy: round1(cy),
+        title: `${n}. ${p.label}: value ${fmt(p.value)}, effort ${fmt(p.effort)}`,
+      };
     });
     return {
       width: o.width, height: o.height, plot, maxEffort,
+      effortTick: topEffort === null ? null : { x: round1(x(topEffort)), label: fmt(topEffort) },
       splitX: q.effortSplit === null ? null : round1(x(q.effortSplit)),
       splitY: round1(y(5)),
       effortSplit: q.effortSplit,
@@ -394,11 +460,12 @@
     const b = normalize(board);
     const result = rank(b);
     const fields = METHODS[b.method].fields;
-    const head = ["Rank", "Item", ...fields.map((f) => LABELS[f]), b.method === "moscow" ? "Group" : "Score"];
+    const refs = hasRefs(b);
+    const head = ["Rank", ...(refs ? [LABELS.ref] : []), "Item", ...fields.map((f) => LABELS[f]), b.method === "moscow" ? "Group" : "Score"];
     if (b.method === "value-effort") head.push("Quadrant");
     head.push("Notes");
     const rows = result.rows.map((r) => {
-      const cells = [r.rank === null ? "" : String(r.rank), r.label, ...fields.map((f) => f === "moscow" ? (r.item.moscow ? MOSCOW_LABEL[r.item.moscow] : "") : r.item[f])];
+      const cells = [r.rank === null ? "" : String(r.rank), ...(refs ? [r.item.ref] : []), r.label, ...fields.map((f) => f === "moscow" ? (r.item.moscow ? MOSCOW_LABEL[r.item.moscow] : "") : r.item[f])];
       cells.push(r.score === null ? "" : b.method === "moscow" ? MOSCOW_LABEL[r.item.moscow] : fmt(r.score));
       if (b.method === "value-effort") cells.push(r.quadrant ? QUADRANTS[r.quadrant].label : "");
       cells.push(rowNotes(r).join(" "));
@@ -423,6 +490,45 @@
     // A leading =, +, - or @ would run as a formula in a spreadsheet.
     if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
     return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  }
+
+  // The ranking as tab-separated rows, for pasting into a spreadsheet: each
+  // value lands in its own column. Tabs and line breaks inside a value
+  // become spaces, and a leading =, +, - or @ is guarded as in the CSV.
+  function toTSV(board) {
+    const { head, rows } = exportRows(board);
+    return [head, ...rows].map((r) => r.map(tsvCell).join("\t")).join("\r\n") + "\r\n";
+  }
+
+  function tsvCell(v) {
+    const s = String(v).replace(/[\t\r\n]+/g, " ");
+    return /^[=+\-@]/.test(s) ? "'" + s : s;
+  }
+
+  // The ranking as a small HTML fragment for Word, Outlook, Confluence, Jira
+  // and Teams: a heading, the method, a bordered table with a header row and
+  // the summary. Every value is escaped, so pasted text can't become markup.
+  function toHTML(board) {
+    const b = normalize(board);
+    const { head, rows, result } = exportRows(b);
+    const cell = "border:1px solid #999;padding:4px 8px;text-align:left;vertical-align:top";
+    const out = [];
+    if (b.name) out.push(`<h2>${esc(b.name)}</h2>`);
+    out.push(`<p>Method: <strong>${esc(METHODS[b.method].label)}</strong>. ${esc(METHODS[b.method].formula)}.</p>`);
+    out.push('<table style="border-collapse:collapse">');
+    out.push(`<thead><tr>${head.map((x) => `<th style="${cell};background:#eef2f7">${esc(x)}</th>`).join("")}</tr></thead>`);
+    out.push(`<tbody>${rows.map((r) => `<tr>${r.map((x) => `<td style="${cell}">${esc(x)}</td>`).join("")}</tr>`).join("")}</tbody>`);
+    out.push("</table>");
+    if (b.method === "moscow") {
+      const c = moscowCheck(b);
+      if (c.share !== null) out.push(`<p>Must haves are ${pct(c.share)} of the planned effort${c.over ? `, more than the ${pct(c.limit)} guide` : ""}.</p>`);
+    }
+    out.push(`<p>${esc(summaryLine(result))}</p>`);
+    return out.join("\n");
+  }
+
+  function esc(v) {
+    return String(v).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
   }
 
   function toMarkdown(board) {
@@ -471,8 +577,12 @@
     return rows.filter((r) => r.some((x) => x.trim() !== ""));
   }
 
+  function headerKey(cell) {
+    return String(cell).trim().toLowerCase().replace(/[’']/g, "'").replace(/\s+/g, " ").replace(/\s*\(.*\)$/, "");
+  }
+
   function headerField(cell) {
-    const s = String(cell).trim().toLowerCase().replace(/[’']/g, "'").replace(/\s+/g, " ").replace(/\s*\(.*\)$/, "");
+    const s = headerKey(cell);
     if (!s) return null;
     for (const [field, names] of Object.entries(ALIASES)) if (names.includes(s)) return field;
     return null;
@@ -493,9 +603,22 @@
     if (hasHeader) {
       columns = mapped;
       body = rows.slice(1);
-      if (!columns.includes("name")) columns[columns.indexOf(null) === -1 ? 0 : columns.indexOf(null)] = "name";
+      // A Priority column is MoSCoW only when it holds MoSCoW values.
+      const loose = [];
+      columns.forEach((f, i) => {
+        if (f !== "moscow" || !LOOSE_MOSCOW.includes(headerKey(rows[0][i]))) return;
+        const values = body.map((r) => String(r[i] == null ? "" : r[i]).trim()).filter(Boolean);
+        if (values.length && values.every((v) => readMoscow(v))) return;
+        columns[i] = undefined;
+        loose.push(i);
+      });
+      if (!columns.includes("name")) {
+        const free = columns.findIndex((f, i) => f === null && !loose.includes(i));
+        columns[free === -1 ? 0 : free] = "name";
+      }
       rows[0].forEach((h, i) => {
-        if (!columns[i] && String(h).trim()) notes.push(`The column “${String(h).trim()}” wasn't recognised, so it was left out.`);
+        if (loose.includes(i) && columns[i] === undefined) notes.push(`The column “${String(h).trim()}” holds values such as “${firstValue(body, i)}”, not Must, Should, Could or Won't, so it was left out.`);
+        else if (!columns[i] && String(h).trim()) notes.push(`The column “${String(h).trim()}” wasn't recognised, so it was left out.`);
       });
     } else {
       columns = ["name", ...METHODS[m].fields];
@@ -513,8 +636,14 @@
       if (isUsed(item)) items.push(item);
     });
     if (!items.length) return { items: null, notes: notes.concat("No items were found under the header row.") };
+    if (items.some((it) => it.ref)) notes.push("Issue keys and ids are kept as each item's Ref.");
     if (items.length > MAX_ITEMS) notes.push(`Only the first ${MAX_ITEMS} items were kept.`);
     return { items: items.slice(0, MAX_ITEMS), notes };
+  }
+
+  function firstValue(body, i) {
+    const r = body.find((row) => String(row[i] == null ? "" : row[i]).trim() && !readMoscow(String(row[i]).trim()));
+    return r ? String(r[i]).trim() : "";
   }
 
   // ---------------------------------------------------------------------------
@@ -580,6 +709,20 @@
     return !b.name && !b.items.some(isUsed);
   }
 
+  // Before a sample becomes the person's work, the work saved before it is
+  // copied to a backup key, so nothing they typed is lost. Returns that
+  // saved work, or null when there's none worth keeping. Never throws.
+  function backupWork(storage) {
+    const saved = loadWork(storage);
+    if (!saved || isBlankWork(saved)) return null;
+    try {
+      storage.setItem(BACKUP_KEY, serializeWork(saved));
+    } catch (e) {
+      // The Undo step still holds it.
+    }
+    return saved;
+  }
+
   // A #sample=<id> link wins over saved work; then saved work; then the
   // default sample as a worked example.
   function startingPoint(hash, storage, samples, defaultId) {
@@ -638,12 +781,12 @@
 
   return {
     FIELDS, IMPACTS, FIBONACCI, MOSCOW, MOSCOW_LABEL, MUST_LIMIT, MAX_ITEMS, LABELS, METHODS, METHOD_IDS, QUADRANTS,
-    STORAGE_KEY, STORAGE_VERSION,
-    blankItem, blankBoard, normalize, normalizeItem, addItem, removeItem, moveItem, setField, isUsed, itemLabel,
-    readNumber, readConfidence, readMoscow,
+    STORAGE_KEY, BACKUP_KEY, STORAGE_VERSION,
+    blankItem, blankBoard, normalize, normalizeItem, addItem, removeItem, moveItem, setField, isUsed, itemLabel, hasRefs, appendItems,
+    readNumber, readConfidence, confidenceScale, readMoscow,
     scoreItem, rank, moscowCheck, quadrants, quadrantFor, chartLayout, summaryLine,
-    exportRows, toCSV, toMarkdown, parseDelimited, headerField, importItems,
-    openStorage, serializeWork, parseWork, loadWork, saveWork, isBlankWork, startingPoint,
+    exportRows, toCSV, toTSV, toHTML, esc, toMarkdown, parseDelimited, headerField, importItems,
+    openStorage, serializeWork, parseWork, loadWork, saveWork, isBlankWork, backupWork, startingPoint,
     median, fmt, pct, joinList,
   };
 });

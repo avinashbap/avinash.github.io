@@ -380,3 +380,121 @@ test("the booking sample has no hole and some unplanned stories", () => {
   assert.deepEqual(M.skeletonHoles(m), []);
   assert.ok(M.releaseSummary(m).rows.find((r) => r.id === "").stories > 0);
 });
+
+// ---------------------------------------------------------------------------
+// The hole flag and the checks' "Go to" targets
+
+test("holeLabel follows the first release's name", () => {
+  assert.equal(M.holeLabel(small()), "Nothing in MVP");
+  assert.equal(M.holeLabel(M.renameRelease(small(), 0, "Pilot")), "Nothing in Pilot");
+  assert.equal(M.holeLabel(M.renameRelease(small(), 0, "")), "Nothing in Release 1");
+  assert.equal(M.holeLabel(M.normalize({ activities: [] })), "");
+});
+
+test("a hole links to the activity's first-release + Story button", () => {
+  const m = grocery();
+  const hole = M.check(m).issues.find((x) => x.code === "skeleton-hole");
+  assert.equal(hole.activity, 3);
+  assert.deepEqual(M.issueTarget(m, hole), { id: "add-3-0-r1", label: "Go to Get the delivery in MVP" });
+});
+
+test("a hole in an activity with no steps links to its + Step button", () => {
+  const m = M.normalize({ releases: [{ id: "r1", name: "MVP" }], activities: [{ name: "A", steps: [] }] });
+  const hole = M.check(m).issues.find((x) => x.code === "skeleton-hole");
+  assert.deepEqual(M.issueTarget(m, hole), { id: "act-0-step-add", label: "Go to A" });
+});
+
+test("each check about one place links to the control to fix", () => {
+  let m = M.addActivity(small());
+  m = M.addStory(m, 0, 1, "search BY name", "r1");
+  m = M.addStory(m, 1, 0, "Gift cards", "");
+  m = M.addRelease(m, "Later");
+  const issues = M.check(m).issues;
+  const target = (code) => M.issueTarget(m, issues.find((x) => x.code === code));
+  assert.equal(target("unnamed-activity").id, "act-2");
+  assert.equal(target("unnamed-step").id, "step-2-0");
+  assert.equal(target("empty-step").id, "add-2-0-r1");
+  assert.equal(target("empty-release").id, "add-0-0-r3");
+  assert.equal(target("empty-release").label, "Go to Later");
+  assert.equal(target("unplanned").id, "story-1-0-1-rel");
+  assert.equal(target("duplicate").id, "story-0-1-0");
+});
+
+test("a step with no stories and no releases links to its Not planned yet + Story", () => {
+  const m = M.normalize({ activities: [{ name: "A", steps: [{ name: "S", stories: [] }] }] });
+  const empty = M.check(m).issues.find((x) => x.code === "empty-step");
+  assert.equal(M.issueTarget(m, empty).id, "add-0-0-none");
+});
+
+test("checks about the whole map have no target", () => {
+  const none = M.normalize({});
+  assert.equal(M.issueTarget(none, M.check(none).issues[0]), null);
+  const noRel = M.normalize({ activities: [{ name: "A", steps: [{ name: "S", stories: ["x"] }] }] });
+  assert.equal(M.issueTarget(noRel, M.check(noRel).issues.find((x) => x.code === "no-releases")), null);
+});
+
+// ---------------------------------------------------------------------------
+// Copy formatted
+
+test("escapeHTML escapes markup and quotes", () => {
+  assert.equal(M.escapeHTML(`<b>"Tom" & 'Jo'</b>`), "&lt;b&gt;&quot;Tom&quot; &amp; &#39;Jo&#39;&lt;/b&gt;");
+  assert.equal(M.escapeHTML(null), "");
+});
+
+test("toTSV has a header and one tab-separated row per story, in release order", () => {
+  const lines = M.toTSV(small()).split("\r\n");
+  assert.deepEqual(lines, [
+    "Release\tActivity\tStep\tStory",
+    "MVP\tFind\tSearch\tSearch by name",
+    "Release 2\tFind\tSearch\tFilters",
+    "Release 2\tBuy\tPay\tPay by card",
+    "",
+  ]);
+});
+
+test("toTSV lists unplanned stories last and keeps tabs and line breaks out of cells", () => {
+  const m = {
+    name: "", releases: [{ id: "r1", name: "M\tV\nP" }],
+    activities: [{ name: "A", steps: [{ name: "S", stories: [{ text: "later", release: "" }, { text: "one\ttwo\r\nthree", release: "r1" }] }] }],
+  };
+  const lines = M.toTSV(m).trim().split("\r\n");
+  assert.equal(lines[1], "M V P\tA\tS\tone two three");
+  assert.equal(lines[2], "Not planned yet\tA\tS\tlater");
+  for (const line of lines) assert.equal(line.split("\t").length, 4);
+});
+
+test("toTSV and toCSV never start with a byte order mark", () => {
+  assert.notEqual(M.toTSV(grocery()).charCodeAt(0), 0xfeff);
+  assert.notEqual(M.toCSV(grocery()).charCodeAt(0), 0xfeff);
+});
+
+test("toHTML builds a heading, a bordered table and the missing note", () => {
+  const html = M.toHTML(grocery());
+  assert.match(html, /^<h2>Online grocery ordering<\/h2>/);
+  assert.match(html, /<table style="border-collapse:collapse">/);
+  assert.equal((html.match(/<th /g) || []).length, 4);
+  assert.equal((html.match(/<tr>/g) || []).length, M.toTSV(grocery()).trim().split("\r\n").length);
+  assert.match(html, /border:1px solid/);
+  assert.match(html, /<strong>Missing from MVP:<\/strong> Get the delivery\./);
+});
+
+test("toHTML escapes every piece of typed text", () => {
+  const m = M.normalize({
+    name: `<script>alert("x")</script>`,
+    releases: [{ id: "r1", name: "R & D" }],
+    activities: [{ name: "<i>A</i>", steps: [{ name: "S's", stories: [{ text: `<img src=x onerror="y">`, release: "r1" }] }] }],
+  });
+  const html = M.toHTML(m);
+  assert.ok(!html.includes("<script>"));
+  assert.ok(!html.includes("<img"));
+  assert.ok(!html.includes("<i>"));
+  assert.match(html, /&lt;script&gt;alert\(&quot;x&quot;\)&lt;\/script&gt;/);
+  assert.match(html, /R &amp; D/);
+  assert.match(html, /S&#39;s/);
+});
+
+test("toHTML of a map with no stories says so", () => {
+  const html = M.toHTML(M.blankMap());
+  assert.match(html, /<p>No stories yet\.<\/p>/);
+  assert.ok(!html.includes("<table"));
+});

@@ -21,7 +21,7 @@ test("blankPlan has one person, three empty velocity boxes and no stories", () =
 test("num reads typed numbers, clamps them and falls back", () => {
   assert.equal(C.num("8", 0, 0, 24), 8);
   assert.equal(C.num(" 80% ", 0, 0, 100), 80);
-  assert.equal(C.num("1,5", 0, 0, 100), 15);
+  assert.equal(C.num("1,5", 0, 0, 100), 1.5);
   assert.equal(C.num("abc", 7, 0, 24), 7);
   assert.equal(C.num("", 7, 0, 24), 7);
   assert.equal(C.num(-3, 7, 0, 24), 0);
@@ -299,4 +299,135 @@ test("holiday-sprint sample: someone at zero, low capacity, over planned", () =>
 test("samples use only made-up generic names", () => {
   const text = JSON.stringify(SAMPLES);
   assert.doesNotMatch(text, /\b(Inc|Ltd|LLC|Corp)\b/);
+});
+
+// Typed numbers: decimal commas, percentages and visible substitutions
+
+test("readNumber reads a decimal comma only with one comma and up to 2 digits after it", () => {
+  assert.equal(C.readNumber("1,5"), 1.5);
+  assert.equal(C.readNumber("1,25"), 1.25);
+  assert.equal(C.readNumber(",5"), 0.5);
+  assert.equal(C.readNumber("1,500"), 1500);
+  assert.equal(C.readNumber("12,345,678"), 12345678);
+  assert.equal(C.readNumber("1,500.5"), 1500.5);
+  assert.ok(Number.isNaN(C.readNumber("1,2,3")));
+  assert.ok(Number.isNaN(C.readNumber("1,5000")));
+});
+
+test("readNumber reads 80% as 80, blank as null and words as NaN", () => {
+  assert.equal(C.readNumber(" 80% "), 80);
+  assert.equal(C.readNumber("7.5"), 7.5);
+  assert.equal(C.readNumber(""), null);
+  assert.equal(C.readNumber("   "), null);
+  assert.ok(Number.isNaN(C.readNumber("abc")));
+  assert.equal(C.readNumber(6), 6);
+});
+
+test("a decimal comma is used in the hours", () => {
+  const r = C.forecast(plan({ members: [person({ hoursPerDay: "7,5" })] }));
+  assert.equal(r.total, 75);
+  assert.equal(C.normalize(plan({ members: [person({ daysOff: "1,5" })] })).members[0].daysOff, 1.5);
+});
+
+test("readField says why the number used isn't the one typed", () => {
+  assert.deepEqual(C.readField("", 10, 0, 60), { value: 10, kind: "blank" });
+  assert.deepEqual(C.readField("lots", 8, 0, 24), { value: 8, kind: "invalid" });
+  assert.deepEqual(C.readField("120", 80, 0, 100), { value: 100, kind: "high" });
+  assert.deepEqual(C.readField("-2", 0, 0, 60), { value: 0, kind: "low" });
+  assert.deepEqual(C.readField("80%", 80, 0, 100), { value: 80, kind: "" });
+});
+
+test("inputNotes points out cleared and odd fields instead of replacing them quietly", () => {
+  const notes = C.inputNotes({ days: "", normalDays: "", meetingHours: "", lowCapacity: "70",
+    members: [{ name: "Sam", availability: "", daysOff: "", hoursPerDay: "lots" }, { availability: "120", hoursPerDay: "8" }] });
+  const byId = Object.fromEntries(notes.map((n) => [n.id, n]));
+  assert.equal(byId.days.hint, "Blank, so using 10");
+  assert.equal(byId["normal-days"].hint, "Blank, so using this sprint's 10");
+  assert.equal(byId["member-0-availability"].hint, "Blank, so using 80");
+  assert.equal(byId["member-0-hoursPerDay"].hint, "Not a number, so using 8");
+  assert.equal(byId["member-1-availability"].hint, "Above 100, so using 100");
+  assert.match(byId["member-1-availability"].title, /^Person 2's availability is above 100/);
+  assert.equal(byId["member-0-availability"].fix.label, "Sam's availability");
+  // Blank days off and meeting hours mean none, and a missing field isn't a typed blank.
+  assert.equal(byId["member-0-daysOff"], undefined);
+  assert.equal(byId.meetings, undefined);
+  assert.equal(C.inputNotes({ members: [{}] }).length, 0);
+});
+
+test("80% typed in a number field is read as 80, with no note", () => {
+  const p = plan({ members: [person({ availability: "80%" })] });
+  assert.equal(C.inputNotes(p).length, 0);
+  assert.equal(C.normalize(p).members[0].availability, 80);
+});
+
+test("velocity and story points that aren't numbers are noted as left out", () => {
+  const notes = C.inputNotes(plan({ velocity: ["x", "", 30], stories: [{ name: "Search", points: "big" }] }));
+  assert.deepEqual(notes.map((n) => n.id), ["v0", "story-0-points"]);
+  assert.equal(notes[0].hint, "Not a number, so it's left out");
+  assert.match(notes[1].title, /Points for Search “big” isn't a number/);
+});
+
+test("cleared fields show up in the warnings, with the field to go to", () => {
+  const r = C.forecast(plan({ days: "", members: [person({ hoursPerDay: "" })] }));
+  const input = r.warnings.filter((w) => w.kind === "input");
+  assert.deepEqual(input.map((w) => w.fix.id), ["days", "member-0-hoursPerDay"]);
+  assert.equal(r.total, 80);
+  assert.match(C.toMarkdown(plan({ days: "" })), /Working days this sprint is blank\.\*\* Blank, so using 10\./);
+});
+
+test("each warning about a person or field names the input to go to", () => {
+  const fixFor = (m) => C.forecast(plan({ members: [person({ name: "Ok" }), m] })).warnings.find((w) => w.kind === "zero").fix;
+  assert.deepEqual(fixFor(person({ name: "Ann", daysOff: 10 })), { id: "member-1-daysOff", label: "Ann's days off" });
+  assert.deepEqual(fixFor(person({ name: "Ann", availability: 0 })), { id: "member-1-availability", label: "Ann's availability" });
+  assert.deepEqual(fixFor(person({ name: "Ann", hoursPerDay: 0 })), { id: "member-1-hoursPerDay", label: "Ann's hours per day" });
+  const meetings = C.forecast(plan({ meetingHours: 50, members: [person(), person({ hoursPerDay: 2 })] })).warnings.find((w) => w.kind === "zero");
+  assert.equal(meetings.fix.id, "meetings");
+  assert.equal(C.forecast(plan({ days: 0 })).warnings.find((w) => w.kind === "no-days").fix.id, "days");
+  assert.equal(C.forecast(plan({ velocity: [] })).warnings.find((w) => w.kind === "no-velocity").fix.id, "v0");
+  assert.equal(C.forecast(plan({ velocity: [30, "", 30] })).warnings.find((w) => w.kind === "short-history").fix.id, "v1");
+  assert.equal(C.forecast(plan({ velocity: [20, 30, 40], stories: [{ name: "a", points: 41 }] })).warnings.find((w) => w.kind === "over").fix.id, "story-0-points");
+  assert.equal(C.forecast(plan({ members: [person({ daysOff: 4 })] })).warnings.find((w) => w.kind === "low").fix, null);
+});
+
+// Copy formatted
+
+test("toHTML has the heading, summary, team table, stories and warnings", () => {
+  const html = C.toHTML(sample("holiday-sprint"));
+  assert.match(html, /^<h2>Website relaunch, holiday sprint<\/h2><ul><li>Sprint length:/);
+  assert.equal((html.match(/<table /g) || []).length, 2);
+  assert.match(html, /<th style="[^"]*background:#eef2f7[^"]*">Person<\/th>/);
+  assert.match(html, /<td style="[^"]*">Gus<\/td>/);
+  assert.match(html, /<strong>Total<\/strong>/);
+  assert.match(html, /<h3>Planned stories<\/h3>/);
+  assert.match(html, /<h3>Warnings<\/h3><ul><li><strong>/);
+  assert.doesNotMatch(html, /<script|class=/);
+});
+
+test("toHTML escapes every piece of typed text", () => {
+  const html = C.toHTML(plan({ name: "<script>alert(1)</script>", members: [person({ name: `A&B "Q" 'R'`, role: "<b>" })], stories: [{ name: "<i>x</i>", points: 3 }] }));
+  assert.match(html, /<h2>&lt;script&gt;alert\(1\)&lt;\/script&gt;<\/h2>/);
+  assert.match(html, /A&amp;B &quot;Q&quot; &#39;R&#39;/);
+  assert.match(html, /&lt;b&gt;/);
+  assert.match(html, /&lt;i&gt;x&lt;\/i&gt;/);
+  assert.doesNotMatch(html, /<script>|<b>|<i>/);
+});
+
+test("toHTML leaves out stories and warnings when there are none", () => {
+  const html = C.toHTML(plan());
+  assert.equal((html.match(/<table /g) || []).length, 1);
+  assert.doesNotMatch(html, /Planned stories|Warnings/);
+});
+
+test("toTSV has the same rows as the CSV, split by tabs", () => {
+  const p = sample("five-person-team");
+  const tsv = C.toTSV(p).split("\r\n");
+  assert.equal(tsv[0], "Person\tRole\tAvailability %\tDays off\tHours per day\tAvailable hours");
+  assert.match(tsv[1], /^Alex\tDeveloper\t80\t0\t8\t/);
+  assert.equal(tsv.length, C.toCSV(p).split("\r\n").length);
+});
+
+test("tsvCell keeps each value in its column and guards against formulas", () => {
+  assert.equal(C.tsvCell("a\tb\nc"), "a b c");
+  assert.equal(C.tsvCell("=SUM(A1)"), "'=SUM(A1)");
+  assert.equal(C.toTSV(plan({ members: [person({ name: "-x", role: "Dev\tLead" })] })).split("\r\n")[1].split("\t").length, 6);
 });

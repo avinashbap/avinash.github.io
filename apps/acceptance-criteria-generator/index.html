@@ -57,7 +57,7 @@
     <ol class="how-to" aria-label="How to use it">
       <li><strong>Write the story and rules.</strong> Fill in As a, I want and So that, then type one rule per line.</li>
       <li><strong>Generate the scenarios.</strong> Press Generate scenarios, then edit, move, delete or add scenarios.</li>
-      <li><strong>Fix the vague words and export.</strong> Then use Copy or Download for Markdown, Gherkin or CSV.</li>
+      <li><strong>Fix the vague words and export.</strong> Then use Copy or Download for Markdown, Gherkin or CSV, or Copy formatted for Word, Jira or Confluence.</li>
     </ol>
     <p class="privacy" id="privacy">
       <strong>Your data stays on your computer.</strong>
@@ -71,6 +71,7 @@
   <div class="state-note" id="state-note" role="status">
     <p id="state-note-text">This is an example, so you can see how it works. Start over to clear it and use your own.</p>
     <button type="button" id="state-note-reset">Start over</button>
+    <button type="button" id="state-note-back" hidden>Back to my work</button>
   </div>
 
   <div class="toolbar top-tools" role="toolbar" aria-label="Tools">
@@ -86,7 +87,7 @@
 
   <section class="block" aria-labelledby="story-title">
     <h2 id="story-title"><span class="step">1</span> Story and rules</h2>
-    <p class="hint">Write the <a href="https://avinashba.com/glossary/user-story/">user story</a> in three parts. Leave out the words As a, I want and So that: they're already there.</p>
+    <p class="hint">Write the <a href="https://avinashba.com/glossary/user-story/">user story</a> in three parts. Leave out the words As a, I want and So that: they're already there. Or paste a whole story into As a, and it's split for you.</p>
     <div class="story-grid">
       <div class="field">
         <label for="as-a">As a</label>
@@ -141,6 +142,7 @@
         <option value="csv">CSV for Excel</option>
       </select>
       <button type="button" id="copy">Copy</button>
+      <button type="button" id="copy-formatted">Copy formatted</button>
       <button type="button" id="download">Download</button>
     </div>
     <label for="export" class="visually-hidden">Export preview</label>

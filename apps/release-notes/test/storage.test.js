@@ -94,3 +94,37 @@ test("after Start over the blank work is saved and reopens empty", () => {
 test("no samples and no storage gives blank work", () => {
   assert.equal(N.startingPoint("", null, [], DEF).from, "empty");
 });
+
+test("a sample never writes to storage by itself", () => {
+  const s = memoryStorage();
+  N.saveWork(s, mine());
+  const before = new Map(s.data);
+  const start = N.startingPoint("#sample=internal-sprint-12", s, SAMPLES, DEF);
+  N.fromSample(SAMPLES[0]);
+  assert.equal(start.from, "link");
+  assert.deepEqual(s.data, before);
+});
+
+test("savedWork is the saved work only when it isn't blank", () => {
+  const s = memoryStorage();
+  assert.equal(N.savedWork(s), null);
+  N.saveWork(s, N.blankWork());
+  assert.equal(N.savedWork(s), null);
+  N.saveWork(s, mine());
+  assert.equal(N.savedWork(s).title, "Mine");
+  assert.equal(N.savedWork(null), null);
+});
+
+test("backupWork copies non-blank saved work to the backup key", () => {
+  const s = memoryStorage();
+  assert.equal(N.BACKUP_KEY, `${KEY}.backup`);
+  assert.equal(N.backupWork(s), null);
+  assert.equal(s.data.has(N.BACKUP_KEY), false);
+  N.saveWork(s, N.blankWork());
+  assert.equal(N.backupWork(s), null);
+  assert.equal(s.data.has(N.BACKUP_KEY), false);
+  N.saveWork(s, mine());
+  assert.deepEqual(N.backupWork(s), mine());
+  assert.deepEqual(N.parseWork(s.data.get(N.BACKUP_KEY)), mine());
+  assert.equal(N.backupWork(blockedStorage()), null);
+});

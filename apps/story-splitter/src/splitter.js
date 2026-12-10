@@ -10,7 +10,9 @@
  *
  * Proposals are worked out again from the input after every change. Each one
  * has a stable id made from its pattern and what it was found from, so the
- * person's edits to it survive while they keep typing.
+ * person's edits to it survive while they keep typing. An edit also notes
+ * the proposal's position within its pattern ("pos"), so it can still be
+ * found when the original story changes and the id with it.
  *
  * Runs in the browser (window.Splitter) and in Node (require).
  */
@@ -34,7 +36,10 @@
   const ORDER = ["workflow", "rules", "data", "crud", "interface", "simple", "performance", "custom"];
 
   const STORAGE_KEY = "avinashba.story-splitter.v1";
+  // Saved work is copied here before a sample becomes the person's work.
+  const BACKUP_KEY = `${STORAGE_KEY}.backup`;
   const STORAGE_VERSION = 1;
+  const KEPT_NOTE = "Kept your edited version. The suggestion it came from changed when the story changed, so it's now one of your own stories.";
   const MAX_TEXT = 4000;
   const MAX_CUSTOM = 50;
 
@@ -239,8 +244,28 @@
     return CHANNELS.find((c) => c.re.test(s)) || null;
   }
 
+  // "I get a confirmation by email and by text message" says how a message
+  // reaches the person, not where the feature runs. Channel words right after
+  // a notice word (confirmation, notification, receipt, reminder, alert,
+  // message), or just before one ("an email receipt"), are left out when
+  // looking for interface variations. "A text message" on its own is still a
+  // channel.
+  const NOTICE_WORD = "(?:confirmations?|notifications?|receipts?|reminders?|alerts?|(?<!\\btext\\s)(?<!\\be-?mail\\s)messages?)";
+  const NOTICE_CHANNEL = "(?:e-?mails?|sms|text\\s+messages?|texts?|push(?:\\s+notifications?)?|web\\s?sites?|web|browser|desktop|mobile|smartphones?|tablets?|ios|android|phone\\s+apps?|apps?|api|post|paper|print(?:ed)?)";
+  const NOTICE_GROUP = `(?:(?:(?:is|are|gets?|will\\s+be)\\s+)?(?:(?:sent|delivered|also)\\s+)?(?:by|via|through|over|as|in|on|to)\\s+(?:(?:an?|the|my|your|their)\\s+)?)?${NOTICE_CHANNEL}\\b`;
+  const NOTICE_SEP = "(?:\\s*,\\s*(?:and\\s+|or\\s+)?|\\s+(?:and|or)(?:\\s+also)?\\s+|\\s*\\/\\s*)";
+  const NOTICE_RUN = new RegExp(`\\b${NOTICE_WORD}\\b((?:\\s+|\\s*,\\s*)${NOTICE_GROUP}(?:${NOTICE_SEP}${NOTICE_GROUP})*)`, "gi");
+  const CHANNEL_BEFORE_NOTICE = new RegExp(`\\b(?:e-?mail|sms|text(?:\\s+message)?|push)\\s+(?=${NOTICE_WORD}\\b)`, "gi");
+
+  function withoutNoticeChannels(text) {
+    return String(text == null ? "" : text)
+      .replace(CHANNEL_BEFORE_NOTICE, "")
+      .replace(NOTICE_RUN, (m, run) => m.slice(0, m.length - run.length));
+  }
+
   function detectInterface(ctx) {
-    const found = CHANNELS.map((c) => ({ ...c, line: ctx.scan.find((l) => c.re.test(l)) })).filter((c) => c.line);
+    const scan = ctx.scan.map((l) => ({ line: l, text: withoutNoticeChannels(l) }));
+    const found = CHANNELS.map((c) => ({ ...c, line: (scan.find((l) => c.re.test(l.text)) || {}).line })).filter((c) => c.line);
     if (found.length < 2) return [];
     return found.map((c, i) => proposal("interface", c.id, story(ctx.role, `${topicLc(ctx)} ${c.phrase}`, ctx.soThat),
       i === 0
@@ -297,7 +322,8 @@
         if (ids.has(x.id) || texts.has(t)) continue;
         ids.add(x.id);
         texts.add(t);
-        proposals.push(x);
+        // Where it sits among the proposals of its pattern: 0, 1, 2 …
+        proposals.push({ ...x, pos: proposals.filter((y) => y.pattern === x.pattern).length });
       }
     }
     const found = ORDER.filter((p) => proposals.some((x) => x.pattern === p));
@@ -352,7 +378,9 @@
         const v = {};
         if (typeof e.text === "string") v.text = long(e.text);
         if (e.keep === false) v.keep = false;
-        if (Object.keys(v).length) edits[id.slice(0, 200)] = v;
+        if (!Object.keys(v).length) continue;
+        if (Number.isInteger(e.pos) && e.pos >= 0 && e.pos < 1000) v.pos = e.pos;
+        edits[id.slice(0, 200)] = v;
       }
     }
     const custom = (Array.isArray(w.custom) ? w.custom : []).filter(isObject).slice(0, MAX_CUSTOM).map((c, i) => ({
@@ -363,49 +391,122 @@
     return { input: normalizeInput(w.input), edits, custom };
   }
 
+  // Which saved edit belongs to each proposal. An edit is found by the
+  // proposal's id first. An id is made from the text the proposal was found
+  // in, so it changes when that text is changed; an edit whose id has gone
+  // is then matched to the proposal in the same place: the same pattern, at
+  // the same position. An edit that still has no proposal is an orphan.
+  // Nothing is changed here, so an edit comes back to its proposal if the
+  // text is changed back.
+  function matchEdits(edits, proposals) {
+    const byProposal = new Map();
+    const claimed = new Set();
+    for (const p of proposals) {
+      if (edits[p.id]) {
+        byProposal.set(p.id, p.id);
+        claimed.add(p.id);
+      }
+    }
+    const orphans = [];
+    for (const [id, e] of Object.entries(edits)) {
+      if (claimed.has(id)) continue;
+      const pattern = id.split(":")[0];
+      const p = typeof e.pos === "number" ? proposals.find((x) => x.pattern === pattern && x.pos === e.pos && !byProposal.has(x.id)) : null;
+      if (p) byProposal.set(p.id, id);
+      else orphans.push(id);
+    }
+    return { byProposal, orphans };
+  }
+
   // The list the person sees and exports: proposals with their edits, then
-  // their own stories. Each item has text, keep, edited and warning.
+  // edited text whose proposal has gone (kept as the person's own story),
+  // then their own stories. Each item has text, keep, edited and warning.
   function resolve(work) {
     const w = normalize(work);
     const { proposals, found, ctx } = suggest(w.input);
+    const { byProposal, orphans } = matchEdits(w.edits, proposals);
     const items = proposals.map((p) => {
-      const e = w.edits[p.id] || {};
+      const e = w.edits[byProposal.get(p.id)] || {};
       const text = typeof e.text === "string" ? e.text : p.text;
       return { ...p, suggested: p.text, text, keep: e.keep !== false, edited: typeof e.text === "string" && e.text !== p.text, custom: false, warning: valueWarning(text) };
     });
+    const shown = new Set(items.map((x) => clean(x.text).toLowerCase()));
+    for (const id of orphans) {
+      const e = w.edits[id];
+      const key = clean(e.text).toLowerCase();
+      if (typeof e.text !== "string" || !key || shown.has(key)) continue;
+      shown.add(key);
+      items.push({ id, pattern: "custom", text: e.text, suggested: "", why: KEPT_NOTE, source: "", keep: e.keep !== false, edited: false, custom: true, keptEdit: true, warning: valueWarning(e.text) });
+    }
     for (const c of w.custom) {
       items.push({ id: c.id, pattern: "custom", text: c.text, suggested: "", why: PATTERNS.custom.hint, source: "", keep: c.keep, edited: false, custom: true, warning: valueWarning(c.text) });
     }
     return { items, found, ctx };
   }
 
+  // Before an edit to a proposal is saved, an edit that was found for it by
+  // position is moved onto the proposal's own id, so it is found by id from
+  // now on. Returns the proposal, or null for an orphaned edit.
+  function claim(w, id) {
+    const { proposals } = suggest(w.input);
+    const p = proposals.find((x) => x.id === id) || null;
+    if (p && !w.edits[id]) {
+      const from = matchEdits(w.edits, proposals).byProposal.get(id);
+      if (from && from !== id) {
+        w.edits[id] = w.edits[from];
+        delete w.edits[from];
+      }
+    }
+    return p;
+  }
+
+  // An edit is kept only while it changes something: text, or a drop.
+  function putEdit(w, id, e) {
+    if (typeof e.text === "string" || e.keep === false) w.edits[id] = e;
+    else delete w.edits[id];
+  }
+
   function editText(work, id, text) {
     const w = normalize(work);
     const c = w.custom.find((x) => x.id === id);
-    if (c) c.text = long(text);
-    else w.edits[id] = { ...(w.edits[id] || {}), text: long(text) };
+    if (c) {
+      c.text = long(text);
+      return w;
+    }
+    const p = claim(w, id);
+    const e = { ...(w.edits[id] || {}) };
+    const t = long(text);
+    // Typing the suggestion back in is the same as no edit.
+    if (p && t === p.text) delete e.text;
+    else e.text = t;
+    if (p) e.pos = p.pos;
+    putEdit(w, id, e);
     return w;
   }
 
   function setKeep(work, id, keep) {
     const w = normalize(work);
     const c = w.custom.find((x) => x.id === id);
-    if (c) c.keep = Boolean(keep);
-    else {
-      const e = { ...(w.edits[id] || {}) };
-      if (keep) delete e.keep;
-      else e.keep = false;
-      if (Object.keys(e).length) w.edits[id] = e;
-      else delete w.edits[id];
+    if (c) {
+      c.keep = Boolean(keep);
+      return w;
     }
+    const p = claim(w, id);
+    const e = { ...(w.edits[id] || {}) };
+    if (keep) delete e.keep;
+    else e.keep = false;
+    if (p) e.pos = p.pos;
+    putEdit(w, id, e);
     return w;
   }
 
   function resetEdit(work, id) {
     const w = normalize(work);
+    claim(w, id);
     if (w.edits[id]) {
-      delete w.edits[id].text;
-      if (!Object.keys(w.edits[id]).length) delete w.edits[id];
+      const e = { ...w.edits[id] };
+      delete e.text;
+      putEdit(w, id, e);
     }
     return w;
   }
@@ -418,9 +519,12 @@
     return w;
   }
 
+  // Removes one of the person's own stories, including edited text kept
+  // after its suggestion went away.
   function removeCustom(work, id) {
     const w = normalize(work);
     w.custom = w.custom.filter((c) => c.id !== id);
+    if (!/^c\d+$/.test(id)) delete w.edits[id];
     return w;
   }
 
@@ -474,6 +578,52 @@
     // Stop spreadsheets from running text that looks like a formula.
     if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
     return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  }
+
+  // "Copy formatted": the kept stories as a table, as HTML for Word, Outlook,
+  // Confluence, Jira and Teams, and as tab-separated rows, so a paste into
+  // Excel fills columns. The Warning column is there only when a kept story
+  // has a warning.
+  function keptRows(work) {
+    const kept = resolve(work).items.filter((x) => x.keep);
+    const warn = kept.some((x) => x.warning);
+    const head = ["#", "Story", "Pattern", "Why"].concat(warn ? ["Warning"] : []);
+    const rows = kept.map((x, i) => [String(i + 1), clean(x.text), PATTERNS[x.pattern].name, x.why].concat(warn ? [x.warning || ""] : []));
+    return { head, rows };
+  }
+
+  const CELL_STYLE = "border:1px solid #8A909C;padding:4px 8px;text-align:left;vertical-align:top";
+
+  function toHTML(work) {
+    const w = normalize(work);
+    const { head, rows } = keptRows(w);
+    const out = [`<h2>${htmlEscape(w.input.title || "Story split")}</h2>`];
+    if (clean(w.input.story)) out.push(`<p><strong>Original story:</strong> ${htmlEscape(clean(w.input.story))}</p>`);
+    if (!rows.length) {
+      out.push("<p>No smaller stories kept.</p>");
+      return out.join("\n");
+    }
+    out.push('<table style="border-collapse:collapse">');
+    out.push(`<thead><tr>${head.map((c) => `<th style="${CELL_STYLE};background:#E8EDF4">${htmlEscape(c)}</th>`).join("")}</tr></thead>`);
+    out.push("<tbody>");
+    for (const r of rows) out.push(`<tr>${r.map((c) => `<td style="${CELL_STYLE}">${htmlEscape(c)}</td>`).join("")}</tr>`);
+    out.push("</tbody>", "</table>");
+    return out.join("\n");
+  }
+
+  function toTSV(work) {
+    const { head, rows } = keptRows(work);
+    return [head, ...rows].map((r) => r.map(tsvCell).join("\t")).join("\r\n") + "\r\n";
+  }
+
+  // Tabs and line breaks would start a new cell or row, so they become spaces.
+  function tsvCell(v) {
+    const s = clean(v);
+    return /^[=+\-@]/.test(s) ? `'${s}` : s;
+  }
+
+  function htmlEscape(s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   }
 
   function mdText(s) {
@@ -538,7 +688,29 @@
 
   function isBlankWork(work) {
     const w = normalize(work);
-    return !w.input.title && !w.input.story && !w.input.criteria && !w.input.notes && !w.custom.length;
+    const editedText = Object.values(w.edits).some((e) => clean(e.text));
+    return !w.input.title && !w.input.story && !w.input.criteria && !w.input.notes && !w.custom.length && !editedText;
+  }
+
+  // The work saved in this browser, when it has anything in it.
+  function loadOwnWork(storage) {
+    const w = loadWork(storage);
+    return w && !isBlankWork(w) ? w : null;
+  }
+
+  // A sample is never saved by itself. When the person first changes one, it
+  // becomes their work and is saved over what was there, so that work is
+  // copied to BACKUP_KEY first. Returns the copied work, or null when there
+  // was nothing worth keeping. Never throws.
+  function backupWork(storage) {
+    const w = loadOwnWork(storage);
+    if (!w) return null;
+    try {
+      storage.setItem(BACKUP_KEY, serializeWork(w));
+    } catch (e) {
+      /* the page's Undo still holds it */
+    }
+    return w;
   }
 
   // A #sample=<id> link wins over saved work; then saved work; then the
@@ -605,13 +777,13 @@
   }
 
   return {
-    PATTERNS, ORDER, STORAGE_KEY, STORAGE_VERSION, MAX_CUSTOM,
+    PATTERNS, ORDER, STORAGE_KEY, BACKUP_KEY, STORAGE_VERSION, MAX_CUSTOM, KEPT_NOTE,
     parseStory, splitLines, isGherkin, context, story, article,
-    detectWorkflow, detectRules, detectData, detectCrud, detectInterface, detectSimple, detectPerformance,
+    detectWorkflow, detectRules, detectData, detectCrud, detectInterface, detectSimple, detectPerformance, withoutNoticeChannels,
     suggest, valueWarning,
-    blankWork, normalize, resolve, editText, setKeep, resetEdit, addCustom, removeCustom, summaryLine,
-    toMarkdown, toCSV, csvCell,
-    openStorage, serializeWork, parseWork, loadWork, saveWork, isBlankWork, startingPoint,
+    blankWork, normalize, matchEdits, resolve, editText, setKeep, resetEdit, addCustom, removeCustom, summaryLine,
+    toMarkdown, toCSV, csvCell, toHTML, toTSV, htmlEscape,
+    openStorage, serializeWork, parseWork, loadWork, saveWork, isBlankWork, loadOwnWork, backupWork, startingPoint,
     clean, count,
   };
 });

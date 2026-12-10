@@ -311,7 +311,7 @@ test("samples have unique ids and load cleanly", () => {
   const ids = SAMPLES.map((s) => s.id);
   assert.deepEqual(ids, ["system-migration", "office-move"]);
   for (const s of SAMPLES) {
-    const n = R.normalize(s.register);
+    const n = R.sampleRegister(s, TODAY);
     assert.ok(n.risks.length >= 4, s.id);
     assert.ok(n.risks.every((r) => r.title), s.id);
     assert.deepEqual(R.normalize(n), n);
@@ -319,7 +319,7 @@ test("samples have unique ids and load cleanly", () => {
 });
 
 test("system-migration sample finds a missing owner and an accepted high risk", () => {
-  const res = R.check(SAMPLES[0].register, TODAY);
+  const res = R.check(R.sampleRegister(SAMPLES[0], TODAY), TODAY);
   const k = kinds(res);
   assert.ok(k.includes("no-owner-action"));
   assert.ok(k.includes("accepted-high"));
@@ -327,8 +327,94 @@ test("system-migration sample finds a missing owner and an accepted high risk", 
 });
 
 test("office-move sample finds a missing action and an action with no date", () => {
-  const k = kinds(R.check(SAMPLES[1].register, TODAY));
+  const k = kinds(R.check(R.sampleRegister(SAMPLES[1], TODAY), TODAY));
   assert.ok(k.includes("no-owner-action"));
   assert.ok(k.includes("no-due"));
   assert.ok(k.includes("accepted-high"));
+});
+
+test("sample due dates are set from today, so the mix of overdue actions never goes stale", () => {
+  const reg = R.sampleRegister(SAMPLES[0], TODAY);
+  assert.deepEqual(reg.risks.map((r) => r.due), ["2026-11-15", "2027-01-20", "2027-01-10", "2027-02-01", "2026-12-01", "2026-10-01"]);
+  for (const today of [TODAY, "2027-03-05", "2030-07-01"]) {
+    const overdue = (s) => R.check(R.sampleRegister(s, today), today).issues.filter((x) => x.kind === "overdue").length;
+    assert.equal(overdue(SAMPLES[0]), 2, today);
+    assert.equal(overdue(SAMPLES[1]), 0, today);
+    const upcoming = R.sampleRegister(SAMPLES[0], today).risks.filter((r) => r.status === "open" && r.due >= today);
+    assert.equal(upcoming.length, 3, today);
+  }
+  assert.ok(SAMPLES.every((s) => s.register.risks.every((r) => !("due" in r) || r.due === "")));
+});
+
+test("sampleRegister without a date uses today, and addDays counts calendar days", () => {
+  assert.ok(R.validDate(R.sampleRegister(SAMPLES[0]).risks[0].due));
+  assert.equal(R.addDays("2026-12-10", -25), "2026-11-15");
+  assert.equal(R.addDays("2026-12-31", 1), "2027-01-01");
+  assert.equal(R.addDays("2028-02-28", 1), "2028-02-29");
+  assert.equal(R.addDays("nope", 1), "");
+});
+
+test("fixField picks the field that fixes each check", () => {
+  const field = (o) => {
+    const r = R.normalizeRisk({ title: "A risk", ...o });
+    return R.check({ risks: [r] }, TODAY).issues.map((x) => [x.kind, R.fixField(x, r)]);
+  };
+  assert.deepEqual(field({ likelihood: 5, impact: 5, owner: "", action: "Do it", response: "reduce", due: "2027-01-01" }), [["no-owner-action", "owner"]]);
+  assert.deepEqual(field({ likelihood: 5, impact: 5, owner: "Sam", action: "", response: "reduce" }), [["no-owner-action", "action"]]);
+  assert.deepEqual(field({ owner: "Sam", action: "Do it", response: "reduce", due: "2026-01-01" }), [["overdue", "due"]]);
+  assert.deepEqual(field({ owner: "Sam", action: "Do it", response: "reduce", due: "" }), [["no-due", "due"]]);
+  assert.deepEqual(field({ likelihood: 5, impact: 5, owner: "Sam", action: "Do it", response: "accept", due: "2027-01-01" }), [["accepted-high", "response"]]);
+  assert.deepEqual(field({ owner: "Sam", response: "" }), [["no-response", "response"]]);
+  assert.equal(R.fixField({ kind: "no-title" }, {}), "title");
+  assert.equal(R.fixField(null), "title");
+  assert.equal(R.FIELD_NAME.due, "the due date");
+});
+
+test("includeNote says which risks the export includes", () => {
+  const r = reg(risk({ title: "o" }), risk({ title: "c", status: "closed" }), risk({ title: "c2", status: "closed" }));
+  assert.equal(R.includeNote(r, "all"), "The export includes every risk: 1 open risk and 2 closed risks.");
+  assert.equal(R.includeNote(r, "open"), "The export includes the open risks only: 1 risk, leaving out 2 closed risks.");
+  assert.equal(R.includeNote(r, "closed"), "The export includes the closed risks only: 2 risks, leaving out 1 open risk.");
+  assert.equal(R.includeNote(reg(risk({})), "open"), "The export includes the open risks only: 1 risk.");
+});
+
+test("the CSV download has a byte order mark and every risk by default; the box doesn't", () => {
+  const r = reg(risk({ title: "Café" }), risk({ title: "c", status: "closed" }));
+  const f = R.exportFile(r, "csv", "all", TODAY);
+  assert.equal(f.text, `\uFEFF${R.toCSV(r, "all")}`);
+  assert.equal(f.type, "text/csv;charset=utf-8");
+  assert.equal(f.name, "test.csv");
+  assert.equal(f.text.trim().split("\r\n").length, 3);
+  assert.equal(R.toCSV(r, "all").charCodeAt(0), "R".charCodeAt(0));
+  const md = R.exportFile({ name: "", risks: [risk({})] }, "md", "all", TODAY);
+  assert.equal(md.name, "risk-register.md");
+  assert.equal(md.type, "text/markdown;charset=utf-8");
+  assert.match(md.text, /^# Risk register/);
+});
+
+test("Copy formatted HTML: a bordered table with a header row, band colours and escaped text", () => {
+  const html = R.toHTMLTable({ name: "R&D <plan>", risks: [risk({ title: '<script>alert("x")</script>', cause: "one\ntwo", likelihood: 5, impact: 5 }), risk({ title: "Small", likelihood: 1, impact: 1 })] }, "all");
+  assert.match(html, /^<h2>R&amp;D &lt;plan&gt;<\/h2>\n<p>2 risks: 1 critical, 0 high, 0 medium, 1 low\.<\/p>\n<table style="border-collapse:collapse">/);
+  assert.doesNotMatch(html, /<script>/);
+  assert.ok(html.includes("&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;"));
+  assert.equal((html.match(/<th /g) || []).length, R.COLUMNS.length);
+  assert.equal((html.match(/<tr>/g) || []).length, 3);
+  assert.equal((html.match(/<td /g) || []).length, R.COLUMNS.length * 2);
+  assert.match(html, /<th style="[^"]*border:1px solid #999[^"]*background:#eef2f7">Rank<\/th>/);
+  assert.match(html, /background:#FCEDEB;color:#9B2C24">25<\/td>/);
+  assert.match(html, /background:#EAF5EE;color:#1F6E43">Low<\/td>/);
+  assert.ok(html.includes("one<br>two"));
+  assert.match(R.toHTMLTable({ name: "", risks: [] }, "open"), /<h2>Risk register<\/h2>\n<p>0 risks \(open only\)/);
+});
+
+test("Copy formatted text: tab-separated rows for Excel, one line per risk, formulas guarded", () => {
+  const tsv = R.toTSV(reg(risk({ title: "=SUM(A1)", cause: "a\tb\nc", likelihood: 5, impact: 5 }), risk({ title: "c", status: "closed" })), "open");
+  const lines = tsv.trim().split("\r\n");
+  assert.equal(lines.length, 2);
+  assert.equal(lines[0], R.COLUMNS.join("\t"));
+  const cells = lines[1].split("\t");
+  assert.equal(cells.length, R.COLUMNS.length);
+  assert.equal(cells[1], "'=SUM(A1)");
+  assert.equal(cells[2], "a b c");
+  assert.ok(!tsv.startsWith("\uFEFF"));
 });

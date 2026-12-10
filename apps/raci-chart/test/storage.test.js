@@ -88,3 +88,53 @@ test("after Start over the blank chart is saved and reopens empty", () => {
   assert.equal(R.isBlankWork(R.loadWork(s)), true);
   assert.equal(R.startingPoint("", s, SAMPLES, "feature-release").from, "empty");
 });
+
+// Samples don't overwrite saved work
+
+test("the backup key sits next to the storage key", () => {
+  assert.equal(R.BACKUP_KEY, `${KEY}.backup`);
+});
+
+test("backupSavedWork copies saved work that isn't blank and returns it", () => {
+  const s = memoryStorage();
+  R.saveWork(s, mine());
+  const raw = s.data.get(KEY);
+  assert.deepEqual(R.backupSavedWork(s), mine());
+  assert.equal(s.data.get(R.BACKUP_KEY), raw);
+  assert.equal(s.data.get(KEY), raw, "the saved work itself is left alone");
+});
+
+test("backupSavedWork leaves blank work, nothing saved and bad data alone", () => {
+  const blank = memoryStorage();
+  R.saveWork(blank, R.blankChart());
+  assert.equal(R.backupSavedWork(blank), null);
+  assert.equal(blank.data.has(R.BACKUP_KEY), false);
+
+  const empty = memoryStorage();
+  assert.equal(R.backupSavedWork(empty), null);
+  assert.equal(empty.data.has(R.BACKUP_KEY), false);
+
+  const bad = memoryStorage({ [KEY]: "{not json" });
+  assert.equal(R.backupSavedWork(bad), null);
+  assert.equal(bad.data.has(R.BACKUP_KEY), false);
+});
+
+test("backupSavedWork never throws when storage is blocked or full", () => {
+  assert.equal(R.backupSavedWork(blockedStorage()), null);
+  assert.equal(R.backupSavedWork(null), null);
+  const full = memoryStorage();
+  R.saveWork(full, mine());
+  full.setItem = () => {
+    throw new Error("QuotaExceededError");
+  };
+  assert.deepEqual(R.backupSavedWork(full), mine(), "still returned, so Undo can bring it back");
+});
+
+test("loading a sample never writes to storage", () => {
+  const s = memoryStorage();
+  R.saveWork(s, mine());
+  const before = JSON.stringify([...s.data]);
+  R.startingPoint("#sample=monthly-reporting", s, SAMPLES, "feature-release");
+  R.startingPoint("", memoryStorage(), SAMPLES, "feature-release");
+  assert.equal(JSON.stringify([...s.data]), before);
+});

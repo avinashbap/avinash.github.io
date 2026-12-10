@@ -342,6 +342,18 @@ tfoot th { font-weight: 700; color: var(--ink); border-bottom: none; }
 .issue__level { font-weight: 700; }
 .issue__text { margin: 0.2rem 0 0.5rem; }
 .issue__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 1rem; margin: 0 0 0.4rem; }
+
+/* "Go to the task" buttons read like links. */
+.link {
+  border: none;
+  background: none;
+  padding: 0;
+  color: var(--link);
+  text-decoration: underline;
+  font-size: inherit;
+  cursor: pointer;
+}
+.link:hover { background: none; color: #1B3F6E; }
 .issue .table-wrap { margin-bottom: 0.5rem; }
 
 /* Summary */
@@ -436,7 +448,7 @@ code { font-family: var(--mono); font-size: 0.88em; }
 
 @media print {
   .site-bar, .phone-note, .top-tools, .state-note, .status, .notes, .panel, .how-to, .privacy, .about, .feedback, .more-tools, .site-footer,
-  section[aria-labelledby="export-title"], section[aria-labelledby="tasks-title"] .table-wrap, #task-hint, .name-field, .check-link, .toolbar, #export, .skip-link { display: none !important; }
+  section[aria-labelledby="export-title"], section[aria-labelledby="tasks-title"] .table-wrap, #task-hint, .name-field, .check-link, .toolbar, #export, .skip-link, .issue__actions { display: none !important; }
   body { background: #fff; }
   .wrap { width: 100%; }
   .chart-wrap { overflow: visible; border: none; }

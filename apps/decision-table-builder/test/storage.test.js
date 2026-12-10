@@ -210,3 +210,38 @@ test("the starting table is a copy, so editing it can't change a sample", () => 
   start.table.rules[0].outcome = "Changed";
   assert.notEqual(SAMPLES.find((s) => s.id === "late-orders").table.rules[0].outcome, "Changed");
 });
+
+// ---------------------------------------------------------------------------
+// Keeping the earlier work when a sample becomes the user's work
+
+test("backupSavedWork copies real saved work to the backup key and returns it", () => {
+  assert.equal(S.BACKUP_KEY, `${KEY}.backup`);
+  const storage = memoryStorage();
+  S.saveWork(storage, myTable());
+  const raw = storage.data.get(KEY);
+  const kept = S.backupSavedWork(storage);
+  assert.deepEqual(kept, myTable());
+  assert.equal(storage.data.get(S.BACKUP_KEY), raw);
+  assert.equal(storage.data.get(KEY), raw, "the saved work itself is left alone");
+});
+
+test("backupSavedWork keeps nothing when there's nothing worth keeping", () => {
+  const blank = memoryStorage();
+  S.saveWork(blank, T.blankTable());
+  for (const storage of [memoryStorage(), blank, memoryStorage({ [KEY]: "{oops" })]) {
+    assert.equal(S.backupSavedWork(storage), null);
+    assert.equal(storage.data.has(S.BACKUP_KEY), false);
+  }
+});
+
+test("backupSavedWork never throws when storage is missing, blocked or full", () => {
+  assert.equal(S.backupSavedWork(null), null);
+  assert.equal(S.backupSavedWork(blockedStorage()), null);
+  // Full: the copy can't be written, but the work still comes back for Undo.
+  const full = memoryStorage();
+  S.saveWork(full, myTable());
+  full.setItem = () => {
+    throw new Error("QuotaExceededError");
+  };
+  assert.deepEqual(S.backupSavedWork(full), myTable());
+});

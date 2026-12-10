@@ -88,3 +88,45 @@ test("after Start over the blank set is saved and reopens empty", () => {
   assert.equal(R.isBlankWork(R.loadWork(s)), true);
   assert.equal(R.startingPoint("", s, SAMPLES, "shopper-and-manager").from, "empty");
 });
+
+test("saveBackup keeps the earlier work under its own key and leaves the saved work alone", () => {
+  const s = memoryStorage();
+  R.saveWork(s, mine());
+  const other = R.normalize({ name: "Other", personas: [{ label: "X" }] });
+  assert.equal(R.saveBackup(s, other), true);
+  assert.equal(R.BACKUP_KEY, `${KEY}.backup`);
+  assert.equal(R.parseWork(s.data.get(`${KEY}.backup`)).name, "Other");
+  assert.equal(R.loadWork(s).name, "Mine");
+  assert.equal(R.saveBackup(blockedStorage(), mine()), false);
+  assert.equal(R.saveBackup(null, mine()), false);
+});
+
+test("clearBackup removes the backup and never throws", () => {
+  const s = memoryStorage();
+  R.saveWork(s, mine());
+  R.saveBackup(s, mine());
+  assert.equal(R.clearBackup(s), true);
+  assert.equal(s.data.has(`${KEY}.backup`), false);
+  assert.equal(R.loadWork(s).name, "Mine", "the saved work stays");
+  assert.equal(R.clearBackup(blockedStorage()), false);
+  assert.equal(R.clearBackup(null), false);
+});
+
+test("keepableWork gives saved work, but not the empty set or nothing", () => {
+  const s = memoryStorage();
+  assert.equal(R.keepableWork(s), null);
+  R.saveWork(s, R.blankSet());
+  assert.equal(R.keepableWork(s), null);
+  R.saveWork(s, mine());
+  assert.equal(R.keepableWork(s).name, "Mine");
+  assert.equal(R.keepableWork(blockedStorage()), null);
+});
+
+test("opening a sample link doesn't write to storage", () => {
+  const s = memoryStorage();
+  R.saveWork(s, mine());
+  const before = s.data.get(KEY);
+  R.startingPoint("#sample=shopper-and-manager", s, SAMPLES, "shopper-and-manager");
+  assert.equal(s.data.get(KEY), before);
+  assert.equal(s.data.size, 1);
+});

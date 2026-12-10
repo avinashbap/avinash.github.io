@@ -196,6 +196,31 @@ test("interface: one channel is not a split", () => {
   assert.deepEqual(S.detectInterface(ctx("As a user, I want an email receipt")), []);
 });
 
+test("interface: channels that say how a confirmation is sent are not interfaces", () => {
+  const out = S.detectInterface(ctx("As a shopper, I want online checkout", "I get a confirmation by email and by text message.", "", "Online checkout"));
+  assert.deepEqual(out, []);
+  assert.ok(!out.some((x) => /online checkout by email/.test(x.text)));
+});
+
+test("interface: notice channels are ignored but real channels still count", () => {
+  const out = S.detectInterface(ctx("As a shopper, I want online checkout", "I get a confirmation by email and by text message.", "It must work on the website and on mobile.", "Online checkout"));
+  assert.deepEqual(out.map((x) => x.id), ["interface:web", "interface:mobile"]);
+});
+
+test("withoutNoticeChannels drops channels after or just before a notice word only", () => {
+  assert.equal(S.withoutNoticeChannels("I get a confirmation by email and by text message."), "I get a confirmation.");
+  assert.equal(S.withoutNoticeChannels("Send a reminder by email, SMS or push."), "Send a reminder.");
+  assert.equal(S.withoutNoticeChannels("A receipt is sent by email."), "A receipt.");
+  assert.equal(S.withoutNoticeChannels("I get an email receipt"), "I get an receipt");
+  assert.equal(S.withoutNoticeChannels("A text message reminder goes out"), "A reminder goes out");
+  assert.equal(S.withoutNoticeChannels("An alert on the website, then a notification via SMS"), "An alert, then a notification");
+  // A new clause after "and" is not part of the notice.
+  assert.equal(S.withoutNoticeChannels("I get a confirmation by email and the website shows the order"), "I get a confirmation and the website shows the order");
+  // "Text message" on its own is a channel, not a notice.
+  assert.equal(S.withoutNoticeChannels("Send a text message to the customer"), "Send a text message to the customer");
+  assert.equal(S.withoutNoticeChannels("It works on the website, with a text message too."), "It works on the website, with a text message too.");
+});
+
 // ---------------------------------------------------------------------------
 // Simple case first
 
@@ -329,6 +354,91 @@ test("own stories: add, edit, drop and remove", () => {
   assert.equal(S.addCustom(w).custom[1].id, "c3");
 });
 
+// Edits when the original story changes
+
+const CHECKOUT = "As a shopper, I want to review my basket, then enter my delivery address, then pay by card";
+const MY_TEXT = "As a shopper, I want to type my address once, so that delivery is right.";
+
+test("an edit follows its suggestion by pattern and position when the story text changes", () => {
+  let w = S.normalize({ input: input(CHECKOUT) });
+  w = S.editText(w, "workflow:1-enter-my-delivery-address", MY_TEXT);
+  assert.equal(w.edits["workflow:1-enter-my-delivery-address"].pos, 1);
+  w.input.story = CHECKOUT.replace("enter my delivery address", "enter my address");
+  const items = S.resolve(w).items;
+  assert.equal(items.length, 3);
+  assert.equal(items[1].id, "workflow:1-enter-my-address");
+  assert.equal(items[1].text, MY_TEXT);
+  assert.equal(items[1].edited, true);
+  assert.ok(!items.some((x) => x.keptEdit));
+});
+
+test("a drop follows its suggestion by position too", () => {
+  let w = S.normalize({ input: input(CHECKOUT) });
+  w = S.setKeep(w, "workflow:2-pay-by-card", false);
+  w.input.story = CHECKOUT.replace("pay by card", "pay by card online");
+  const x = S.resolve(w).items.find((i) => i.id === "workflow:2-pay-by-card-online");
+  assert.equal(x.keep, false);
+});
+
+test("editing a suggestion found by position moves the edit to its new id", () => {
+  let w = S.normalize({ input: input(CHECKOUT) });
+  w = S.editText(w, "workflow:1-enter-my-delivery-address", MY_TEXT);
+  w.input.story = CHECKOUT.replace("enter my delivery address", "enter my address");
+  w = S.editText(w, "workflow:1-enter-my-address", `${MY_TEXT} Again.`);
+  assert.deepEqual(Object.keys(w.edits), ["workflow:1-enter-my-address"]);
+  const items = S.resolve(w).items;
+  assert.equal(items.length, 3);
+  assert.equal(items[1].text, `${MY_TEXT} Again.`);
+  w = S.resetEdit(w, "workflow:1-enter-my-address");
+  assert.deepEqual(w.edits, {});
+});
+
+test("an edit with no suggestion left is kept as your own story", () => {
+  let w = S.normalize({ input: input(CHECKOUT) });
+  w = S.editText(w, "workflow:1-enter-my-delivery-address", MY_TEXT);
+  w.input.story = "As a shopper, I want to pay for my order";
+  const items = S.resolve(w).items;
+  const kept = items.find((x) => x.keptEdit);
+  assert.ok(kept);
+  assert.equal(kept.text, MY_TEXT);
+  assert.equal(kept.custom, true);
+  assert.equal(kept.pattern, "custom");
+  assert.match(kept.why, /^Kept your edited version/i);
+  assert.match(S.toMarkdown(w), /type my address once/);
+  // It can be dropped, edited and removed like any of your own stories.
+  w = S.setKeep(w, kept.id, false);
+  assert.equal(S.resolve(w).items.find((x) => x.keptEdit).keep, false);
+  w = S.editText(w, kept.id, "As a shopper, I want my address saved, so that I type it once.");
+  assert.match(S.resolve(w).items.find((x) => x.keptEdit).text, /address saved/);
+  w = S.removeCustom(w, kept.id);
+  assert.deepEqual(w.edits, {});
+  assert.ok(!S.resolve(w).items.some((x) => x.keptEdit));
+});
+
+test("a kept edit goes back to its suggestion when the story text comes back", () => {
+  let w = S.normalize({ input: input(CHECKOUT) });
+  w = S.editText(w, "workflow:1-enter-my-delivery-address", MY_TEXT);
+  w.input.story = "As a shopper, I want to pay";
+  assert.ok(S.resolve(w).items.some((x) => x.keptEdit));
+  w.input.story = CHECKOUT;
+  const items = S.resolve(w).items;
+  assert.ok(!items.some((x) => x.keptEdit));
+  assert.equal(items[1].text, MY_TEXT);
+});
+
+test("typing the suggestion back in leaves no edit behind", () => {
+  let w = S.normalize({ input: input("As an admin, I want to manage users") });
+  const view = S.resolve(w).items.find((i) => i.id === "crud:view");
+  w = S.editText(w, "crud:view", "something else here");
+  w = S.editText(w, "crud:view", view.suggested);
+  assert.deepEqual(w.edits, {});
+});
+
+test("normalize keeps a valid position and drops a bad one", () => {
+  const w = S.normalize({ input: input("x"), edits: { "a:b": { text: "t", pos: 2 }, "a:c": { text: "t", pos: -1 }, "a:d": { pos: 3 } } });
+  assert.deepEqual(w.edits, { "a:b": { text: "t", pos: 2 }, "a:c": { text: "t" } });
+});
+
 test("own stories are capped", () => {
   let w = S.blankWork();
   for (let i = 0; i < S.MAX_CUSTOM + 5; i++) w = S.addCustom(w, "x");
@@ -386,6 +496,57 @@ test("csvCell guards against formulas", () => {
   assert.equal(S.csvCell('say "hi"'), '"say ""hi"""');
 });
 
+test("toHTML builds a table of the kept stories with a header row", () => {
+  let w = S.normalize({ input: input("As an admin, I want to manage users, so that access is right", "", "", "Users") });
+  w = S.setKeep(w, "crud:view", false);
+  const html = S.toHTML(w);
+  assert.match(html, /^<h2>Users<\/h2>\n<p><strong>Original story:<\/strong> As an admin, I want to manage users/);
+  assert.equal((html.match(/<table /g) || []).length, 1);
+  assert.equal((html.match(/<th /g) || []).length, 4);
+  assert.equal((html.match(/<tr>/g) || []).length, 4);
+  assert.match(html, /<td [^>]*>1<\/td><td [^>]*>As an admin, I want to add users, so that access is right\.<\/td>/);
+  assert.match(html, /border:1px solid/);
+  assert.match(html, /remove or close/);
+  assert.ok(!/find and view/.test(html));
+});
+
+test("toHTML escapes every piece of text", () => {
+  let w = S.addCustom(S.normalize({ input: { title: "<b>T</b> & co", story: "As a user, I want <script>alert(1)</script> \"quoted\" 'single'" } }), "As a user, I want <img src=x onerror=alert(1)>, so that it's safe");
+  const html = S.toHTML(w);
+  assert.ok(!/<script>|<img|<b>/.test(html));
+  assert.match(html, /&lt;b&gt;T&lt;\/b&gt; &amp; co/);
+  assert.match(html, /&lt;script&gt;alert\(1\)&lt;\/script&gt; &quot;quoted&quot; &#39;single&#39;/);
+  assert.match(html, /&lt;img src=x onerror=alert\(1\)&gt;/);
+  assert.equal(S.htmlEscape(`<&>"'`), "&lt;&amp;&gt;&quot;&#39;");
+});
+
+test("toHTML says when nothing is kept, and adds a Warning column only when needed", () => {
+  assert.match(S.toHTML(S.blankWork()), /<h2>Story split<\/h2>\n<p>No smaller stories kept\.<\/p>$/);
+  const own = S.addCustom(S.blankWork(), "Build the database table for account history");
+  assert.match(S.toHTML(own), /<th [^>]*>Warning<\/th>/);
+  const fine = S.addCustom(S.blankWork(), "As a user, I want to see my orders, so that I can track them.");
+  assert.ok(!/Warning/.test(S.toHTML(fine)));
+});
+
+test("toTSV gives tab-separated rows of the kept stories", () => {
+  let w = S.normalize({ input: input("As an admin, I want to manage users, so that access is right") });
+  w = S.setKeep(w, "crud:view", false);
+  const rows = S.toTSV(w).trim().split("\r\n");
+  assert.equal(rows[0], "#\tStory\tPattern\tWhy");
+  assert.equal(rows.length, 4);
+  assert.deepEqual(rows[1].split("\t").slice(0, 3), ["1", "As an admin, I want to add users, so that access is right.", "Operations (create, view, change, remove)"]);
+  assert.ok(rows.every((r) => r.split("\t").length === 4));
+});
+
+test("toTSV flattens tabs and line breaks and guards formulas", () => {
+  const w = S.addCustom(S.blankWork(), "=SUM(A1)\twith a tab\nand a line break, so that it pastes");
+  const rows = S.toTSV(w).trim().split("\r\n");
+  assert.equal(rows.length, 2);
+  const cells = rows[1].split("\t");
+  assert.equal(cells.length, 4);
+  assert.equal(cells[1], "'=SUM(A1) with a tab and a line break, so that it pastes");
+});
+
 // ---------------------------------------------------------------------------
 // Samples
 
@@ -397,6 +558,12 @@ test("samples have unique ids and labels", () => {
 test("online checkout sample finds six patterns", () => {
   const r = S.suggest(SAMPLES.find((s) => s.id === "online-checkout").work.input);
   assert.deepEqual(r.found, ["workflow", "rules", "data", "interface", "simple", "performance"]);
+});
+
+test("online checkout sample: the confirmation channels are not split out as interfaces", () => {
+  const items = S.resolve(SAMPLES.find((s) => s.id === "online-checkout").work).items;
+  assert.deepEqual(items.filter((x) => x.pattern === "interface").map((x) => x.id), ["interface:web", "interface:mobile"]);
+  assert.ok(!items.some((x) => /by email|by text message/.test(x.text)));
 });
 
 test("manage customer accounts sample finds operations and warns about its own story", () => {

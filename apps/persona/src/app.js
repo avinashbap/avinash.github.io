@@ -9,7 +9,9 @@
  *
  * Every change is saved in this browser's own storage shortly after it's
  * made. A first visit opens a sample as a worked example, which isn't saved
- * until it's changed.
+ * until it's changed. Opening a sample never overwrites saved work: the
+ * first change to a sample keeps the earlier work in a backup and on the
+ * Undo list. Undo brings back anything a button threw away.
  */
 (function () {
   "use strict";
@@ -23,6 +25,7 @@
     example: "This is an example, so you can see how it works. Start over to clear it and use your own.",
     saved: "Your work from last time is back. It's saved only in this browser, on this computer.",
   };
+  const ADOPTED = "This example is now your work. Your earlier work is kept: Undo brings it back.";
   const FIELDS = Array.from(document.querySelectorAll("#editor [data-key]"));
 
   let set = P.blankSet();
@@ -30,6 +33,9 @@
   let result = P.check(set);
   let saveTimer = null;
   let statusTimer = null;
+  let sampleOnScreen = false;  // an unchanged sample is showing, not the user's work
+  let editStart = null;        // the personas when focus entered a field, for undoing typed edits
+  const undoStack = [];
   const storage = P.openStorage(window);
 
   // ---------------------------------------------------------------------------
@@ -37,28 +43,68 @@
 
   for (const s of P.SAMPLES) $("sample").append(h("option", { value: s.id }, s.label));
 
+  // A sample is named in the address (#sample=<id>) and isn't saved, so the
+  // work saved in this browser stays as it was until the sample is changed.
   $("sample").addEventListener("change", (e) => {
     const s = P.SAMPLES.find((x) => x.id === e.target.value);
     e.target.value = "";
     if (!s) return;
+    const had = hasWork();
     flushSave();
-    hideNote();
+    if (had) pushUndo(`loading the sample “${s.label}”`);
     load(s.set);
+    sampleOnScreen = true;
     history.replaceState(null, "", `#sample=${s.id}`);
-    say(`Loaded the sample “${s.label}”. It's made up. Your own work comes back if you reload without the sample link.`);
+    showNote(NOTE.example);
+    say(`Loaded the sample “${s.label}”. It's made up.${had ? " Undo brings back your work." : ""}`);
   });
 
   $("start-over").addEventListener("click", startOver);
   $("state-note-reset").addEventListener("click", startOver);
 
+  // Back to one empty persona, saved at once, so a reload shows it and not
+  // the example. Undo brings the old personas back while the tab is open.
+  // The backup copy is removed too: on a shared computer Start over is how
+  // you leave nothing behind. Undo still works while the tab is open.
   function startOver() {
+    const blank = P.isBlankWork(set);
+    const adopted = sampleOnScreen && adoptSample(false);
+    if (!adopted && !blank) pushUndo("starting over");
+    sampleOnScreen = false;
     load(P.blankSet());
     history.replaceState(null, "", location.pathname + location.search);
     hideNote();
     saveNow();
-    say("Started over with one empty persona.");
+    P.clearBackup(storage);
+    say(`Started over with one empty persona.${adopted ? " Your earlier work is kept until you close this tab: Undo brings it back." : blank ? "" : " Undo brings back the old one."}`);
     $("f-label").focus();
   }
+
+  // While a sample is showing, the note offers the work saved in this browser.
+  $("state-note-back").addEventListener("click", () => {
+    const saved = P.keepableWork(storage);
+    if (!saved) return;
+    sampleOnScreen = false;
+    load(saved);
+    history.replaceState(null, "", location.pathname + location.search);
+    hideNote();
+    say("Back to your work.");
+    $("f-label").focus();
+  });
+
+  $("undo").addEventListener("click", () => {
+    const last = undoStack.pop();
+    if (!last) return;
+    sampleOnScreen = false;
+    editStart = null;
+    set = P.normalize(JSON.parse(last.json));
+    if (!set.personas.length) set = P.addPersona(set);
+    current = Math.max(0, Math.min(last.current, set.personas.length - 1));
+    $("set-name").value = set.name;
+    structural();
+    $("undo").disabled = !undoStack.length;
+    say(last.done || `Undid ${last.label}.`);
+  });
 
   // ---------------------------------------------------------------------------
   // Persona tabs and editor
@@ -67,6 +113,24 @@
     set.name = e.target.value;
     edited();
   });
+
+  // Typing shouldn't add an undo step per key. The personas as they were
+  // when a field got focus become one step when the field's change is
+  // committed. The field handlers run first, because they sit deeper.
+  const main = document.querySelector("main");
+  main.addEventListener("focusin", (e) => {
+    if (isField(e.target)) editStart = JSON.stringify(set);
+  });
+  main.addEventListener("change", (e) => {
+    if (!isField(e.target)) return;
+    const now = JSON.stringify(set);
+    if (editStart !== null && now !== editStart) pushUndo("your last edit", editStart);
+    editStart = now;
+  });
+
+  function isField(el) {
+    return el.id === "set-name" || (el.matches("[data-key]") && Boolean(el.closest("#editor")));
+  }
 
   for (const field of FIELDS) {
     field.addEventListener("input", () => {
@@ -124,40 +188,44 @@
   }
 
   $("add-persona").addEventListener("click", () => {
+    const adopted = record("adding a persona");
     set = P.addPersona(set);
     current = set.personas.length - 1;
     structural();
     $("f-label").focus();
     $("f-label").select();
-    say(`Added ${P.personaName(set.personas[current], current)}.`);
+    say(adopted ? ADOPTED : `Added ${P.personaName(set.personas[current], current)}.`);
   });
 
   $("dup-persona").addEventListener("click", () => {
+    const adopted = record("making a copy");
     set = P.duplicatePersona(set, current);
     current += 1;
     structural();
-    say(`Made a copy: ${P.personaName(set.personas[current], current)}.`);
+    say(adopted ? ADOPTED : `Made a copy: ${P.personaName(set.personas[current], current)}.`);
   });
 
   $("up-persona").addEventListener("click", () => move(-1));
   $("down-persona").addEventListener("click", () => move(1));
 
   function move(by) {
+    const adopted = record("moving a persona");
     set = P.movePersona(set, current, by);
     current += by;
     structural();
     const btn = by < 0 ? $("up-persona") : $("down-persona");
     if (btn.disabled) $(by < 0 ? "down-persona" : "up-persona").focus();
-    say(`Moved ${P.personaName(set.personas[current], current)} to place ${current + 1}.`);
+    say(adopted ? ADOPTED : `Moved ${P.personaName(set.personas[current], current)} to place ${current + 1}.`);
   }
 
   $("del-persona").addEventListener("click", () => {
     const name = P.personaName(set.personas[current], current);
+    const adopted = record(`removing ${name}`);
     set = P.removePersona(set, current);
     if (!set.personas.length) set = P.addPersona(set);
     current = Math.min(current, set.personas.length - 1);
     structural();
-    say(`Removed ${name}.`);
+    say(adopted ? ADOPTED : `Removed ${name}. Undo brings it back.`);
   });
 
   function structural() {
@@ -191,28 +259,35 @@
       h("li", { class: `issue issue--${x.level}` },
         h("p", { class: "issue__title" }, h("span", { class: "issue__level" }, `${LEVEL[x.level]}: `), x.title),
         h("p", { class: "issue__text" }, x.text),
-        h("p", { class: "issue__actions" }, h("button", { type: "button", class: "link", "data-go": x.persona, "data-field": fieldFor(x.kind) },
-          `Edit ${P.personaName(set.personas[x.persona], x.persona)}`))))));
+        h("p", { class: "issue__actions" }, h("button", { type: "button", class: "link", "data-go": x.persona, "data-field": x.field, "data-line": x.line },
+          goLabel(x)))))));
   }
 
-  function fieldFor(kind) {
-    return { "no-name": "f-label", "duplicate-name": "f-label", "no-evidence": "f-basedOn", "no-goals": "f-goals", "feature-goal": "f-goals",
-      "unmatched-frustration": "f-frustrations", "empty-quadrant": "f-says", "empty-extra": "f-pains", "no-quote": "f-quote" }[kind] || "f-label";
+  // For example "Go to “Goals” for Busy store manager".
+  function goLabel(x) {
+    const name = P.personaName(set.personas[x.persona], x.persona);
+    return `Go to “${P.TITLES[x.field]}” for ${name}`;
   }
 
-  $("checks").addEventListener("click", (e) => {
+  // Check buttons and the flags on the cards take you to the exact field,
+  // and select the line at fault in a list.
+  main.addEventListener("click", (e) => {
     const b = e.target.closest("button[data-go]");
     if (!b) return;
-    select(Number(b.dataset.go));
-    let target = $(b.dataset.field);
-    // Point at the first empty quadrant rather than always Says.
-    if (b.dataset.field === "f-says" || b.dataset.field === "f-pains") {
-      const list = b.dataset.field === "f-says" ? P.QUADRANTS : P.EXTRA;
-      const empty = list.find((q) => !set.personas[current][q].length);
-      if (empty) target = $(`f-${empty}`);
-    }
-    target.focus();
+    goTo(Number(b.dataset.go), b.dataset.field, Number(b.dataset.line));
   });
+
+  function goTo(i, field, line) {
+    select(i);
+    const el = $(`f-${field}`);
+    if (!el) return;
+    el.scrollIntoView({ block: "center" });
+    el.focus({ preventScroll: true });
+    if (line >= 0 && el.tagName === "TEXTAREA") {
+      const [start, end] = P.lineRange(el.value, line);
+      el.setSelectionRange(start, end);
+    }
+  }
 
   function renderCards() {
     $("cards").replaceChildren(...set.personas.map((p, i) => card(p, i)));
@@ -229,7 +304,7 @@
         h("p", { class: `card__based${p.basedOn ? "" : " card__based--missing"}` }, h("strong", null, "Based on: "), p.basedOn || "not recorded yet")));
     const quote = p.quote ? h("blockquote", { class: "card__quote" }, h("p", null, `“${p.quote}”`)) : null;
     const context = p.context ? h("p", { class: "card__context" }, h("strong", null, "Context: "), p.context) : null;
-    const profile = h("div", { class: "card__lists" }, ...P.PROFILE_LISTS.map((k) => listBlock(P.TITLES[k], p[k], "h4", k === "goals" ? (g) => P.isFeatureGoal(g) : null)));
+    const profile = h("div", { class: "card__lists" }, ...P.PROFILE_LISTS.map((k) => listBlock(P.TITLES[k], p[k], "h4", k === "goals" ? { test: (g) => P.isFeatureGoal(g), persona: i } : null)));
     const map = h("div", { class: "empathy", role: "group", "aria-label": `Empathy map for ${name}` },
       ...P.QUADRANTS.map((q) => h("section", { class: `quad quad--${q}`, "aria-label": P.TITLES[q] }, ...listBody(P.TITLES[q], p[q], "h5"))));
     const extra = h("div", { class: "pains-gains" },
@@ -242,9 +317,15 @@
     return h("div", { class: "card__list" }, ...listBody(title, items, tag, flag));
   }
 
+  // A goal that sounds like a feature carries a flag that takes you to it.
   function listBody(title, items, tag, flag) {
     const list = items.length
-      ? h("ul", null, ...items.map((x) => h("li", { class: flag && flag(x) ? "is-feature" : null }, x, flag && flag(x) ? h("span", { class: "flag flag--warning" }, " sounds like a feature") : null)))
+      ? h("ul", null, ...items.map((x, n) => {
+        const hit = flag && flag.test(x);
+        return h("li", { class: hit ? "is-feature" : null }, x, hit
+          ? h("button", { type: "button", class: "flag flag--warning flag--go", "data-go": flag.persona, "data-field": "goals", "data-line": n }, "sounds like a feature")
+          : null);
+      }))
       : h("p", { class: "none" }, "Nothing yet");
     return [h(tag, null, title), list];
   }
@@ -255,22 +336,69 @@
 
   $("format").addEventListener("change", renderExport);
 
-  $("copy").addEventListener("click", () => {
-    const text = $("export").value;
-    const done = () => say("Copied.", "ok");
-    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, () => fallbackCopy(done));
-    else fallbackCopy(done);
+  $("copy").addEventListener("click", (e) => {
+    const btn = e.currentTarget;
+    copyText($("export").value, () => {
+      copied(btn);
+      say("Copied.", "ok");
+    });
   });
 
-  function fallbackCopy(done) {
-    $("export").select();
-    document.execCommand("copy");
-    done();
+  // HTML and plain text together, so Word, Outlook, Confluence, Jira and
+  // Teams keep the headings, lists and table. Browsers that can't do that
+  // get the plain text.
+  $("copy-formatted").addEventListener("click", (e) => {
+    const btn = e.currentTarget;
+    const html = P.toHTML(set);
+    const plain = P.toPlainText(set);
+    const plainOnly = () => copyText(plain, () => {
+      copied(btn);
+      say("Copied as plain text; your browser can't copy formatting.", "ok");
+    });
+    if (!window.ClipboardItem || !navigator.clipboard || !navigator.clipboard.write) return plainOnly();
+    const item = new ClipboardItem({
+      "text/html": new Blob([html], { type: "text/html" }),
+      "text/plain": new Blob([plain], { type: "text/plain" }),
+    });
+    navigator.clipboard.write([item]).then(() => {
+      copied(btn);
+      say("Copied with formatting. Paste it into Word, Outlook, Confluence, Jira or Teams.", "ok");
+    }, plainOnly);
+  });
+
+  function copyText(text, done) {
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, () => fallbackCopy(text, done));
+    else fallbackCopy(text, done);
+  }
+
+  function fallbackCopy(text, done) {
+    const area = h("textarea", { class: "visually-hidden", "aria-hidden": "true" });
+    area.value = text;
+    document.body.append(area);
+    area.select();
+    const ok = document.execCommand("copy");
+    area.remove();
+    if (ok) done();
+    else {
+      $("export").select();
+      say("Couldn't copy. The export is selected: press Ctrl+C to copy it.", "warn");
+    }
+  }
+
+  // The button itself says "Copied" for 2 seconds.
+  function copied(btn) {
+    if (!btn.dataset.label) btn.dataset.label = btn.textContent;
+    btn.textContent = "Copied";
+    clearTimeout(Number(btn.dataset.timer));
+    btn.dataset.timer = String(setTimeout(() => (btn.textContent = btn.dataset.label), 2000));
   }
 
   $("download").addEventListener("click", () => {
     const csv = $("format").value === "csv";
-    const blob = new Blob([$("export").value], { type: csv ? "text/csv" : "text/markdown" });
+    // The byte order mark tells Excel the file is UTF-8, so “ ” and accents show properly.
+    const blob = csv
+      ? new Blob(["\uFEFF" + $("export").value], { type: "text/csv;charset=utf-8" })
+      : new Blob([$("export").value], { type: "text/markdown;charset=utf-8" });
     const a = h("a", { href: URL.createObjectURL(blob), download: `${slug(set.name) || "personas"}.${csv ? "csv" : "md"}` });
     document.body.append(a);
     a.click();
@@ -298,7 +426,47 @@
     changed();
   }
 
+  // Called just before a change made with a button, so Undo can go back to
+  // the personas as they are now. On a sample, the user's earlier work is
+  // the step to go back to instead; then it returns true.
+  function record(label) {
+    if (sampleOnScreen && adoptSample()) return true;
+    pushUndo(label);
+    return false;
+  }
+
+  // The first change to a sample makes it the user's work. Work saved
+  // earlier is put on the Undo list first and, unless this is Start over,
+  // copied to a backup.
+  function adoptSample(backup = true) {
+    sampleOnScreen = false;
+    const earlier = P.keepableWork(storage);
+    if (!earlier) return false;
+    if (backup) P.saveBackup(storage, earlier);
+    const json = JSON.stringify(earlier);
+    const top = undoStack[undoStack.length - 1];
+    if (!top || JSON.stringify(P.normalize(JSON.parse(top.json))) !== json) pushUndo("your earlier work", json, 0, "Your earlier work is back.");
+    return true;
+  }
+
+  // done is what Undo says, when "Undid <label>." doesn't fit.
+  function pushUndo(label, json, at, done) {
+    undoStack.push({ label, json: json === undefined ? JSON.stringify(set) : json, current: at === undefined ? current : at, done });
+    if (undoStack.length > 100) undoStack.shift();
+    $("undo").disabled = false;
+  }
+
+  // Work the user would miss: anything but an untouched sample or the empty set.
+  function hasWork() {
+    return !sampleOnScreen && !P.isBlankWork(set);
+  }
+
   function changed() {
+    if (sampleOnScreen && adoptSample()) {
+      editStart = null;
+      say(ADOPTED);
+    }
+    sampleOnScreen = false;
     hideNote();
     if (/^#sample=/.test(location.hash)) history.replaceState(null, "", location.pathname + location.search);
     clearTimeout(saveTimer);
@@ -319,6 +487,7 @@
 
   function showNote(text) {
     $("state-note-text").textContent = text;
+    $("state-note-back").hidden = !(sampleOnScreen && P.keepableWork(storage));
     $("state-note").hidden = false;
   }
 
@@ -354,6 +523,7 @@
   hideNote();
   const start = P.startingPoint(location.hash, storage, P.SAMPLES, DEFAULT_SAMPLE);
   load(start.set);
-  if (start.from === "example") showNote(NOTE.example);
+  sampleOnScreen = start.from === "example" || start.from === "link";
+  if (sampleOnScreen) showNote(NOTE.example);
   else if (start.from === "saved") showNote(NOTE.saved);
 })();

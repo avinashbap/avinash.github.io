@@ -88,3 +88,47 @@ test("after Start over the blank chart is saved and reopens empty", () => {
   assert.equal(R.isBlankWork(R.loadWork(s)), true);
   assert.equal(R.startingPoint("", s, SAMPLES, "customer-portal").from, "empty");
 });
+
+test("the Group by theme choice is saved, and older saved roadmaps without it still load", () => {
+  const s = memoryStorage();
+  R.saveWork(s, { ...mine(), grouped: true });
+  assert.equal(R.loadWork(s).grouped, true);
+  const old = { version: 1, roadmap: { name: "Old", themes: [{ id: "t1", name: "Goal" }], items: [{ title: "x", column: "now", theme: "t1", outcome: "y", confidence: "high" }] } };
+  const s2 = memoryStorage({ [KEY]: JSON.stringify(old) });
+  const loaded = R.loadWork(s2);
+  assert.equal(loaded.name, "Old");
+  assert.equal(loaded.grouped, false);
+});
+
+test("a blank roadmap with only Group by theme turned on is still blank", () => {
+  assert.equal(R.isBlankWork({ ...R.blankRoadmap(), grouped: true }), true);
+});
+
+test("backupWork copies non-blank saved work to the backup key", () => {
+  const s = memoryStorage();
+  R.saveWork(s, mine());
+  assert.equal(R.BACKUP_KEY, KEY + ".backup");
+  assert.deepEqual(R.backupWork(s), mine());
+  assert.deepEqual(R.parseWork(s.data.get(R.BACKUP_KEY)), mine());
+});
+
+test("backupWork does nothing when there's no saved work, or it's blank", () => {
+  const empty = memoryStorage();
+  assert.equal(R.backupWork(empty), null);
+  assert.equal(empty.data.has(R.BACKUP_KEY), false);
+  const blank = memoryStorage();
+  R.saveWork(blank, R.blankRoadmap());
+  assert.equal(R.backupWork(blank), null);
+  assert.equal(blank.data.has(R.BACKUP_KEY), false);
+});
+
+test("backupWork never throws", () => {
+  assert.equal(R.backupWork(null), null);
+  assert.equal(R.backupWork(blockedStorage()), null);
+  const s = memoryStorage();
+  R.saveWork(s, mine());
+  s.setItem = () => {
+    throw new Error("QuotaExceeded");
+  };
+  assert.deepEqual(R.backupWork(s), mine());
+});

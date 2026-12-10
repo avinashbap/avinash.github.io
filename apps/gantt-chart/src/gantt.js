@@ -7,7 +7,12 @@
  *   { name: "", tasks: [{ name, group, start: "2027-01-04", days: 5 | null,
  *     end: "" , after: "Design, #3", milestone: false, done: 40 }] }
  * start and end are ISO dates (or ""). days is a number of working days.
+ * A task has days or an end date, not both: typing one clears the other.
+ * If both are set (from an import or an older plan), the end date wins
+ * and the checks say they disagree.
  * after lists the tasks this one waits for, by name or by row number (#3).
+ * Moving, removing or inserting a task rewrites the row numbers in every
+ * after, so each link still points at the same task.
  *
  * Dates are whole days counted from 1970-01-01 (UTC), so time zones and
  * daylight saving never move a task. Saturdays and Sundays are not worked.
@@ -24,6 +29,7 @@
   const MAX_TASKS = 200;
   const MAX_DAYS = 2000;
   const STORAGE_KEY = "avinashba.gantt-chart.v1";
+  const BACKUP_KEY = `${STORAGE_KEY}.backup`;
   const STORAGE_VERSION = 1;
   const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -190,30 +196,94 @@
     return Math.max(0, Math.min(100, Math.round(n)));
   }
 
+  // Adds a task at the end, or at index `at` (Insert below). It takes the
+  // group of the task above it and waits for that task, when it has a name.
   function addTask(plan, at) {
-    const p = normalize(plan);
-    const prev = p.tasks[p.tasks.length - 1];
+    let p = normalize(plan);
+    if (p.tasks.length >= MAX_TASKS) return p;
+    const pos = at === undefined || at === null ? p.tasks.length : Math.max(0, Math.min(p.tasks.length, Math.round(at)));
+    const prev = p.tasks[pos - 1];
     const t = blankTask();
     if (prev) {
       t.group = prev.group;
       if (prev.name) t.after = prev.name;
     }
-    if (p.tasks.length < MAX_TASKS) p.tasks.splice(at === undefined ? p.tasks.length : at, 0, t);
+    if (pos < p.tasks.length) p = relink(p, (k) => (k >= pos ? k + 1 : k)).plan;
+    p.tasks.splice(pos, 0, t);
     return p;
+  }
+
+  // Removes a task. Row-number links to it ("#3") are dropped and listed,
+  // and links to the tasks below it are renumbered.
+  function removeTaskReport(plan, i) {
+    const p = normalize(plan);
+    if (i < 0 || i >= p.tasks.length) return { plan: p, dropped: [] };
+    const out = relink(p, (k) => (k === i ? -1 : k > i ? k - 1 : k));
+    out.plan.tasks.splice(i, 1);
+    out.dropped = out.dropped.filter((d) => d.task !== i).map((d) => ({ ...d, task: d.task > i ? d.task - 1 : d.task }));
+    return out;
   }
 
   function removeTask(plan, i) {
-    const p = normalize(plan);
-    p.tasks.splice(i, 1);
-    return p;
+    return removeTaskReport(plan, i).plan;
   }
 
   function moveTask(plan, i, by) {
-    const p = normalize(plan);
+    let p = normalize(plan);
     const j = i + by;
     if (i < 0 || j < 0 || i >= p.tasks.length || j >= p.tasks.length) return p;
+    p = relink(p, (k) => (k === i ? j : k === j ? i : k)).plan;
     [p.tasks[i], p.tasks[j]] = [p.tasks[j], p.tasks[i]];
     return p;
+  }
+
+  // Rewrites the row numbers in every task's Depends on. map takes an old
+  // row index and gives the new one, or -1 when that task is gone. A number
+  // only counts as a row when it's a row of this plan, as in resolveAfter.
+  // Returns the plan and the links dropped: [{ task, token }] by old index.
+  function relink(plan, map) {
+    const p = normalize(plan);
+    const n = p.tasks.length;
+    const dropped = [];
+    p.tasks.forEach((t, ti) => {
+      const parts = String(t.after || "").split(/[,;]/).map((x) => x.trim()).filter(Boolean);
+      let touched = false;
+      const kept = [];
+      for (const token of parts) {
+        const m = token.match(/^(#|row\s*|task\s*)?(\d+)$/i);
+        const k = m ? Number(m[2]) - 1 : -1;
+        if (!m || k < 0 || k >= n) {
+          kept.push(token);
+          continue;
+        }
+        const to = map(k);
+        if (to === k) kept.push(token);
+        else if (to < 0) {
+          dropped.push({ task: ti, token });
+          touched = true;
+        } else {
+          kept.push(`${m[1] || ""}${to + 1}`);
+          touched = true;
+        }
+      }
+      if (touched) t.after = kept.join(", ");
+    });
+    return { plan: p, dropped };
+  }
+
+  // "Add to the plan": the imported tasks go after the ones there are, with
+  // their row-number links moved down to match. A plan with nothing filled
+  // in yet is replaced, keeping its name.
+  function appendPlan(plan, extra) {
+    const p = normalize(plan);
+    let more = normalize(extra).tasks;
+    if (!p.tasks.some(isUsed)) return { plan: { name: p.name, tasks: more.slice(0, MAX_TASKS) }, added: Math.min(more.length, MAX_TASKS), over: Math.max(0, more.length - MAX_TASKS) };
+    const room = MAX_TASKS - p.tasks.length;
+    const offset = p.tasks.length;
+    more = relink({ tasks: more }, (k) => k + offset).plan.tasks;
+    const added = Math.max(0, Math.min(room, more.length));
+    p.tasks.push(...more.slice(0, added));
+    return { plan: p, added, over: more.length - added };
   }
 
   function taskLabel(plan, i) {
@@ -348,12 +418,16 @@
         if (t.milestone) {
           days = 0;
           if (t.days !== null && t.days > 1) add("info", "milestone-days", i, `${label(i)} is a milestone`, "A milestone is a single moment, so its length was ignored.");
-        } else if (days === null && endGiven !== null) {
+        } else if (endGiven !== null) {
+          // An end date wins over working days: it's the date someone typed.
           const from = given !== null ? nextWorkday(given) : start;
           if (endGiven < from) {
             add("error", "end-before-start", i, `${label(i)} ends before it starts`, `It ends on ${niceDate(endGiven)}, before it starts on ${niceDate(from)}. It was given 1 working day.`);
             days = 1;
-          } else days = Math.max(1, workdaysBetween(from, endGiven));
+          } else {
+            days = Math.max(1, workdaysBetween(from, endGiven));
+            if (t.days !== null && t.days !== days) add("warning", "end-days-disagree", i, `${label(i)}: the end date and working days disagree`, `It has ${count(t.days, "working day")}, but ${niceDate(from)} to ${niceDate(endGiven)} is ${count(days, "working day")}. The end date was used. Clear the one that's wrong.`);
+          }
         } else if (days === null) {
           add("warning", "no-length", i, `${label(i)} has no length`, "Give it a number of working days or an end date. It was given 1 working day.");
           days = 1;
@@ -395,6 +469,18 @@
     const byTask = rows.map((r) => issues.filter((x) => x.task === r.index || (x.tasks && x.tasks.includes(r.index))));
     const totalDays = projectStart !== null ? workdaysBetween(projectStart, projectEnd) : 0;
     return { plan: p, rows, issues, byTask, projectStart, projectEnd, totalDays, criticalPath, counted: placed.length, loops };
+  }
+
+  // The field that fixes a check, so "Go to the task" can put the cursor
+  // there: Depends on for links, Start for dates, Working days for length.
+  const FIX_FIELD = {
+    loop: "after", self: "after", "unknown-dep": "after", "no-start": "start", "early-start": "start", "weekend-start": "start",
+    "no-length": "days", "end-days-disagree": "days", "end-before-start": "end", "no-name": "name", "milestone-days": "milestone",
+  };
+  const FIELD_NAME = { name: "Task", group: "Group", start: "Start", days: "Working days", end: "End date", after: "Depends on", milestone: "Milestone", done: "% done" };
+
+  function fixField(issue) {
+    return (issue && FIX_FIELD[issue.kind]) || "name";
   }
 
   function summaryLine(result) {
@@ -543,7 +629,7 @@
   }
 
   function esc(s) {
-    return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
   }
 
   function clip(s, n) {
@@ -572,6 +658,42 @@
     // A leading =, +, - or @ would run as a formula in a spreadsheet.
     if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
     return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  }
+
+  // "Copy formatted": the plan as a table that keeps its borders and header
+  // row in Word, Outlook, Confluence, Jira and Teams, and as tab-separated
+  // rows that paste into Excel columns. Critical tasks are in bold.
+  const CELL = "border:1px solid #999;padding:4px 8px;text-align:left;vertical-align:top";
+
+  function toHTMLTable(result) {
+    const out = [];
+    if (result.plan.name) out.push(`<h2>${esc(result.plan.name)}</h2>`);
+    if (result.counted) out.push(`<p>${esc(`Starts ${niceDate(result.projectStart)} and ends ${niceDate(result.projectEnd)}: ${count(result.totalDays, "working day")}.`)}</p>`);
+    out.push('<table style="border-collapse:collapse">', `<thead><tr>${COLUMNS.map((c) => `<th style="${CELL};background:#eef2f7">${esc(c)}</th>`).join("")}</tr></thead>`, "<tbody>");
+    for (const r of exportRows(result)) {
+      const crit = r[8] === "Yes";
+      out.push(`<tr>${r.map((v, i) => `<td style="${CELL}${crit && i === 0 ? ";font-weight:bold" : ""}">${esc(v)}</td>`).join("")}</tr>`);
+    }
+    out.push("</tbody>", "</table>");
+    if (result.criticalPath.length) out.push(`<p><strong>Critical path:</strong> ${esc(result.criticalPath.map((i) => result.rows[i].label).join(" → "))}</p>`);
+    return out.join("\n") + "\n";
+  }
+
+  function toTSV(result) {
+    return [COLUMNS, ...exportRows(result)].map((r) => r.map(tsvCell).join("\t")).join("\r\n") + "\r\n";
+  }
+
+  function tsvCell(v) {
+    const s = String(v == null ? "" : v).replace(/[\t\r\n]+/g, " ").trim();
+    return /^[=+\-@]/.test(s) ? `'${s}` : s;
+  }
+
+  // What the Download button saves. The CSV starts with a byte order mark
+  // so Excel reads accents and dashes as UTF-8; the copy in the box doesn't.
+  function exportFile(result, format) {
+    const name = String(result.plan.name || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "gantt-chart";
+    if (format === "md") return { text: toMarkdown(result), type: "text/markdown;charset=utf-8", name: `${name}.md` };
+    return { text: `\uFEFF${toCSV(result)}`, type: "text/csv;charset=utf-8", name: `${name}.csv` };
   }
 
   function toMarkdown(result) {
@@ -675,6 +797,17 @@
         else t[c] = v;
       });
       if (!isUsed(t)) continue;
+      // Working days and an end date: when they agree, the working days are
+      // kept so the task moves as a block; when they don't, both are kept,
+      // the end date is used and the checks say so.
+      if (t.days !== null && t.end && !t.milestone) {
+        const from = parseDate(t.start);
+        if (from !== null) {
+          const span = workdaysBetween(nextWorkday(from), parseDate(t.end));
+          if (span === t.days) t.end = "";
+          else notes.push(`Row ${tasks.length + 1}: the end date and working days disagree (${count(t.days, "working day")}, but the dates span ${count(span, "working day")}). The end date was used.`);
+        } else notes.push(`Row ${tasks.length + 1} has an end date and working days but no start, so the end date was used.`);
+      }
       tasks.push(t);
     }
     if (!tasks.length) return { plan: null, notes: notes.concat("No task rows were found.") };
@@ -743,17 +876,57 @@
     return JSON.stringify(normalize(plan)) === JSON.stringify(normalize(blankPlan()));
   }
 
+  // The saved plan, when there is one that isn't blank.
+  function savedWork(storage) {
+    const saved = loadWork(storage);
+    return saved && !isBlankWork(saved) ? saved : null;
+  }
+
+  // Before a changed sample is saved over it, the saved plan is copied to
+  // BACKUP_KEY. Returns it, or null when there was nothing to keep.
+  function backupWork(storage) {
+    const saved = savedWork(storage);
+    if (!saved) return null;
+    try {
+      storage.setItem(BACKUP_KEY, serializeWork(saved));
+    } catch (e) {
+      // The plan is still on the Undo list in the page.
+    }
+    return saved;
+  }
+
+  // A sample's plan with real dates. Samples give dates as days from the
+  // Monday three weeks before today (startIn, endIn), so the plan is
+  // under way and the today line shows whenever the sample is opened.
+  function sampleStart(today) {
+    const t = typeof today === "number" ? today : todayDay();
+    const d = t - 21;
+    return d - ((weekday(d) + 6) % 7);
+  }
+
+  function samplePlan(sample, today) {
+    const base = sampleStart(today);
+    const p = isObject(sample) && isObject(sample.plan) ? sample.plan : {};
+    const tasks = (Array.isArray(p.tasks) ? p.tasks : []).map((x) => {
+      const t = isObject(x) ? { ...x } : {};
+      if (typeof t.startIn === "number") t.start = isoDate(base + t.startIn);
+      if (typeof t.endIn === "number") t.end = isoDate(base + t.endIn);
+      return t;
+    });
+    return normalize({ ...p, tasks });
+  }
+
   // A #sample=<id> link wins over saved work; then saved work; then the
-  // default sample as a worked example.
-  function startingPoint(hash, storage, samples, defaultId) {
+  // default sample as a worked example. Nothing is saved here.
+  function startingPoint(hash, storage, samples, defaultId, today) {
     const list = Array.isArray(samples) ? samples : [];
     const linked = (String(hash || "").match(/^#sample=([\w-]+)$/) || [])[1];
     const sample = linked && list.find((s) => s.id === linked);
-    if (sample) return { from: "link", plan: normalize(sample.plan), sampleId: sample.id };
+    if (sample) return { from: "link", plan: samplePlan(sample, today), sampleId: sample.id };
     const saved = loadWork(storage);
     if (saved) return { from: isBlankWork(saved) ? "empty" : "saved", plan: saved, sampleId: null };
     const example = list.find((s) => s.id === defaultId);
-    if (example) return { from: "example", plan: normalize(example.plan), sampleId: example.id };
+    if (example) return { from: "example", plan: samplePlan(example, today), sampleId: example.id };
     return { from: "empty", plan: blankPlan(), sampleId: null };
   }
 
@@ -790,12 +963,12 @@
   }
 
   return {
-    MAX_TASKS, STORAGE_KEY, STORAGE_VERSION, COLUMNS, COLORS,
+    MAX_TASKS, STORAGE_KEY, BACKUP_KEY, STORAGE_VERSION, COLUMNS, COLORS, FIELD_NAME,
     dayOf, readDate, parseDate, isoDate, niceDate, shortDate, weekday, isWorkday, nextWorkday, prevWorkday,
     addWorkdays, workdaysBetween, todayDay,
-    blankTask, blankPlan, normalize, readDays, readDone, addTask, removeTask, moveTask, taskLabel, isUsed,
-    resolveAfter, findCycles, schedule, summaryLine, layout, toSVG,
-    toCSV, toMarkdown, parseDelimited, importPlan,
-    openStorage, serializeWork, parseWork, loadWork, saveWork, isBlankWork, startingPoint,
+    blankTask, blankPlan, normalize, readDays, readDone, addTask, removeTask, removeTaskReport, moveTask, relink, appendPlan, taskLabel, isUsed,
+    resolveAfter, findCycles, schedule, fixField, summaryLine, layout, toSVG,
+    toCSV, toMarkdown, toHTMLTable, toTSV, exportFile, parseDelimited, importPlan,
+    openStorage, serializeWork, parseWork, loadWork, saveWork, isBlankWork, savedWork, backupWork, sampleStart, samplePlan, startingPoint,
   };
 });

@@ -7,10 +7,14 @@
  *                                              with blank and repeated names made unique
  *     rows: [ ["C-1001", "Ana Lopez", ...], ... ],  every later record that has a value
  *     rowNumbers: [2, 3, ...],   spreadsheet row of each entry in rows (the header is row 1)
+ *     offsets: [9, 17, ...],     where each entry in rows starts in the text, so the
+ *                                page can take the user to that line
  *     delimiter: "," | ";" | "\t" | "|",
  *     detected: true when the delimiter was guessed rather than chosen,
- *     issues: [ { level: "error" | "warning" | "info", message } ]
+ *     issues: [ { level: "error" | "warning" | "info", message, row, offset } ]
  *   }
+ *   row and offset are set on issues about one row: its spreadsheet row and
+ *   where it starts in the text.
  *   options: { delimiter: "auto" | "," | ";" | "\t" | "|" }   (default "auto")
  *
  * Each row keeps its own length. A row with fewer values than the header has
@@ -24,6 +28,8 @@
  * detectDelimiter(text) returns the most likely delimiter.
  * stringify(rows, { delimiter, bom }) writes rows (arrays of values) as CSV.
  * guardCell(value) protects one value against spreadsheet formula injection.
+ * isExcelFile(name, bytes) spots an Excel workbook, which isn't text and
+ * can't be read here, from its first bytes or its name.
  *
  * Runs in the browser (window.CompareExports) and in Node (require).
  * It makes no network requests.
@@ -60,8 +66,10 @@
   function* parseSteps(input, options = {}) {
     let text = input === undefined || input === null ? "" : String(input);
     // Excel and many Windows tools start UTF-8 files with a byte-order mark.
-    // Left in, it would become part of the first column's name.
-    if (text.charCodeAt(0) === 0xfeff) text = text.slice(1);
+    // Left in, it would become part of the first column's name. Offsets still
+    // count it, so they point into the text as it was given.
+    const base = text.charCodeAt(0) === 0xfeff ? 1 : 0;
+    if (base) text = text.slice(1);
 
     const choice = options.delimiter;
     const detected = !choice || choice === "auto";
@@ -73,17 +81,21 @@
     let width = 0;
     const rows = [];
     const rowNumbers = [];
+    const offsets = [];
+    let headerOffset = 0;
     let rowNumber = 0;
     let emptyRows = 0;
     let shortRows = 0;
+    let firstShort = null;
     let longRows = 0;
-    let firstLong = 0;
-    let unclosedRow = 0;
+    let firstLong = null;
+    let unclosed = null;
     let count = 0;
 
-    for (let row = reader.next(); row !== null; row = reader.next()) {
+    let start = 0;
+    for (let row = reader.next(); row !== null; start = reader.position, row = reader.next()) {
       rowNumber++;
-      if (reader.unclosed && !unclosedRow) unclosedRow = rowNumber;
+      if (reader.unclosed && !unclosed) unclosed = { row: rowNumber, offset: base + start };
 
       // A blank line, or a line of delimiters only (",,,,", which spreadsheets
       // write for empty rows), carries no data. Skip it but keep counting, so
@@ -94,14 +106,18 @@
       } else if (headers === null) {
         headers = row;
         width = row.length;
+        headerOffset = base + start;
       } else {
-        if (row.length < width) shortRows++;
-        else if (row.length > width) {
+        if (row.length < width) {
+          shortRows++;
+          if (!firstShort) firstShort = { row: rowNumber, offset: base + start };
+        } else if (row.length > width) {
           longRows++;
-          if (!firstLong) firstLong = rowNumber;
+          if (!firstLong) firstLong = { row: rowNumber, offset: base + start };
         }
         rows.push(row);
         rowNumbers.push(rowNumber);
+        offsets.push(base + start);
       }
 
       if ((++count & STEP_MASK) === 0) yield reader.position / text.length;
@@ -109,30 +125,30 @@
 
     if (headers === null) {
       issues.push({ level: "info", message: text.trim() ? "There are no values in this text." : "Nothing to read yet." });
-      return { headers: [], rows: [], rowNumbers: [], delimiter, detected, issues };
+      return { headers: [], rows: [], rowNumbers: [], offsets: [], delimiter, detected, issues };
     }
 
     const named = nameHeaders(headers);
     if (named.renamed.length) {
-      issues.push({ level: "info", message: `Some column names were blank or repeated, so they were renamed: ${named.renamed.join(", ")}.` });
+      issues.push({ level: "info", message: `Some column names were blank or repeated, so they were renamed: ${named.renamed.join(", ")}.`, row: 1, offset: headerOffset });
     }
-    if (unclosedRow) {
-      issues.push({ level: "error", message: `A quoted value that starts on row ${unclosedRow} is never closed, so everything after it was read as one value. Look for a missing quote mark.` });
+    if (unclosed) {
+      issues.push({ level: "error", message: `A quoted value that starts on row ${unclosed.row} is never closed, so everything after it was read as one value. Look for a missing quote mark.`, row: unclosed.row, offset: unclosed.offset });
     }
     if (reader.stray) {
-      issues.push({ level: "warning", message: `${plural(reader.stray, "value has", "values have")} text after the closing quote mark (first on row ${reader.firstStrayRow}). The text was kept as part of the value.` });
+      issues.push({ level: "warning", message: `${plural(reader.stray, "value has", "values have")} text after the closing quote mark (first on row ${reader.firstStrayRow}). The text was kept as part of the value.`, row: reader.firstStrayRow, offset: base + reader.firstStrayOffset });
     }
     if (longRows) {
-      issues.push({ level: "warning", message: `${plural(longRows, "row has", "rows have")} more values than there are columns (first on row ${firstLong}). The extra values aren't compared.` });
+      issues.push({ level: "warning", message: `${plural(longRows, "row has", "rows have")} more values than there are columns (first on row ${firstLong.row}). The extra values aren't compared.`, row: firstLong.row, offset: firstLong.offset });
     }
     if (shortRows) {
-      issues.push({ level: "info", message: `${plural(shortRows, "row has", "rows have")} fewer values than there are columns. The missing values count as missing.` });
+      issues.push({ level: "info", message: `${plural(shortRows, "row has", "rows have")} fewer values than there are columns (first on row ${firstShort.row}). The missing values count as missing.`, row: firstShort.row, offset: firstShort.offset });
     }
     if (emptyRows) {
       issues.push({ level: "info", message: `Skipped ${plural(emptyRows, "empty row", "empty rows")}.` });
     }
 
-    return { headers: named.headers, rows, rowNumbers, delimiter, detected, issues };
+    return { headers: named.headers, rows, rowNumbers, offsets, delimiter, detected, issues };
   }
 
   // Reads one record at a time. Kept separate from parseSteps so delimiter
@@ -142,10 +158,12 @@
     const n = text.length;
     let i = 0;
     let records = 0;
+    let recordStart = 0;
     const reader = {
       unclosed: false,
       stray: 0,
       firstStrayRow: 0,
+      firstStrayOffset: 0,
       get position() { return i; },
       next,
     };
@@ -165,6 +183,7 @@
     function next() {
       if (i >= n) return null;
       records++;
+      recordStart = i;
       const row = [];
       for (;;) {
         let value;
@@ -195,7 +214,10 @@
           const end = fieldEnd(i);
           if (end > i) {
             value += text.slice(i, end);
-            if (!reader.stray) reader.firstStrayRow = records;
+            if (!reader.stray) {
+              reader.firstStrayRow = records;
+              reader.firstStrayOffset = recordStart;
+            }
             reader.stray++;
             i = end;
           }
@@ -308,12 +330,31 @@
     }).join(delimiter));
     // The byte-order mark tells Excel the file is UTF-8. Without it, Excel
     // on Windows shows accented letters as garbage.
-    return (options.bom ? "﻿" : "") + lines.join("\r\n") + (lines.length ? "\r\n" : "");
+    return (options.bom ? "\uFEFF" : "") + lines.join("\r\n") + (lines.length ? "\r\n" : "");
   }
+
+  // ---------------------------------------------------------------------------
+  // Excel workbooks
+
+  // An .xlsx file is a zip archive (it starts with PK and bytes 3 and 4); an
+  // old .xls file is an OLE2 compound file. Read as text, either is garbage,
+  // so the page asks for a CSV or a paste instead. bytes is a Uint8Array (or
+  // array) of the file's first bytes; the name catches an empty or cut file.
+  const ZIP = [0x50, 0x4b, 0x03, 0x04];
+  const OLE2 = [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1];
+
+  function isExcelFile(name, bytes) {
+    if (/\.(xlsx|xlsm|xlsb|xls)$/i.test(String(name || "").trim())) return true;
+    const b = bytes || [];
+    const starts = (sig) => b.length >= sig.length && sig.every((x, k) => b[k] === x);
+    return starts(ZIP) || starts(OLE2);
+  }
+
+  const EXCEL_MESSAGE = "This is an Excel file. Save it as CSV, or select the cells in Excel and paste them here.";
 
   function plural(n, one, many) {
     return `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
   }
 
-  return { parse, parseSteps, detectDelimiter, delimiterName, DELIMITERS, stringify, guardCell };
+  return { parse, parseSteps, detectDelimiter, delimiterName, DELIMITERS, stringify, guardCell, isExcelFile, EXCEL_MESSAGE };
 });

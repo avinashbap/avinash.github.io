@@ -198,3 +198,39 @@ test("without samples, the page opens blank", () => {
   assert.deepEqual(start.raw, { ...S.EMPTY });
   assert.equal(S.startState("", memoryStorage(), undefined).source, "empty");
 });
+
+// Samples and links never overwrite saved work: before the first change to
+// one, the saved numbers are copied to a backup key.
+
+test("backupWork copies non-blank saved work to the backup key and returns it", () => {
+  assert.equal(S.BACKUP_KEY, "avinashba.backlog-wait.v1.backup");
+  const storage = memoryStorage({ [S.STORAGE_KEY]: S.serialize(mine) });
+  assert.deepEqual(S.backupWork(storage), mine);
+  assert.deepEqual(S.parseSaved(storage.items.get(S.BACKUP_KEY)), mine);
+  assert.deepEqual(S.loadSaved(storage), mine, "the saved work itself is untouched");
+});
+
+test("backupWork does nothing when there's no saved work or it's blank", () => {
+  const none = memoryStorage();
+  assert.equal(S.backupWork(none), null);
+  assert.ok(!none.items.has(S.BACKUP_KEY));
+  const blank = memoryStorage({ [S.STORAGE_KEY]: S.serialize(S.EMPTY) });
+  assert.equal(S.backupWork(blank), null);
+  assert.ok(!blank.items.has(S.BACKUP_KEY));
+});
+
+test("backupWork never throws when storage is blocked, full or missing", () => {
+  assert.equal(S.backupWork(throwing), null);
+  assert.equal(S.backupWork(null), null);
+  const full = memoryStorage({ [S.STORAGE_KEY]: S.serialize(mine) });
+  full.setItem = () => { throw new Error("full"); };
+  assert.deepEqual(S.backupWork(full), mine, "still returned, so the Undo step keeps it");
+});
+
+test("a sample's numbers aren't saved work: opening one leaves storage alone", () => {
+  const storage = memoryStorage({ [S.STORAGE_KEY]: S.serialize(mine) });
+  const start = S.startState("#sample=sign-off", storage, SAMPLES);
+  assert.equal(start.source, "sample");
+  assert.deepEqual(S.loadSaved(storage), mine);
+  assert.ok(!storage.items.has(S.BACKUP_KEY));
+});

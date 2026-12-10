@@ -7,12 +7,17 @@
  *
  * What's stored, under STORAGE_KEY, is JSON:
  *   { version: 1, work: { ...see src/criteria.js } }
+ * When an example is changed and becomes the work, the work saved before it
+ * is copied to BACKUP_KEY first, in the same form.
  *
  * API
- *   STORAGE_KEY, STORAGE_VERSION
+ *   STORAGE_KEY, STORAGE_VERSION, BACKUP_KEY
  *   openStorage(win)              win.localStorage, or null when it's blocked
  *   serializeWork(work), parseWork(raw), loadWork(storage), saveWork(storage, work)
  *   isBlankWork(work)             true for the empty work Start over leaves
+ *   savedWork(storage)            the saved work when it isn't blank, or null
+ *   keepBackup(storage)           copies non-blank saved work to BACKUP_KEY and
+ *                                 returns it, or null when there's none
  *   sampleWork(sample)            a sample with its scenarios generated
  *   startingPoint(hash, storage, samples, defaultId)
  *       { from: "link" | "saved" | "empty" | "example", work, sampleId }
@@ -27,6 +32,7 @@
 
   const STORAGE_KEY = "avinashba.acceptance-criteria-generator.v1";
   const STORAGE_VERSION = 1;
+  const BACKUP_KEY = `${STORAGE_KEY}.backup`;
 
   function openStorage(win) {
     try {
@@ -87,6 +93,25 @@
     return JSON.stringify(C.normalize(work)) === JSON.stringify(C.blankWork());
   }
 
+  function savedWork(storage) {
+    const work = loadWork(storage);
+    return work && !isBlankWork(work) ? work : null;
+  }
+
+  // Called just before an example becomes the work, so the work it replaces
+  // in storage isn't lost. Returns that work, for Undo, even when storage
+  // won't take the copy.
+  function keepBackup(storage) {
+    const work = savedWork(storage);
+    if (!work) return null;
+    try {
+      storage.setItem(BACKUP_KEY, serializeWork(work));
+    } catch (e) {
+      // Undo can still bring it back while the page is open.
+    }
+    return work;
+  }
+
   function sampleWork(sample) {
     const work = C.normalize({ story: sample.story, rules: sample.rules, scenarios: [] });
     work.scenarios = C.normalize({ scenarios: C.generate(work.story, work.rules) }).scenarios;
@@ -113,5 +138,5 @@
     return x !== null && typeof x === "object" && !Array.isArray(x);
   }
 
-  return { STORAGE_KEY, STORAGE_VERSION, openStorage, serializeWork, parseWork, loadWork, saveWork, isBlankWork, sampleWork, startingPoint };
+  return { STORAGE_KEY, STORAGE_VERSION, BACKUP_KEY, openStorage, serializeWork, parseWork, loadWork, saveWork, isBlankWork, savedWork, keepBackup, sampleWork, startingPoint };
 });

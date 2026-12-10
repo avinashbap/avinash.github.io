@@ -128,7 +128,7 @@ test("feature-shaped goals are spotted", () => {
   assert.equal(P.isFeatureGoal("Wants a dashboard of sales"), true);
   assert.equal(P.isFeatureGoal("An app to rebook"), true);
   assert.equal(P.isFeatureGoal("Email notifications."), true);
-  assert.equal(P.featureWord("A search bar on every page"), "page");
+  assert.equal(P.featureWord("A search bar on every page"), "search bar");
   assert.equal(P.isFeatureGoal("Know when the order will arrive"), false);
   assert.equal(P.isFeatureGoal("Happy customers"), false);
 });
@@ -136,6 +136,70 @@ test("feature-shaped goals are spotted", () => {
 test("feature words match whole words only", () => {
   assert.equal(P.isFeatureGoal("Apply for leave quickly"), false);
   assert.equal(P.isFeatureGoal("Pages of paperwork gone"), false);
+});
+
+test("ordinary goals that mention a report, form, menu or page are not features", () => {
+  for (const g of [
+    "Send the board report on time",
+    "Fill in the expense form only once",
+    "Keep the menu up to date",
+    "Know which page of the contract changed",
+  ]) assert.equal(P.featureWord(g), null, g);
+  assert.equal(kinds(P.setField(full(), 0, "goals", "Send the board report on time\nFill in the expense form only once")).includes("feature-goal"), false);
+});
+
+test("wanting a dashboard is a feature", () => {
+  assert.equal(P.featureWord("wants a dashboard"), "dashboard");
+  assert.equal(kinds(P.setField(full(), 0, "goals", "wants a dashboard")).includes("feature-goal"), true);
+});
+
+test("feature-shaped wording: want/need/have/get, a goal that starts with the feature, a/an + feature", () => {
+  assert.equal(P.featureWord("Needs the new portal"), "portal");
+  assert.equal(P.featureWord("Has a simple mobile app"), "app");
+  assert.equal(P.featureWord("Wants 2 dashboards"), "dashboards");
+  assert.equal(P.featureWord("Wants push notifications"), "notifications");
+  assert.equal(P.featureWord("See sales on a dashboard"), "dashboard");
+  assert.equal(P.featureWord("A button to reorder"), "button");
+  assert.equal(P.featureWord("Wants an export of the orders"), "export");
+  assert.equal(P.featureWord("Get an alert when stock is low"), "alert");
+});
+
+test("everyday verbs and words like ai, filter, alert and export don't fire on their own", () => {
+  for (const g of [
+    "Export orders to the accountant",
+    "Filter out spam before lunch",
+    "Get the export done by Friday",
+    "Alert the team when a delivery is late",
+    "Said the AI hype is overdone",
+    "Book in under a minute without an app",
+    "Keep the dashboard tidy",
+    "Have the right tools for the job",
+  ]) assert.equal(P.featureWord(g), null, g);
+});
+
+test("each issue names the field at fault, and the line for a list item", () => {
+  let s = P.setField(full(), 0, "goals", "Know today's pickups by 9 a.m.\nWants a dashboard");
+  s = P.setField(s, 0, "thinks", "");
+  s = P.setField(s, 0, "frustrations", "Pickups arrive late\nPrinter jams");
+  s = P.setField(s, 0, "basedOn", "");
+  const r = P.check(s);
+  const by = (kind) => r.issues.find((x) => x.kind === kind);
+  assert.equal(by("feature-goal").field, "goals");
+  assert.equal(by("feature-goal").line, 1);
+  assert.equal(by("empty-quadrant").field, "thinks");
+  assert.equal(by("unmatched-frustration").field, "frustrations");
+  assert.equal(by("unmatched-frustration").line, 1);
+  assert.equal(by("no-evidence").field, "basedOn");
+  assert.equal(by("no-evidence").line, -1);
+  assert.equal(P.check(P.setField(full(), 0, "label", "")).issues[0].field, "label");
+  for (const x of P.check(P.blankSet()).issues) assert.ok(P.TITLES[x.field], x.kind);
+});
+
+test("lineRange finds a line in text typed one item per line", () => {
+  assert.deepEqual(P.lineRange("ab\ncd\nef", 0), [0, 2]);
+  assert.deepEqual(P.lineRange("ab\ncd\nef", 2), [6, 8]);
+  assert.deepEqual(P.lineRange("ab", 5), [0, 0]);
+  assert.deepEqual(P.lineRange("", -1), [0, 0]);
 });
 
 test("matchingGoal finds a shared word in goals or gains", () => {
@@ -275,6 +339,46 @@ test("CSV of an unnamed persona uses its number", () => {
   assert.match(P.toCSV(s), /Persona 1,Goals,x/);
 });
 
+test("escapeHTML escapes the five special characters", () => {
+  assert.equal(P.escapeHTML(`<b>"Tom" & 'Jo'</b>`), "&lt;b&gt;&quot;Tom&quot; &amp; &#39;Jo&#39;&lt;/b&gt;");
+  assert.equal(P.escapeHTML(null), "");
+});
+
+test("toHTML has headings, lists and a bordered empathy map table", () => {
+  const html = P.toHTML(full());
+  assert.match(html, /^<h1>Test set<\/h1>/);
+  assert.match(html, /<h2>Busy store manager<\/h2>/);
+  assert.match(html, /<p><strong>Based on:<\/strong> 6 interviews<\/p>/);
+  assert.match(html, /<blockquote><p>“No time\.”<\/p><\/blockquote>/);
+  assert.match(html, /<h3>Goals<\/h3>\n<ul><li>Know today&#39;s pickups by 9 a\.m\.<\/li><\/ul>/);
+  assert.match(html, /<table style="border-collapse:collapse">/);
+  assert.match(html, /<th style="[^"]*border:1px solid[^"]*">Says<\/th><th[^>]*>Thinks<\/th>/);
+  assert.match(html, /<td style="[^"]*">Surprises<\/td><td style="[^"]*">Calm mornings<\/td>/);
+  assert.equal((html.match(/<tr>/g) || []).length, 6);
+});
+
+test("toHTML escapes everything the user typed", () => {
+  const s = P.normalize({ name: "<script>alert(1)</script>", personas: [{ label: "A & B", role: '"Boss"', goals: ["<img src=x onerror=alert(1)>"], says: ["x < y"] }] });
+  const html = P.toHTML(s);
+  assert.doesNotMatch(html, /<script|<img/);
+  assert.match(html, /&lt;script&gt;/);
+  assert.match(html, /<h2>A &amp; B<\/h2>/);
+  assert.match(html, /&quot;Boss&quot;/);
+  assert.match(html, />x &lt; y</);
+  assert.match(html, /<em>not recorded yet<\/em>/);
+  assert.match(html, /<em>none yet<\/em>/);
+});
+
+test("toPlainText reads cleanly, with no Markdown marks", () => {
+  const t = P.toPlainText(full());
+  assert.match(t, /^Test set\n\nBusy store manager\nRole: Runs a store\n/);
+  assert.match(t, /Goals\n- Know today's pickups by 9 a\.m\./);
+  assert.match(t, /Empathy map\nSays: Who is on the desk\?\nThinks:/);
+  assert.match(P.toPlainText(P.blankSet()), /Says: none yet/);
+  assert.doesNotMatch(t, /\*\*|\||###/);
+  assert.ok(t.endsWith("\n"));
+});
+
 test("every sample is valid and generic", () => {
   assert.ok(SAMPLES.length >= 2);
   const ids = new Set();
@@ -308,4 +412,35 @@ test("samples export without errors", () => {
     assert.ok(P.toMarkdown(s.set).length > 100);
     assert.ok(P.toCSV(s.set).split("\r\n").length > 10);
   }
+});
+
+// ---------------------------------------------------------------------------
+// The page
+
+const fs = require("node:fs");
+const path = require("node:path");
+const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
+const app = fs.readFileSync(path.join(__dirname, "..", "src", "app.js"), "utf8");
+
+test("the page keeps the strict policy and has no inline scripts or styles", () => {
+  assert.match(html, /default-src 'none'; script-src 'self'; style-src 'self'/);
+  assert.doesNotMatch(html, /<script(?![^>]*(src=|application\/ld\+json))/);
+  assert.doesNotMatch(html, /\sstyle="|<style/);
+  assert.doesNotMatch(app, /\.innerHTML|insertAdjacentHTML|fetch\(|XMLHttpRequest/);
+});
+
+test("the page has Undo, Back to my work and Copy formatted", () => {
+  assert.match(html, /<div class="toolbar top-tools"[\s\S]*?<button type="button" id="undo" disabled>Undo<\/button>\s*<\/div>/);
+  assert.match(html, /<button type="button" id="state-note-back" hidden>Back to my work<\/button>\s*<button type="button" id="state-note-reset">/);
+  assert.match(html, /id="copy">Copy<\/button>\s*<button type="button" id="copy-formatted">Copy formatted<\/button>/);
+});
+
+test("the CSV download starts with a byte order mark and says it's UTF-8", () => {
+  assert.match(app, /"\\uFEFF" \+ \$\("export"\)\.value/);
+  assert.match(app, /type: "text\/csv;charset=utf-8"/);
+});
+
+test("removing a persona can be undone and says so", () => {
+  assert.match(app, /record\(`removing \$\{name\}`\)/);
+  assert.match(app, /`Removed \$\{name\}\. Undo brings it back\.`/);
 });

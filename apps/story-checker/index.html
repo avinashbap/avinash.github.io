@@ -57,7 +57,7 @@
     <ol class="how-to" aria-label="How to use it">
       <li><strong>Paste your stories.</strong> One or more, each with its acceptance criteria, or press Open a file.</li>
       <li><strong>Read the findings.</strong> Each story gets a verdict, and each finding says what to try instead.</li>
-      <li><strong>Copy the report.</strong> Press Copy report, then paste it into a ticket, a wiki or a chat.</li>
+      <li><strong>Copy the report.</strong> Press Copy report for Markdown, or Copy formatted for Word, Outlook, Confluence, Jira or Teams.</li>
     </ol>
     <p class="privacy" id="privacy">
       <strong>Your data stays on your computer.</strong>
@@ -71,6 +71,7 @@
   <div class="state-note" id="state-note" role="status">
     <p id="state-note-text">This is an example, so you can see how it works. Start over to clear it and use your own.</p>
     <button type="button" id="state-note-reset">Start over</button>
+    <button type="button" id="state-note-back" hidden>Back to my work</button>
   </div>
   <section class="input" aria-labelledby="input-title">
     <h2 id="input-title" class="visually-hidden">Your stories</h2>
@@ -82,11 +83,13 @@
         <option value="">Try a sample…</option>
       </select>
       <button type="button" id="start-over">Start over</button>
+      <button type="button" id="undo" disabled>Undo</button>
+      <span id="tool-status" class="status tool-status" aria-live="polite"></span>
     </div>
     <label for="stories" class="field-label">User stories and acceptance criteria</label>
     <p id="hint" class="hint">
-      Start each story with "As a …". Put a blank line before the next story, or a line of three dashes (---).
-      A title just above "As a" is fine. Criteria can be bullets, numbered lines or Given/When/Then.
+      Start each story with "As a …", an issue key such as PROJ-12, or "Story:". Put a blank line before the next story,
+      or a line of three dashes (---). A title just above "As a" is fine. Criteria can be bullets, numbered lines or Given/When/Then.
     </p>
     <textarea id="stories" spellcheck="true" autocomplete="off" aria-describedby="hint status"
       placeholder="As a returning shopper, I want to save an item for later so that I can buy it another time.&#10;&#10;Acceptance criteria:&#10;- …"></textarea>
@@ -98,6 +101,7 @@
       <h2 id="results-title">Results</h2>
       <div class="actions">
         <button type="button" id="copy">Copy report</button>
+        <button type="button" id="copy-formatted">Copy formatted</button>
         <button type="button" id="download">Download report (.md)</button>
         <span id="report-status" class="status" aria-live="polite"></span>
       </div>

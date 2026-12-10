@@ -440,3 +440,10 @@ test("titles sit above the diagram, centered", () => {
   assert.ok(L.title.box.y + L.title.box.h < top);
   assert.ok(Math.abs(L.title.box.x + L.title.box.w / 2 - L.width / 2) < L.width * 0.25);
 });
+
+test("par, critical and break draw as frames, and numbered messages keep their number", () => {
+  const L = draw("autonumber\npar one\nA -> B: x\nand two\nA -> C: y\nend\ncritical c\nB -> C: z\noption o\nC -> A: w\nend\nbreak b\nA -> A: v\nend");
+  assert.deepEqual(L.frames.map((f) => [f.type, f.conditions.length, f.dividers.length]), [["par", 2, 1], ["critical", 2, 1], ["break", 1, 0]]);
+  assert.equal(L.messages[0].label.lines[0].text, "1. x");
+  assertInside(L);
+});

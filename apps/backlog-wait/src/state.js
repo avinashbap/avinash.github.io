@@ -36,6 +36,13 @@
  *                         wins, then saved work, then the example. source is
  *                         "link", "sample", "saved", "example" or "empty";
  *                         note is "example", "restored" or null.
+ *   BACKUP_KEY, backupWork(storage)
+ *                         copies non-blank saved work to BACKUP_KEY and
+ *                         returns it, before a sample or link replaces it
+ *   convertPeriod(raw, periodId)
+ *                         { raw, changes, from, to, unknown }: the form with a
+ *                         new period and its rates converted to keep their
+ *                         meaning (10 a week becomes 20 a sprint)
  *
  * Runs in the browser (window.BacklogWait) and in Node (require).
  */
@@ -68,6 +75,8 @@
   // The sample a first visit opens with, so there are results straight away.
   const DEFAULT_SAMPLE = "sign-off";
   const STORAGE_KEY = "avinashba.backlog-wait.v1";
+  // Saved work from before a sample or a link became the user's work.
+  const BACKUP_KEY = `${STORAGE_KEY}.backup`;
   const STORAGE_VERSION = 1;
 
   // Short keys keep shared links readable.
@@ -280,6 +289,70 @@
     return { source: "empty", raw: { ...EMPTY }, note: null };
   }
 
+  // Copies non-blank saved work to the backup key, so a sample or a link that
+  // becomes someone's work never loses what they had saved before. Returns
+  // that saved work, or null when there's none. Never throws.
+  function backupWork(storage) {
+    const saved = loadSaved(storage);
+    if (!saved || isBlank(saved)) return null;
+    try {
+      storage.setItem(BACKUP_KEY, serialize(saved));
+    } catch (err) {
+      /* the Undo step still has it */
+    }
+    return saved;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Changing the period
+
+  // Days in the period the form describes, or null while custom days aren't
+  // a whole number from 1 to 366.
+  function periodDays(periodId, daysText) {
+    if (periodId !== "custom") return Q.period(PERIOD_IDS.includes(periodId) ? periodId : "week").days;
+    const n = parseNumber(daysText).value;
+    return Number.isInteger(n) && n >= 1 && n <= 366 ? n : null;
+  }
+
+  // The rates are "per period", so a new period changes what they mean: 10
+  // finished a week is 20 finished a two-week sprint. Returns the form with
+  // the new period and the rates converted to keep their meaning:
+  //   { raw, changes: [{ field, from, to }], from: period, to: period, unknown }
+  // A switch to custom days with no days set yet starts from the old
+  // period's length (7, 14 or 30 days). unknown is true when there were rates
+  // but the old or new length isn't known, so nothing could be converted.
+  function convertPeriod(input, toId) {
+    const raw = { ...EMPTY, ...input };
+    const to = PERIOD_IDS.includes(toId) ? toId : "week";
+    const out = { ...raw, period: to };
+    const fromDays = periodDays(raw.period, raw.days);
+    if (to === "custom" && periodDays("custom", out.days) === null && fromDays !== null) out.days = String(Math.round(fromDays));
+    const toDays = periodDays(to, out.days);
+    const words = (id, days) => (id === "custom" && days === null ? null : Q.period(id, days));
+    const result = { raw: out, changes: [], from: words(raw.period, fromDays), to: words(to, toDays), unknown: false };
+    const rates = ["finished", "arrivals"].filter((f) => parseNumber(raw[f]).value !== undefined);
+    if (!rates.length || fromDays === toDays) return result;
+    if (fromDays === null || toDays === null) {
+      result.unknown = true;
+      return result;
+    }
+    for (const f of rates) {
+      const value = parseNumber(raw[f]).value;
+      const next = roundRate((value * toDays) / fromDays);
+      out[f] = next;
+      result.changes.push({ field: f, from: String(raw[f]).trim(), to: next });
+    }
+    return result;
+  }
+
+  // Two decimal places are plenty for an average, and keep a round trip
+  // (week to month and back) on the number that was typed.
+  function roundRate(n) {
+    const r = Math.round(n * 100) / 100;
+    if (r === 0 && n > 0) return String(Number(n.toPrecision(2)));
+    return String(r);
+  }
+
   // ---------------------------------------------------------------------------
 
   // Returns the number, or null with a message in errors. rules.blank is the
@@ -319,6 +392,7 @@
 
   return {
     DEFAULT_NAME, DEFAULTS, LIMIT, parseNumber, validate, toHash, fromHash,
-    STORAGE_KEY, EMPTY, DEFAULT_SAMPLE, serialize, parseSaved, loadSaved, save, isBlank, startState,
+    STORAGE_KEY, BACKUP_KEY, EMPTY, DEFAULT_SAMPLE, serialize, parseSaved, loadSaved, save, isBlank, startState, backupWork,
+    periodDays, convertPeriod,
   };
 });

@@ -10,7 +10,9 @@
  *
  * Every change is saved in this browser's own storage shortly after it's
  * made. A first visit opens a sample as a worked example, which isn't saved
- * until it's changed.
+ * until it's changed. A sample never replaces saved work by itself: the
+ * first change to a sample copies the saved work to a backup key and keeps
+ * it as an Undo step. Undo also brings back anything removed or cleared.
  */
 (function () {
   "use strict";
@@ -24,12 +26,16 @@
     example: "This is an example, so you can see how it works. Start over to clear it and use your own.",
     saved: "Your work from last time is back. It's saved only in this browser, on this computer.",
   };
+  const ADOPT = "This example is now your work. Your earlier work is kept: Undo brings it back.";
 
   // The plan as typed. Numbers are kept as typed (strings) so a half-typed
   // value isn't rewritten under the cursor; C.normalize reads them.
   let plan = C.blankPlan();
   let saveTimer = null;
   let statusTimer = null;
+  let showingSample = false;   // an untouched sample is on screen; it isn't saved until it's changed
+  let holdStatus = false;      // keeps the "This example is now your work" message for the rest of this event
+  const undoStack = [];        // { label, json, sample }
   const storage = C.openStorage(window);
 
   // ---------------------------------------------------------------------------
@@ -37,28 +43,64 @@
 
   for (const s of C.SAMPLES) $("sample").append(h("option", { value: s.id }, s.label));
 
+  // A sample is named in the address (#sample=<id>) and isn't saved, so the
+  // plan saved in this browser stays as it was until the sample is changed.
   $("sample").addEventListener("change", (e) => {
     const s = C.SAMPLES.find((x) => x.id === e.target.value);
     e.target.value = "";
     if (!s) return;
     flushSave();
-    hideNote();
+    const had = showingSample || !C.isBlankWork(plan);
+    if (had) record(`loading the ${s.label.toLowerCase()} sample`);
     load(s.plan);
+    showingSample = true;
     history.replaceState(null, "", `#sample=${s.id}`);
-    say(`Loaded the sample “${s.label}”. It's made up. Your own plan comes back if you reload without the sample link.`);
+    showSampleNote();
+    say(`Loaded the sample “${s.label}”. It's made up.${had ? " Undo brings back what you had." : ""}`);
   });
 
   $("start-over").addEventListener("click", startOver);
   $("state-note-reset").addEventListener("click", startOver);
 
+  // Back to an empty plan, saved at once, so a reload shows the empty plan
+  // and not the example. Undo brings the old plan back while the tab is open.
   function startOver() {
+    const had = showingSample || !C.isBlankWork(plan);
+    if (had) record("starting over");
+    adoptSample();
     load(C.blankPlan());
     history.replaceState(null, "", location.pathname + location.search);
     hideNote();
     saveNow();
-    say("Started over with an empty plan for one person.");
+    say(`Started over with an empty plan for one person.${had ? " Undo brings back the old one." : ""}`);
     $("name").focus();
   }
+
+  $("state-note-back").addEventListener("click", () => {
+    const saved = C.loadWork(storage);
+    if (!saved) return;
+    showingSample = false;
+    load(saved);
+    history.replaceState(null, "", location.pathname + location.search);
+    hideNote();
+    say("Back to your work.");
+    $("name").focus();
+  });
+
+  $("undo").addEventListener("click", () => {
+    const last = undoStack.pop();
+    $("undo").disabled = !undoStack.length;
+    if (!last) return;
+    showingSample = false;
+    load(JSON.parse(last.json));
+    if (last.sample) {
+      clearTimeout(saveTimer);
+      saveTimer = null;
+      showingSample = true;
+      showSampleNote();
+    } else changed();
+    say(`Undid ${last.label}.`);
+  });
 
   // ---------------------------------------------------------------------------
   // Sprint fields
@@ -84,9 +126,9 @@
   const MEMBER_FIELDS = [
     { key: "name", label: "Name", type: "text" },
     { key: "role", label: "Role", type: "text" },
-    { key: "availability", label: "Availability %", type: "number", min: 0, max: 100, step: 5 },
-    { key: "daysOff", label: "Days off", type: "number", min: 0, max: 60, step: 0.5 },
-    { key: "hoursPerDay", label: "Hours per day", type: "number", min: 0, max: 24, step: 0.5 },
+    { key: "availability", label: "Availability %", type: "number" },
+    { key: "daysOff", label: "Days off", type: "number" },
+    { key: "hoursPerDay", label: "Hours per day", type: "number" },
   ];
 
   $("add-member").addEventListener("click", () => {
@@ -102,8 +144,11 @@
     const rows = plan.members.map((m, i) => {
       const label = m.name || `Person ${i + 1}`;
       const cells = MEMBER_FIELDS.map((f) => {
-        const attrs = { type: f.type, class: f.key === "name" ? "member-name" : f.type === "number" ? "num-input" : null, autocomplete: "off", "aria-label": `${f.label} for ${label}` };
-        if (f.type === "number") Object.assign(attrs, { min: f.min, max: f.max, step: f.step, inputmode: "decimal" });
+        // Numbers are typed as text, so "80%" and "1,5" can be read and a
+        // blank or odd value can be pointed out next to the field.
+        const id = `member-${i}-${f.key}`;
+        const attrs = { type: "text", id, class: f.key === "name" ? "member-name" : f.type === "number" ? "num-input" : null, autocomplete: "off", "aria-label": `${f.label} for ${label}` };
+        if (f.type === "number") Object.assign(attrs, { inputmode: "decimal", "aria-describedby": `${id}-note` });
         if (f.key === "name") attrs.placeholder = "Name";
         if (f.key === "role") attrs.placeholder = "For example: Developer";
         const input = h("input", attrs);
@@ -112,7 +157,8 @@
           plan.members[i][f.key] = input.value;
           edited();
         });
-        return h(f.key === "name" ? "th" : "td", f.key === "name" ? { scope: "row" } : { class: f.type === "number" ? "num" : null }, input);
+        const note = f.type === "number" ? h("span", { class: "field-note", id: `${id}-note`, hidden: "" }) : null;
+        return h(f.key === "name" ? "th" : "td", f.key === "name" ? { scope: "row" } : { class: f.type === "number" ? "num" : null }, input, note);
       });
       const actions = h("div", { class: "row-actions" },
         button("↑", { "aria-label": `↑ Move ${label} up`, title: "Move up", "data-act": "up", "data-i": i }, i === 0),
@@ -131,6 +177,7 @@
     const name = plan.members[i].name || `Person ${i + 1}`;
     const kind = act.dataset.act;
     if (kind === "del") {
+      record(`removing ${name}`);
       plan.members.splice(i, 1);
     } else {
       const j = i + (kind === "up" ? -1 : 1);
@@ -139,7 +186,7 @@
     renderTeam();
     edited();
     if (kind === "del") {
-      say(`Removed ${name}.`);
+      say(`Removed ${name}. Undo brings it back.`);
       $("add-member").focus();
     } else {
       const again = document.querySelector(`#team-body button[data-act="${kind}"][data-i="${i + (kind === "up" ? -1 : 1)}"]`);
@@ -162,20 +209,21 @@
   function renderStories() {
     const rows = plan.stories.map((s, i) => {
       const label = s.name || `Story ${i + 1}`;
-      const name = h("input", { type: "text", class: "story-name", autocomplete: "off", "aria-label": `Story ${i + 1} name`, placeholder: "Name this story" });
+      const name = h("input", { type: "text", id: `story-${i}-name`, class: "story-name", autocomplete: "off", "aria-label": `Story ${i + 1} name`, placeholder: "Name this story" });
       name.value = s.name;
       name.addEventListener("input", () => {
         plan.stories[i].name = name.value;
         edited();
       });
-      const points = h("input", { type: "number", class: "num-input", min: 0, step: 1, inputmode: "decimal", autocomplete: "off", "aria-label": `Points for ${label}` });
+      const points = h("input", { type: "text", id: `story-${i}-points`, class: "num-input", inputmode: "decimal", autocomplete: "off", "aria-label": `Points for ${label}`, "aria-describedby": `story-${i}-points-note` });
       points.value = s.points;
       points.addEventListener("input", () => {
         plan.stories[i].points = points.value;
         edited();
       });
       const remove = button("×", { "aria-label": `× Remove ${label}`, title: "Remove this story", class: "delete", "data-i": i });
-      return h("tr", null, h("th", { scope: "row" }, name), h("td", { class: "num" }, points), h("td", null, h("div", { class: "row-actions" }, remove)));
+      const note = h("span", { class: "field-note", id: `story-${i}-points-note`, hidden: "" });
+      return h("tr", null, h("th", { scope: "row" }, name), h("td", { class: "num" }, points, note), h("td", null, h("div", { class: "row-actions" }, remove)));
     });
     $("stories-body").replaceChildren(...rows);
     if (!rows.length) $("stories-body").append(h("tr", null, h("td", { colspan: "3", class: "empty" }, "No stories yet. Add the ones you plan to take on, to compare with the forecast.")));
@@ -187,10 +235,11 @@
     if (!b) return;
     const i = Number(b.dataset.i);
     const name = plan.stories[i].name || `Story ${i + 1}`;
+    record(`removing ${name}`);
     plan.stories.splice(i, 1);
     renderStories();
     edited();
-    say(`Removed ${name}.`);
+    say(`Removed ${name}. Undo brings it back.`);
     $("add-story").focus();
   });
 
@@ -221,9 +270,29 @@
     ];
     $("figures").replaceChildren(...figures.map(([k, v]) => h("div", { class: "figure" }, h("dt", null, k), h("dd", null, v))));
 
+    markNotes(r.notes);
     renderPeople(r);
     renderWarnings(r);
     renderExport();
+  }
+
+  // A short note next to each field whose number isn't the one typed, such
+  // as "Blank, so using 10", and an outline on the field.
+  function markNotes(notes) {
+    document.querySelectorAll(".field-note").forEach((el) => {
+      el.textContent = "";
+      el.hidden = true;
+    });
+    document.querySelectorAll("main input.is-odd").forEach((el) => el.classList.remove("is-odd"));
+    for (const n of notes) {
+      const note = $(`${n.id}-note`);
+      if (note) {
+        note.textContent = n.hint;
+        note.hidden = false;
+      }
+      const input = $(n.id);
+      if (input) input.classList.add("is-odd");
+    }
   }
 
   // A table with a bar for each person; the numbers are the text equivalent.
@@ -266,8 +335,19 @@
     box.replaceChildren(h("ul", { class: "issues" }, ...r.warnings.map((x) =>
       h("li", { class: `issue issue--${x.level}` },
         h("p", { class: "issue__title" }, h("span", { class: "issue__level" }, `${LEVEL[x.level]}: `), x.title),
-        h("p", { class: "issue__text" }, x.text)))));
+        h("p", { class: "issue__text" }, x.text),
+        x.fix && $(x.fix.id) ? h("p", { class: "issue__actions" }, button(`Go to ${x.fix.label}`, { class: "go-to", "data-go": x.fix.id })) : null))));
   }
+
+  // "Go to …" scrolls to the field at fault and puts the cursor in it.
+  $("warnings").addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-go]");
+    const el = b && $(b.dataset.go);
+    if (!el) return;
+    el.scrollIntoView({ block: "center" });
+    el.focus({ preventScroll: true });
+    if (el.select) el.select();
+  });
 
   function renderExport() {
     $("export").value = $("format").value === "md" ? C.toMarkdown(plan) : C.toCSV(plan);
@@ -275,22 +355,58 @@
 
   $("format").addEventListener("change", renderExport);
 
-  $("copy").addEventListener("click", () => {
-    const text = $("export").value;
-    const done = () => say("Copied.", "ok");
-    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, () => fallbackCopy(done));
-    else fallbackCopy(done);
+  $("copy").addEventListener("click", (e) => {
+    const btn = e.currentTarget;
+    copyText($("export").value, () => {
+      flash(btn);
+      say("Copied.", "ok");
+    });
   });
 
-  function fallbackCopy(done) {
-    $("export").select();
+  // HTML and tab-separated text together, so Word, Outlook, Confluence, Jira
+  // and Teams get tables and Excel gets columns.
+  $("copy-formatted").addEventListener("click", (e) => copyFormatted(e.currentTarget, C.toHTML(plan), C.toTSV(plan)));
+
+  function copyFormatted(btn, html, text) {
+    const plain = () => copyText(text, () => {
+      flash(btn);
+      say("Copied as plain text; your browser can't copy formatting.");
+    });
+    if (!(window.ClipboardItem && navigator.clipboard && navigator.clipboard.write)) return plain();
+    const item = new ClipboardItem({ "text/html": new Blob([html], { type: "text/html" }), "text/plain": new Blob([text], { type: "text/plain" }) });
+    navigator.clipboard.write([item]).then(() => {
+      flash(btn);
+      say("Copied with formatting. Paste it into Word, Outlook, Confluence, Jira or Teams.", "ok");
+    }, plain);
+  }
+
+  function copyText(text, done) {
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, () => fallbackCopy(text, done));
+    else fallbackCopy(text, done);
+  }
+
+  function fallbackCopy(text, done) {
+    const area = h("textarea", { class: "visually-hidden" });
+    area.value = text;
+    document.body.append(area);
+    area.select();
     document.execCommand("copy");
+    area.remove();
     done();
+  }
+
+  // The button says "Copied" for 2 seconds.
+  function flash(btn) {
+    if (!btn.dataset.label) btn.dataset.label = btn.textContent;
+    btn.textContent = "Copied";
+    clearTimeout(Number(btn.dataset.timer));
+    btn.dataset.timer = String(setTimeout(() => (btn.textContent = btn.dataset.label), 2000));
   }
 
   $("download").addEventListener("click", () => {
     const md = $("format").value === "md";
-    const blob = new Blob([$("export").value], { type: md ? "text/markdown" : "text/csv" });
+    // The CSV starts with a byte order mark, so Excel reads it as UTF-8.
+    const blob = md ? new Blob([$("export").value], { type: "text/markdown" }) : new Blob(["\uFEFF" + $("export").value], { type: "text/csv;charset=utf-8" });
     const a = h("a", { href: URL.createObjectURL(blob), download: `${slug(C.normalize(plan).name) || "sprint-capacity"}.${md ? "md" : "csv"}` });
     document.body.append(a);
     a.click();
@@ -321,11 +437,41 @@
     changed();
   }
 
+  // The plan has been changed by the user: a sample becomes their work, the
+  // note goes, a sample link leaves the address (it would win over the saved
+  // plan on reload) and the change is saved shortly.
   function changed() {
+    adoptSample();
     hideNote();
     if (/^#sample=/.test(location.hash)) history.replaceState(null, "", location.pathname + location.search);
     clearTimeout(saveTimer);
     saveTimer = setTimeout(saveNow, SAVE_DELAY);
+  }
+
+  // The first change to a sample makes it the user's work. The plan saved
+  // before goes to the backup key and onto the undo list, and the status
+  // line says so.
+  function adoptSample() {
+    if (!showingSample) return;
+    showingSample = false;
+    const earlier = C.backupWork(storage);
+    if (!earlier) return;
+    pushUndo("your changes to the example", JSON.stringify(earlier), false);
+    say(ADOPT);
+    holdStatus = true;
+    setTimeout(() => (holdStatus = false), 0);
+  }
+
+  function pushUndo(label, json, sample) {
+    undoStack.push({ label, json, sample: Boolean(sample) });
+    if (undoStack.length > 100) undoStack.shift();
+    $("undo").disabled = false;
+  }
+
+  // Called just before a change made with a button, so Undo can go back to
+  // the plan as it is now.
+  function record(label) {
+    pushUndo(label, JSON.stringify(plan), showingSample);
   }
 
   function saveNow() {
@@ -342,7 +488,16 @@
 
   function showNote(text) {
     $("state-note-text").textContent = text;
+    $("state-note-back").hidden = true;
     $("state-note").hidden = false;
+  }
+
+  // The example note, with "Back to my work" when there's saved work to go
+  // back to.
+  function showSampleNote() {
+    showNote(NOTE.example);
+    const saved = C.loadWork(storage);
+    $("state-note-back").hidden = !(saved && !C.isBlankWork(saved));
   }
 
   function hideNote() {
@@ -350,6 +505,7 @@
   }
 
   function say(message, tone) {
+    if (holdStatus) return;
     const status = $("status");
     status.className = `status${tone === "warn" ? " status--warn" : tone === "ok" ? " status--ok" : ""}`;
     status.textContent = message;
@@ -383,6 +539,8 @@
   hideNote();
   const start = C.startingPoint(location.hash, storage, C.SAMPLES, DEFAULT_SAMPLE);
   load(start.plan);
-  if (start.from === "example") showNote(NOTE.example);
-  else if (start.from === "saved") showNote(NOTE.saved);
+  if (start.from === "example" || start.from === "link") {
+    showingSample = true;
+    showSampleNote();
+  } else if (start.from === "saved") showNote(NOTE.saved);
 })();

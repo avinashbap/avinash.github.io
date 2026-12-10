@@ -10,7 +10,9 @@ A RACI chart lists tasks or decisions down the side and roles across the top. Ea
 - **Roles with no R or A** anywhere, which may not need to be on the chart.
 - **Busy roles** that are A on more than 4 tasks and may become a bottleneck.
 - **Each role at a glance**: how many R, A, C and I each role has.
-- **Exports** you can copy or download: CSV for Excel and a Markdown table. Print gives a clean page with just the chart and the checks.
+- **Exports** you can copy or download: CSV for Excel and a Markdown table. **Copy formatted** puts the chart on the clipboard as a table with the letters in colour, for Word, Outlook, Confluence, Jira or Teams, and as tab-separated text, so a paste into Excel fills the columns. Print gives a clean page with just the chart and the checks.
+- **Checks take you to the fix**: each one has a button that goes to the cell, task or role to change.
+- **Undo** brings back anything removed, replaced, imported over or cleared with Start over, while the tab is open.
 
 Click a cell to go through R, A, C, I and blank (Shift-click goes back). With the keyboard, Tab into the grid, move with the arrow keys, type R, A, C or I, and press Delete to clear a cell. You can paste a chart from a spreadsheet: roles in the first row, one task per row below.
 
@@ -29,7 +31,7 @@ RACI Chart Maker is one static web page with no server behind it. Your chart sta
 - Offline: download the repository (Code, then Download ZIP) and open `apps/raci-chart/index.html`.
 - The first time you open it, it shows the `feature-release` sample as a worked example. Press Start over to clear it and make your own.
 - After that, it opens with the chart you were working on, saved in this browser under the key `avinashba.raci-chart.v1`.
-- Link straight to a sample with `#sample=<id>`, for example `index.html#sample=monthly-reporting`. A sample link wins over saved work and leaves it alone until you change the sample. The ids are `feature-release` and `monthly-reporting`, defined in [`src/samples.js`](src/samples.js).
+- Link straight to a sample with `#sample=<id>`, for example `index.html#sample=monthly-reporting`. A sample link wins over saved work and leaves it alone: a sample is never saved by itself, and "Back to my work" in the example note brings your chart back. When you change a sample it becomes your chart, and the chart you had is copied to `avinashba.raci-chart.v1.backup` first, so Undo can bring it back. The ids are `feature-release` and `monthly-reporting`, defined in [`src/samples.js`](src/samples.js).
 
 ## Develop
 

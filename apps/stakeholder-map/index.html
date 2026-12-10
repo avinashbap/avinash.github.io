@@ -56,8 +56,8 @@
     <p class="lede">List the people your work affects, rate their influence and interest, and get a power/interest grid with an engagement plan.</p>
     <ol class="how-to" aria-label="How to use it">
       <li><strong>Add your stakeholders.</strong> Under Stakeholders, use Add a stakeholder and give each a role or name.</li>
-      <li><strong>Rate each one.</strong> Pick influence and interest from 1 to 5, and whether they are supportive, neutral or resistant.</li>
-      <li><strong>Read the grid and the plan.</strong> Then use Copy, Download or Print to share the table and engagement plan.</li>
+      <li><strong>Rate each one.</strong> New people start as not rated. Pick influence and interest from 1 to 5 (3 or more is high), and whether they are supportive, neutral or resistant.</li>
+      <li><strong>Read the grid and the plan.</strong> Select a dot on the grid to go to that person's row. Then use Copy, Copy formatted, Download or Print to share the table and engagement plan.</li>
     </ol>
     <p class="privacy" id="privacy">
       <strong>Your data stays on your computer.</strong>
@@ -70,6 +70,7 @@
 <main class="wrap">
   <div class="state-note" id="state-note" role="status">
     <p id="state-note-text">This is an example, so you can see how it works. Start over to clear it and use your own.</p>
+    <button type="button" id="state-note-back" hidden>Back to my work</button>
     <button type="button" id="state-note-reset">Start over</button>
   </div>
 
@@ -79,6 +80,7 @@
       <option value="">Try a sample…</option>
     </select>
     <button type="button" id="start-over">Start over</button>
+    <button type="button" id="undo" disabled>Undo</button>
   </div>
 
   <p id="status" class="status" aria-live="polite"></p>
@@ -107,7 +109,8 @@
 
   <section class="block" aria-labelledby="grid-title">
     <h2 id="grid-title"><span class="step">2</span> Power/interest grid</h2>
-    <p class="hint">Numbers on the grid match the # column above. A red ring marks someone resistant with high influence. The table under the grid says the same in words.</p>
+    <p class="hint">Numbers on the grid match the # column above. A red ring marks someone resistant with high influence. Select a dot, or press Enter on it, to go to that row. The table beside the grid says the same in words.</p>
+    <div id="unrated"></div>
     <div class="grid-layout">
       <figure class="grid-figure">
         <div id="grid"></div>
@@ -138,6 +141,7 @@
         <option value="csv">CSV for Excel</option>
       </select>
       <button type="button" id="copy">Copy</button>
+      <button type="button" id="copy-formatted">Copy formatted</button>
       <button type="button" id="download">Download</button>
       <button type="button" id="print">Print</button>
     </div>
@@ -155,7 +159,8 @@
       <li><strong>Monitor:</strong> low influence, low interest. A check-in every quarter.</li>
       <li><strong>Watch closely:</strong> anyone resistant with influence of 3 or more. They can slow or stop the work, so talk to them early.</li>
     </ul>
-    <p>A score of 3 or more counts as high. Print gives a clean page with the grid, the table and the plan.</p>
+    <p>A score of 3 or more counts as high. New people start as not rated, and stay off the grid and out of the plan until they have both scores. Copy formatted copies the table and the plan for Word, Outlook, Confluence, Jira or Teams; in Excel the table pastes into columns. Print gives a clean page with the grid, the table and the plan.</p>
+    <p>Start over, Remove and loading a sample can all be taken back with Undo while the page is open. Opening a sample never replaces the map saved in this browser: Back to my work returns to it, and if you change the sample, your earlier map is kept so Undo can bring it back.</p>
 
     <h2 id="how-private">How this keeps your data private</h2>
     <p>Stakeholder Map is a single web page. Your map stays in this browser and is never uploaded: there's no server that could receive it.</p>

@@ -9,8 +9,11 @@
  * place, so focus is never lost.
  *
  * Every change is saved in this browser's own storage shortly after it's
- * made. A first visit opens a sample as a worked example, which isn't saved
- * until it's changed.
+ * made. A sample (a first visit, the picker or a #sample= link) is never
+ * saved by itself: the first change makes it the person's work, and any
+ * earlier saved work is copied to a backup key and kept as an Undo step.
+ * Undo also brings back what Start over, Remove and loading a sample
+ * replaced.
  */
 (function () {
   "use strict";
@@ -25,11 +28,16 @@
     saved: "Your work from last time is back. It's saved only in this browser, on this computer.",
   };
   const LETTERS = "ABCDEFGH";
+  const ADOPT = "This example is now your work. Your earlier work is kept: Undo brings it back.";
+  const FIELD_NAME = { outcome: "outcome", theme: "theme", confidence: "confidence" };
 
   let map = R.blankRoadmap();
   let result = R.check(map);
   let saveTimer = null;
   let statusTimer = null;
+  let showingSample = false;   // an untouched sample is on screen; it isn't saved until it's changed
+  let holdStatus = false;      // keeps the "This example is now your work" message for the rest of this event
+  const undoStack = [];        // { label, json, sample }
   const storage = R.openStorage(window);
 
   // ---------------------------------------------------------------------------
@@ -37,38 +45,79 @@
 
   for (const s of R.SAMPLES) $("sample").append(h("option", { value: s.id }, s.label));
 
+  // A sample is named in the address (#sample=<id>) and isn't saved, so the
+  // work saved in this browser stays as it was until the sample is changed.
   $("sample").addEventListener("change", (e) => {
     const s = R.SAMPLES.find((x) => x.id === e.target.value);
     e.target.value = "";
     if (!s) return;
     flushSave();
-    hideNote();
+    const had = hasWork();
+    if (had) record(`loading the ${s.label.toLowerCase()} sample`);
     load(s.roadmap);
+    showingSample = true;
     history.replaceState(null, "", `#sample=${s.id}`);
-    say(`Loaded the sample “${s.label}”. It's made up. Your own roadmap comes back if you reload without the sample link.`);
+    showSampleNote();
+    say(`Loaded the sample “${s.label}”. It's made up.${had ? " Undo brings back what you had." : ""}`);
   });
 
   $("start-over").addEventListener("click", startOver);
   $("state-note-reset").addEventListener("click", startOver);
 
+  // Back to the empty roadmap, saved at once, so a reload shows the empty
+  // roadmap and not the example. Undo brings back what was on screen, and
+  // when that was a sample, the work saved before it too.
   function startOver() {
+    const had = hasWork();
+    if (had) record("starting over");
+    adoptSample();
     load(R.blankRoadmap());
     history.replaceState(null, "", location.pathname + location.search);
     hideNote();
     saveNow();
-    say("Started over with one empty theme and one empty item.");
+    say(`Started over with one empty theme and one empty item.${had ? " Undo brings back the old one." : ""}`);
     const first = document.querySelector(".theme-input");
     if (first) first.focus();
   }
+
+  // While a sample is showing, the note offers the work saved before it.
+  $("state-note-back").addEventListener("click", () => {
+    const saved = R.loadWork(storage);
+    if (!saved) return;
+    showingSample = false;
+    load(saved);
+    history.replaceState(null, "", location.pathname + location.search);
+    hideNote();
+    say("Back to your work.");
+    $("name").focus();
+  });
+
+  $("undo").addEventListener("click", () => {
+    const last = undoStack.pop();
+    $("undo").disabled = !undoStack.length;
+    if (!last) return;
+    showingSample = false;
+    load(JSON.parse(last.json));
+    if (last.sample) {
+      clearTimeout(saveTimer);
+      saveTimer = null;
+      showingSample = true;
+      showSampleNote();
+    } else changed();
+    say(`Undid ${last.label}.`);
+  });
 
   $("name").addEventListener("input", (e) => {
     map.name = e.target.value;
     edited();
   });
 
+  // The choice is saved with the roadmap, because it changes the Markdown.
   $("grouped").addEventListener("change", () => {
+    map.grouped = $("grouped").checked;
     renderBoard();
     renderExport();
+    changed();
   });
 
   // ---------------------------------------------------------------------------
@@ -117,11 +166,14 @@
       "theme-down": () => R.moveTheme(map, i, 1),
       "theme-del": () => R.removeTheme(map, i),
     };
+    if (act.dataset.act === "theme-del") record(`removing ${name}`);
     map = ops[act.dataset.act]();
     renderAll();
     edited();
-    if (act.dataset.act === "theme-del") say(`Removed ${name}. Its items are kept, with no theme.`);
-    else refocus(act.dataset.act, i + (act.dataset.act === "theme-up" ? -1 : 1));
+    if (act.dataset.act === "theme-del") {
+      say(`Removed ${name}. Its items are kept, with no theme. Undo brings it back.`);
+      focusAfterRemove(".theme-input", i);
+    } else refocus(act.dataset.act, i + (act.dataset.act === "theme-up" ? -1 : 1));
   });
 
   // Theme names show in every item's theme picker; update them in place.
@@ -139,14 +191,17 @@
   // ---------------------------------------------------------------------------
   // Items
 
-  $("add-item").addEventListener("click", () => {
+  $("add-item").addEventListener("click", () => addItemRow({ column: "next" }));
+
+  // Adds an item at the end and puts the cursor in its name.
+  function addItemRow(fields) {
     if (map.items.length >= R.MAX_ITEMS) return say(`A roadmap can have up to ${R.MAX_ITEMS} items.`, "warn");
-    map = R.addItem(map, { column: "next" });
+    map = R.addItem(map, fields);
     renderAll();
     edited();
     const inputs = document.querySelectorAll(".item-input");
     if (inputs.length) inputs[inputs.length - 1].focus();
-  });
+  }
 
   function renderItems() {
     const body = $("items-body");
@@ -155,18 +210,26 @@
       const title = h("input", { type: "text", class: "item-input", id: `item-${i}`, autocomplete: "off", "aria-label": `Item ${i + 1} name`, placeholder: "Name this item" });
       title.value = it.title;
       title.addEventListener("input", () => field(i, "title", title.value));
+      // Enter in the last name adds the next item, in the same column and
+      // theme, so a list can be typed without the mouse.
+      title.addEventListener("keydown", (e) => {
+        if (e.key !== "Enter" || e.isComposing || e.shiftKey || e.ctrlKey || e.altKey || e.metaKey) return;
+        if (i !== map.items.length - 1) return;
+        e.preventDefault();
+        addItemRow({ column: map.items[i].column, theme: map.items[i].theme });
+      });
 
-      const col = select(`Item ${i + 1} column`, R.COLUMNS.map((c) => [c, R.COLUMN_LABEL[c]]), it.column, "column-select");
+      const col = select(`Item ${i + 1} column`, R.COLUMNS.map((c) => [c, R.COLUMN_LABEL[c]]), it.column, "column-select", `item-${i}-column`);
       col.addEventListener("change", () => field(i, "column", col.value));
 
-      const theme = select(`Item ${i + 1} theme`, [["", "No theme"], ...map.themes.map((t) => [t.id, themeOption(t.id)])], it.theme, "theme-select");
+      const theme = select(`Item ${i + 1} theme`, [["", "No theme"], ...map.themes.map((t) => [t.id, themeOption(t.id)])], it.theme, "theme-select", `item-${i}-theme`);
       theme.addEventListener("change", () => field(i, "theme", theme.value));
 
-      const outcome = h("input", { type: "text", class: "outcome-input", autocomplete: "off", "aria-label": `Item ${i + 1} outcome, so that`, placeholder: "customers can …" });
+      const outcome = h("input", { type: "text", class: "outcome-input", id: `item-${i}-outcome`, autocomplete: "off", "aria-label": `Item ${i + 1} outcome, so that`, placeholder: "customers can …" });
       outcome.value = it.outcome;
       outcome.addEventListener("input", () => field(i, "outcome", outcome.value));
 
-      const conf = select(`Item ${i + 1} confidence`, R.CONFIDENCE.map((c) => [c, c[0].toUpperCase() + c.slice(1)]), it.confidence, "conf-select");
+      const conf = select(`Item ${i + 1} confidence`, R.CONFIDENCE.map((c) => [c, c[0].toUpperCase() + c.slice(1)]), it.confidence, "conf-select", `item-${i}-confidence`);
       conf.addEventListener("change", () => field(i, "confidence", conf.value));
 
       return h("tr", { "data-item": i },
@@ -200,12 +263,23 @@
       "item-down": () => R.moveItem(map, i, 1),
       "item-del": () => R.removeItem(map, i),
     };
+    if (act.dataset.act === "item-del") record(`removing ${name}`);
     map = ops[act.dataset.act]();
     renderAll();
     edited();
-    if (act.dataset.act === "item-del") say(`Removed ${name}.`);
-    else refocus(act.dataset.act, i + (act.dataset.act === "item-up" ? -1 : 1));
+    if (act.dataset.act === "item-del") {
+      say(`Removed ${name}. Undo brings it back.`);
+      focusAfterRemove(".item-input", i);
+    } else refocus(act.dataset.act, i + (act.dataset.act === "item-up" ? -1 : 1));
   });
+
+  // After a row is removed its button is gone; the row that took its place,
+  // or the one above, gets the focus instead.
+  function focusAfterRemove(selector, i) {
+    const inputs = document.querySelectorAll(selector);
+    const next = inputs[Math.min(i, inputs.length - 1)];
+    if (next) next.focus();
+  }
 
   function refocus(act, i) {
     const again = document.querySelector(`button[data-act="${act}"][data-i="${i}"]`);
@@ -223,7 +297,7 @@
   function renderBoard() {
     const m = R.normalize(map);
     const cols = R.board(m);
-    const grouped = $("grouped").checked;
+    const grouped = m.grouped;
     $("board-name").textContent = m.name || "Roadmap";
 
     $("legend").replaceChildren(...(m.themes.length ? [
@@ -289,7 +363,12 @@
     result.byItem.forEach((issues, i) => {
       const box = $(`flags-${i}`);
       if (!box) return;
-      box.replaceChildren(...issues.map((x) => h("span", { class: `flag flag--${x.level}` }, shortFlag(x))));
+      box.replaceChildren(...issues.map((x) => {
+        const target = R.issueTarget(map, x);
+        const text = shortFlag(x);
+        if (!target || target === `item-${i}`) return h("span", { class: `flag flag--${x.level}` }, text);
+        return button(text, { class: `flag flag--${x.level}`, "data-go": target, title: `Go to the ${goField(target)}` });
+      }));
       const row = box.closest("tr");
       row.classList.toggle("has-warning", issues.some((x) => x.level !== "info"));
     });
@@ -306,34 +385,107 @@
     const box = $("checks");
     if (!result.counted) return box.replaceChildren(h("p", { class: "empty" }, "Add an item to check the roadmap."));
     if (!result.issues.length) return box.replaceChildren(h("p", { class: "check check--ok" }, h("span", { class: "check__mark", "aria-hidden": "true" }, "✓"), " Every item has an outcome, Now is focused and every theme has something moving."));
-    box.replaceChildren(h("ul", { class: "issues" }, ...result.issues.map((x) =>
-      h("li", { class: `issue issue--${x.level}` },
+    box.replaceChildren(h("ul", { class: "issues" }, ...result.issues.map((x) => {
+      const target = R.issueTarget(map, x);
+      return h("li", { class: `issue issue--${x.level}` },
         h("p", { class: "issue__title" }, h("span", { class: "issue__level" }, `${LEVEL[x.level]}: `), x.title),
-        h("p", { class: "issue__text" }, x.text)))));
+        h("p", { class: "issue__text" }, x.text),
+        target ? goButton(target, x) : null);
+    })));
   }
 
+  // "Go to the outcome", "Go to the theme" and so on: the field a check
+  // is about, by the id issueTarget gives.
+  function goField(target) {
+    if (/^theme-\d+$/.test(target)) return "theme";
+    const f = (target.match(/^item-\d+-(\w+)$/) || [])[1];
+    return f ? FIELD_NAME[f] || f : "item name";
+  }
+
+  function goButton(target, issue) {
+    const visible = `Go to the ${goField(target)}`;
+    const themeAt = map.themes.findIndex((t) => t.id === issue.theme);
+    const aria = typeof issue.item === "number" ? `${visible} of ${R.itemLabel(map, issue.item)}`
+      : themeAt >= 0 ? `${visible} ${map.themes[themeAt].name || `Theme ${themeAt + 1}`}` : visible;
+    return h("p", { class: "issue__go" }, button(visible, { "data-go": target, "aria-label": aria }));
+  }
+
+  // A check's button scrolls to the field it's about and puts the cursor there.
+  document.addEventListener("click", (e) => {
+    const go = e.target.closest("button[data-go]");
+    if (!go) return;
+    const el = $(go.dataset.go);
+    if (!el) return;
+    el.scrollIntoView({ block: "center" });
+    el.focus();
+  });
+
   function renderExport() {
-    $("export").value = $("format").value === "md" ? R.toMarkdown(map, { grouped: $("grouped").checked }) : R.toCSV(map);
+    $("export").value = $("format").value === "md" ? R.toMarkdown(map) : R.toCSV(map);
   }
 
   $("format").addEventListener("change", renderExport);
 
-  $("copy").addEventListener("click", () => {
-    const text = $("export").value;
-    const done = () => say("Copied.", "ok");
-    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, () => fallbackCopy(done));
-    else fallbackCopy(done);
+  $("copy").addEventListener("click", (e) => {
+    const btn = e.currentTarget;
+    copyText($("export").value, () => {
+      flash(btn);
+      say("Copied.", "ok");
+    });
   });
 
-  function fallbackCopy(done) {
-    $("export").select();
+  // HTML for Word, Outlook, Confluence, Jira and Teams, and tab-separated
+  // rows for Excel, on the clipboard together.
+  $("copy-formatted").addEventListener("click", (e) => {
+    copyFormatted(e.currentTarget, R.toHTML(map), R.toTSV(map));
+  });
+
+  function copyFormatted(btn, html, text) {
+    const plain = () => copyText(text, () => {
+      flash(btn);
+      say("Copied as plain text; your browser can't copy formatting.");
+    });
+    if (!(window.ClipboardItem && navigator.clipboard && navigator.clipboard.write)) return plain();
+    const item = new ClipboardItem({
+      "text/html": new Blob([html], { type: "text/html" }),
+      "text/plain": new Blob([text], { type: "text/plain" }),
+    });
+    navigator.clipboard.write([item]).then(() => {
+      flash(btn);
+      say("Copied with formatting. Paste it into Word, Outlook, Confluence, Jira or Teams.", "ok");
+    }, plain);
+  }
+
+  function copyText(text, done) {
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, () => fallbackCopy(text, done));
+    else fallbackCopy(text, done);
+  }
+
+  function fallbackCopy(text, done) {
+    const area = h("textarea", { class: "visually-hidden" });
+    area.value = text;
+    document.body.append(area);
+    area.select();
     document.execCommand("copy");
+    area.remove();
     done();
+  }
+
+  // The button says "Copied" for 2 seconds.
+  function flash(btn) {
+    if (!btn.dataset.label) btn.dataset.label = btn.textContent;
+    btn.textContent = "Copied";
+    clearTimeout(Number(btn.dataset.timer));
+    btn.dataset.timer = String(setTimeout(() => (btn.textContent = btn.dataset.label), 2000));
   }
 
   $("download").addEventListener("click", () => {
     const md = $("format").value === "md";
-    const blob = new Blob([$("export").value], { type: md ? "text/markdown" : "text/csv" });
+    // The byte order mark tells Excel the CSV is UTF-8, so accents and
+    // dashes aren't garbled.
+    const blob = md
+      ? new Blob([$("export").value], { type: "text/markdown" })
+      : new Blob(["\uFEFF" + $("export").value], { type: "text/csv;charset=utf-8" });
     const a = h("a", { href: URL.createObjectURL(blob), download: `${slug(map.name) || "roadmap"}.${md ? "md" : "csv"}` });
     document.body.append(a);
     a.click();
@@ -347,9 +499,11 @@
   // ---------------------------------------------------------------------------
   // State
 
+  // Shows a roadmap. It never saves: changed() does that.
   function load(next) {
     map = R.normalize(next);
     $("name").value = map.name;
+    $("grouped").checked = map.grouped;
     renderAll();
   }
 
@@ -364,7 +518,11 @@
     changed();
   }
 
+  // The roadmap has been changed by the person: make a sample their work,
+  // hide the note, drop a sample link from the address (it would win over
+  // the saved roadmap on reload) and save shortly.
   function changed() {
+    adoptSample();
     hideNote();
     if (/^#sample=/.test(location.hash)) history.replaceState(null, "", location.pathname + location.search);
     clearTimeout(saveTimer);
@@ -383,9 +541,48 @@
 
   window.addEventListener("pagehide", flushSave);
 
+  // The first change to a sample makes it the person's work: the work saved
+  // before goes to the backup key and on top of the undo stack.
+  function adoptSample() {
+    if (!showingSample) return;
+    showingSample = false;
+    const earlier = R.backupWork(storage);
+    if (!earlier) return;
+    pushUndo("your changes to the example", JSON.stringify(earlier), false);
+    say(ADOPT);
+    holdStatus = true;
+    setTimeout(() => (holdStatus = false), 0);
+  }
+
+  function pushUndo(label, json, sample) {
+    undoStack.push({ label, json, sample: Boolean(sample) });
+    if (undoStack.length > 100) undoStack.shift();
+    $("undo").disabled = false;
+  }
+
+  // Called just before a change made with a button, so Undo can go back to
+  // the roadmap as it is now.
+  function record(label) {
+    pushUndo(label, JSON.stringify(map), showingSample);
+  }
+
+  // Something on screen that Undo should be able to bring back.
+  function hasWork() {
+    return showingSample || !R.isBlankWork(map);
+  }
+
   function showNote(text) {
     $("state-note-text").textContent = text;
+    $("state-note-back").hidden = true;
     $("state-note").hidden = false;
+  }
+
+  // The example note, with "Back to my work" when there's saved work to go
+  // back to.
+  function showSampleNote() {
+    showNote(NOTE.example);
+    const saved = R.loadWork(storage);
+    $("state-note-back").hidden = !(saved && !R.isBlankWork(saved));
   }
 
   function hideNote() {
@@ -393,6 +590,7 @@
   }
 
   function say(message, tone) {
+    if (holdStatus) return;
     const status = $("status");
     status.className = `status${tone === "warn" ? " status--warn" : tone === "ok" ? " status--ok" : ""}`;
     status.textContent = message;
@@ -404,8 +602,8 @@
     return String(s).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60);
   }
 
-  function select(label, options, value, cls) {
-    const s = h("select", { "aria-label": label, class: cls });
+  function select(label, options, value, cls, id) {
+    const s = h("select", { "aria-label": label, class: cls, id });
     for (const [v, t] of options) s.append(h("option", { value: v }, t));
     s.value = value;
     return s;
@@ -433,6 +631,8 @@
   hideNote();
   const start = R.startingPoint(location.hash, storage, R.SAMPLES, DEFAULT_SAMPLE);
   load(start.roadmap);
-  if (start.from === "example") showNote(NOTE.example);
-  else if (start.from === "saved") showNote(NOTE.saved);
+  if (start.from === "example" || start.from === "link") {
+    showingSample = true;
+    showSampleNote();
+  } else if (start.from === "saved") showNote(NOTE.saved);
 })();

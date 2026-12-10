@@ -411,7 +411,8 @@ tfoot th { font-weight: 700; color: var(--ink); border-bottom: none; }
 .gap-value.is-any { color: var(--muted); font-style: italic; }
 .gap-text { color: var(--bad); font-style: italic; }
 
-.rules tr.flash > * { animation: flash 1.6s ease-out; }
+.rules tr.flash > *,
+.cond-row.flash { animation: flash 1.6s ease-out; }
 @keyframes flash { from { background: #FFF1A8; } }
 
 .empty { color: var(--muted); }
@@ -559,5 +560,6 @@ code { font-family: var(--mono); font-size: 0.88em; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .rules tr.flash > * { animation: none; }
+  .rules tr.flash > *,
+  .cond-row.flash { animation: none; }
 }

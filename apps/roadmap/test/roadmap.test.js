@@ -63,8 +63,15 @@ test("normalize caps themes and items", () => {
 });
 
 test("normalize of nothing is an empty roadmap", () => {
-  assert.deepEqual(R.normalize(null), { name: "", themes: [], items: [] });
-  assert.deepEqual(R.normalize([]), { name: "", themes: [], items: [] });
+  assert.deepEqual(R.normalize(null), { name: "", themes: [], items: [], grouped: false });
+  assert.deepEqual(R.normalize([]), { name: "", themes: [], items: [], grouped: false });
+});
+
+test("normalize keeps the Group by theme choice and only a real true turns it on", () => {
+  assert.equal(R.normalize({ grouped: true }).grouped, true);
+  assert.equal(R.normalize({ grouped: "yes" }).grouped, false);
+  assert.equal(R.normalize({ themes: [], items: [] }).grouped, false);
+  assert.equal(R.blankRoadmap().grouped, false);
 });
 
 test("addTheme picks the next free id and stops at the limit", () => {
@@ -270,6 +277,62 @@ test("Markdown grouped by theme uses theme headings", () => {
   const md = R.toMarkdown(map([item("a", "now", "t1", "x"), item("b", "now", "", "")]), { grouped: true });
   assert.match(md, /### Goal\n\n- \*\*a\*\*/);
   assert.match(md, /### No theme\n\n- \*\*b\*\* \(no outcome yet\)/);
+});
+
+test("Markdown follows the saved Group by theme choice unless told otherwise", () => {
+  const m = { ...map([item("a", "now", "t1", "x")]), grouped: true };
+  assert.match(R.toMarkdown(m), /### Goal/);
+  assert.doesNotMatch(R.toMarkdown(m, { grouped: false }), /### Goal/);
+  assert.doesNotMatch(R.toMarkdown({ ...m, grouped: false }), /### Goal/);
+});
+
+test("TSV has the CSV's columns, separated by tabs, with formulas guarded", () => {
+  const tsv = R.toTSV(map([item("=SUM(A1)", "now", "t1", "people, like\tcommas")]));
+  const lines = tsv.trim().split("\r\n");
+  assert.equal(lines[0], "Column\tTheme\tItem\tOutcome\tConfidence");
+  assert.deepEqual(lines[1].split("\t"), ["Now", "Goal", "'=SUM(A1)", "so that people, like commas", "High"]);
+  assert.ok(!tsv.startsWith("\uFEFF"));
+});
+
+test("HTML copy has the name, three column headings and one list item per item", () => {
+  const html = R.toHTML({ ...map([item("Tracking", "now", "t1", "customers see orders"), item("Search", "later", "", "")]), name: "Portal" });
+  assert.match(html, /^<h2>Portal<\/h2>/);
+  assert.deepEqual(html.match(/<h3>[^<]*<\/h3>/g), ["<h3>Now</h3>", "<h3>Next</h3>", "<h3>Later</h3>"]);
+  assert.equal((html.match(/<li>/g) || []).length, 2);
+  assert.match(html, /<li><strong>Tracking<\/strong>, so that customers see orders\. <em>Goal, High confidence<\/em><\/li>/);
+  assert.match(html, /<h3>Next<\/h3>\n<p><em>Nothing here yet\.<\/em><\/p>/);
+  assert.match(html, /Search<\/strong> \(no outcome yet\)/);
+});
+
+test("HTML copy groups by theme when the roadmap is grouped", () => {
+  const html = R.toHTML({ ...map([item("a", "now", "t1", "x"), item("b", "now", "", "y")]), grouped: true });
+  assert.match(html, /<h3>Now<\/h3>\n<h4>Goal<\/h4>\n<ul><li><strong>a<\/strong>/);
+  assert.match(html, /<h4>No theme<\/h4>/);
+});
+
+test("HTML copy escapes everything typed", () => {
+  const html = R.toHTML({ ...map([item("<script>alert(1)</script>", "now", "t1", "a & b \"q\" 'x'")], [{ id: "t1", name: "<b>Goal</b>" }]), name: "<img src=x onerror=1>" });
+  assert.ok(!html.includes("<script>"));
+  assert.ok(!html.includes("<img"));
+  assert.ok(!html.includes("<b>Goal"));
+  assert.match(html, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
+  assert.match(html, /a &amp; b &quot;q&quot; &#39;x&#39;/);
+  assert.match(html, /&lt;img src=x onerror=1&gt;/);
+});
+
+test("issueTarget points each check at the field to fix", () => {
+  const m = map([item("", "now", "t1", "x"), item("b", "now", "", ""), item("c, d and e", "now", "t1", "build it", "low")], [{ id: "t1", name: "Goal" }, { id: "t2", name: "" }]);
+  const res = R.check(m);
+  const target = (kind, i) => R.issueTarget(m, res.issues.find((x) => x.kind === kind && (i === undefined || x.item === i)));
+  assert.equal(target("no-title"), "item-0");
+  assert.equal(target("no-outcome", 1), "item-1-outcome");
+  assert.equal(target("output-outcome"), "item-2-outcome");
+  assert.equal(target("feature-list"), "item-2");
+  assert.equal(target("no-theme"), "item-1-theme");
+  assert.equal(target("low-now"), "item-2-confidence");
+  assert.equal(target("empty-theme"), "theme-1");
+  assert.equal(R.issueTarget(m, { kind: "too-many-now" }), null);
+  assert.equal(R.issueTarget(m, { kind: "idle-theme", theme: "gone" }), null);
 });
 
 test("Markdown escapes characters that would change the layout", () => {

@@ -8,8 +8,13 @@
  * lost. After a redraw, focus goes back to the control that was used.
  *
  * Every change is saved in this browser's own storage shortly after it's
- * made. A first visit opens a sample as a worked example, which isn't saved
- * until it's changed.
+ * made. A sample (a first visit, the sample list or a #sample= link) is
+ * never saved by itself. The first change to a sample makes it your work:
+ * the map saved before is copied to a backup first, and Undo brings it back.
+ *
+ * Undo keeps up to 100 steps: every button-made change, and each field
+ * edit as one step when the field is left. Ctrl+Z in a field is left to the
+ * browser.
  */
 (function () {
   "use strict";
@@ -23,11 +28,18 @@
     example: "This is an example, so you can see how it works. Start over to clear it and use your own.",
     saved: "Your work from last time is back. It's saved only in this browser, on this computer.",
   };
+  const ADOPTED = "This example is now your work. Your earlier work is kept: Undo brings it back.";
+  const KEPT = "Your earlier work is kept: Undo brings it back.";
 
   let map = M.blankMap();
   let result = M.check(map);
   let saveTimer = null;
   let statusTimer = null;
+  let sampleShowing = false;   // a sample is on screen and hasn't been saved
+  let adoptNote = "";          // said after the action that made a sample your work
+  let editStart = null;        // the map when focus entered a field, for undoing typed edits
+  let editSample = false;      // whether that map was an unsaved sample
+  const undoStack = [];
   const storage = M.openStorage(window);
 
   // ---------------------------------------------------------------------------
@@ -35,28 +47,86 @@
 
   for (const s of M.SAMPLES) $("sample").append(h("option", { value: s.id }, s.label));
 
+  // A sample is shown, not saved: the map saved in this browser stays as it
+  // was until the sample is changed, and "Back to my work" brings it back.
   $("sample").addEventListener("change", (e) => {
     const s = M.SAMPLES.find((x) => x.id === e.target.value);
     e.target.value = "";
     if (!s) return;
     flushSave();
-    hideNote();
+    const had = hasWork();
+    if (had) pushUndo(`loading the ${s.label.toLowerCase()} sample`, JSON.stringify(map), sampleShowing);
     load(s.map);
+    showSample();
     history.replaceState(null, "", `#sample=${s.id}`);
-    say(`Loaded the sample “${s.label}”. It's made up. Your own map comes back if you reload without the sample link.`);
+    say(`Loaded the sample “${s.label}”. It's made up, and it isn't saved until you change it.${had ? " Undo brings back your map." : ""}`);
   });
 
   $("start-over").addEventListener("click", startOver);
   $("state-note-reset").addEventListener("click", startOver);
 
+  // Back to an empty map, saved at once so a reload shows it. Undo brings
+  // the old map back while the tab is open.
   function startOver() {
+    const had = hasWork();
+    if (had) pushUndo("starting over", JSON.stringify(map), sampleShowing);
+    if (sampleShowing) adopt(KEPT);
     load(M.blankMap());
     history.replaceState(null, "", location.pathname + location.search);
     hideNote();
     saveNow();
-    say("Started over with an empty map.");
+    say(`Started over with an empty map.${had && !adoptNote ? " Undo brings back the old one." : ""}`);
     focusId("act-0");
   }
+
+  $("undo").addEventListener("click", () => {
+    const last = undoStack.pop();
+    if (!last) return;
+    // A save still waiting belongs to the map on screen now, so it's done
+    // before that map is replaced.
+    flushSave();
+    editStart = null;
+    load(JSON.parse(last.json));
+    if (last.sample) {
+      // Back to a sample that was never saved: show it as a sample again.
+      showSample();
+    } else {
+      sampleShowing = false;
+      updateBack();
+      changed();
+    }
+    $("undo").disabled = !undoStack.length;
+    say(`Undid ${last.label}.`);
+  });
+
+  // Puts the saved map back in place of the sample, without saving anything.
+  $("state-note-back").addEventListener("click", () => {
+    const saved = M.loadWork(storage);
+    if (!saved) return updateBack();
+    pushUndo("going back to your work", JSON.stringify(map), true);
+    load(saved);
+    sampleShowing = false;
+    history.replaceState(null, "", location.pathname + location.search);
+    hideNote();
+    say("Back to your work. Undo shows the example again.");
+    focusId("name");
+  });
+
+  // Typing shouldn't add an undo step per key. The map as it was when a
+  // field got focus becomes one step when the field's change is committed.
+  const main = document.querySelector("main");
+  main.addEventListener("focusin", (e) => {
+    if (!isMapField(e.target)) return;
+    editStart = JSON.stringify(map);
+    editSample = sampleShowing;
+  });
+  main.addEventListener("change", (e) => {
+    if (!isMapField(e.target)) return;
+    const now = JSON.stringify(map);
+    if (editStart !== null && now !== editStart) pushUndo("your last edit", editStart, editSample);
+    editStart = now;
+    editSample = sampleShowing;
+  });
 
   $("name").addEventListener("input", (e) => {
     map.name = e.target.value;
@@ -65,12 +135,12 @@
 
   $("add-activity").addEventListener("click", () => {
     if (map.activities.length >= M.MAX_ACTIVITIES) return say(`A map can have up to ${M.MAX_ACTIVITIES} activities.`, "warn");
-    apply(M.addActivity(map), `act-${map.activities.length}`);
+    apply("adding an activity", M.addActivity(map), `act-${map.activities.length}`);
   });
 
   $("add-release").addEventListener("click", () => {
     if (map.releases.length >= M.MAX_RELEASES) return say(`A map can have up to ${M.MAX_RELEASES} releases.`, "warn");
-    apply(M.addRelease(map), `rel-${map.releases.length}`, true);
+    apply("adding a release", M.addRelease(map), `rel-${map.releases.length}`, true);
   });
 
   // ---------------------------------------------------------------------------
@@ -82,7 +152,7 @@
     result = M.check(map);
     const holes = new Set(result.holes);
     const flat = M.flatSteps(map);
-    const firstName = map.releases.length ? M.releaseLabel(map, map.releases[0].id) : "";
+    const holeText = M.holeLabel(map);
 
     // Row 1: activities. Row 2: steps.
     const actRow = h("tr", null, h("td", { class: "corner", rowspan: "2" }, h("span", { class: "corner__text" }, "Activities, then steps")));
@@ -90,11 +160,11 @@
     map.activities.forEach((act, a) => {
       const label = M.activityLabel(map, a);
       const input = textInput(`act-${a}`, `Activity ${a + 1} name`, act.name, "Name this activity", (v) => (map.activities[a].name = v));
-      const hole = firstName ? h("span", { class: "flag flag--error hole-flag", hidden: holes.has(a) ? null : "" }, `Nothing in ${firstName}`) : null;
+      const hole = holeText ? h("span", { class: "flag flag--error hole-flag", hidden: holes.has(a) ? null : "" }, holeText) : null;
       const actions = h("div", { class: "row-actions" },
         button("←", { "aria-label": `← Move ${label} left`, title: "Move left", "data-act": "act-left", "data-a": a, id: `act-${a}-left` }, a === 0),
         button("→", { "aria-label": `→ Move ${label} right`, title: "Move right", "data-act": "act-right", "data-a": a, id: `act-${a}-right` }, a === map.activities.length - 1),
-        button("+ Step", { "aria-label": `+ Step: add a step to ${label}`, title: "Add a step", "data-act": "step-add", "data-a": a }),
+        button("+ Step", { "aria-label": `+ Step: add a step to ${label}`, title: "Add a step", "data-act": "step-add", "data-a": a, id: `act-${a}-step-add` }),
         button("×", { "aria-label": `× Remove ${label}`, title: "Remove this activity and its steps", class: "delete", "data-act": "act-del", "data-a": a }));
       actRow.append(h("th", { scope: "colgroup", "data-a": a, colspan: String(Math.max(1, act.steps.length)), class: `act-col${holes.has(a) ? " is-hole" : ""}` }, input, hole, actions));
 
@@ -155,8 +225,12 @@
     const name = story.text || `Story ${i + 1}`;
     const input = h("textarea", { id, class: "story-text", rows: "2", "aria-label": `Story under ${M.stepLabel(map, a, s)}`, placeholder: "Describe this story", "data-a": a, "data-s": s, "data-i": i });
     input.value = story.text;
+    // A textarea prints at its own size and cuts long text off, so the text
+    // is also in a block that only shows when printing.
+    const printed = h("div", { class: "print-text story-print", "aria-hidden": "true" }, story.text);
     input.addEventListener("input", () => {
       map.activities[a].steps[s].stories[i].text = input.value;
+      printed.textContent = input.value;
       edited();
     });
     const select = h("select", { class: "story-rel", id: `${id}-rel`, "aria-label": `Release for ${name}`, "data-a": a, "data-s": s, "data-i": i });
@@ -167,7 +241,7 @@
     const flat = M.flatSteps(map);
     const pos = flat.findIndex((p) => p.a === a && p.s === s);
     const same = step.stories.map((x, j) => [x, j]).filter(([x]) => x.release === story.release).map(([, j]) => j);
-    return h("li", { class: "card" }, input, h("div", { class: "card-tools" },
+    return h("li", { class: "card" }, input, printed, h("div", { class: "card-tools" },
       select,
       h("div", { class: "row-actions" },
         button("↑", { "aria-label": `↑ Move ${name} up`, title: "Move up (Alt+Up)", "data-act": "story-up", "data-a": a, "data-s": s, "data-i": i, id: `${id}-up` }, same[0] === i),
@@ -204,16 +278,16 @@
       case "act-left":
       case "act-right": {
         const d = act === "act-left" ? -1 : 1;
-        return apply(M.moveActivity(map, a, d), `act-${a + d}-${act.slice(4)}`);
+        return apply(`moving ${M.activityLabel(map, a)}`, M.moveActivity(map, a, d), `act-${a + d}-${act.slice(4)}`);
       }
       case "act-del": {
         const n = M.activityLabel(map, a);
-        apply(M.removeActivity(map, a), map.activities.length > 1 ? `act-${Math.max(0, a - 1)}` : "add-activity");
-        return say(`Removed ${n}.`);
+        apply(`removing ${n}`, M.removeActivity(map, a), map.activities.length > 1 ? `act-${Math.max(0, a - 1)}` : "add-activity");
+        return say(`Removed ${n}, with its steps and stories.${undoHint()}`);
       }
       case "step-add":
         if (map.activities[a].steps.length >= M.MAX_STEPS) return say(`An activity can have up to ${M.MAX_STEPS} steps.`, "warn");
-        return apply(M.addStep(map, a), `step-${a}-${map.activities[a].steps.length}`);
+        return apply("adding a step", M.addStep(map, a), `step-${a}-${map.activities[a].steps.length}`);
       case "step-left":
       case "step-right": {
         const d = act === "step-left" ? -1 : 1;
@@ -224,31 +298,31 @@
         // next activity and keeps its place in the order.
         const inside = Boolean(map.activities[a].steps[s + d]);
         const after = M.flatSteps(next)[inside ? pos + d : pos];
-        return apply(next, after ? `step-${after.a}-${after.s}-${act.slice(5)}` : null);
+        return apply(`moving ${M.stepLabel(map, a, s)}`, next, after ? `step-${after.a}-${after.s}-${act.slice(5)}` : null);
       }
       case "step-del": {
         const n = M.stepLabel(map, a, s);
-        apply(M.removeStep(map, a, s), `act-${a}`);
-        return say(`Removed ${n}.`);
+        apply(`removing ${n}`, M.removeStep(map, a, s), `act-${a}`);
+        return say(`Removed ${n}, with its stories.${undoHint()}`);
       }
       case "rel-up":
       case "rel-down": {
         const d = act === "rel-up" ? -1 : 1;
-        return apply(M.moveRelease(map, r, d), `rel-${r + d}-${act.slice(4)}`);
+        return apply(`moving ${M.releaseLabel(map, map.releases[r].id)}`, M.moveRelease(map, r, d), `rel-${r + d}-${act.slice(4)}`);
       }
       case "rel-del": {
         const n = M.releaseLabel(map, map.releases[r].id);
-        apply(M.removeRelease(map, r), map.releases.length > 1 ? `rel-${Math.max(0, r - 1)}` : "add-release");
-        return say(`Removed ${n}. Its stories are now under ${M.UNPLANNED_NAME}.`);
+        apply(`removing ${n}`, M.removeRelease(map, r), map.releases.length > 1 ? `rel-${Math.max(0, r - 1)}` : "add-release");
+        return say(`Removed ${n}. Its stories are now under ${M.UNPLANNED_NAME}.${undoHint()}`);
       }
       case "story-add": {
         if (map.activities[a].steps[s].stories.length >= M.MAX_STORIES) return say(`A step can have up to ${M.MAX_STORIES} stories.`, "warn");
-        return apply(M.addStory(map, a, s, "", b.dataset.rel), `story-${a}-${s}-${map.activities[a].steps[s].stories.length}`);
+        return apply("adding a story", M.addStory(map, a, s, "", b.dataset.rel), `story-${a}-${s}-${map.activities[a].steps[s].stories.length}`);
       }
       case "story-del": {
         const n = map.activities[a].steps[s].stories[i].text || "the story";
-        apply(M.removeStory(map, a, s, i), `add-${a}-${s}-${map.activities[a].steps[s].stories[i].release || "none"}`);
-        return say(`Removed ${n}.`);
+        apply(`removing ${n}`, M.removeStory(map, a, s, i), `add-${a}-${s}-${map.activities[a].steps[s].stories[i].release || "none"}`);
+        return say(`Removed ${n}.${undoHint()}`);
       }
       default:
         return moveStoryBy(a, s, i, act.replace("story-", ""), true);
@@ -263,7 +337,8 @@
     else if (way === "right") out = M.moveStoryAcross(map, a, s, i, 1);
     if (!out || (out.at.a === a && out.at.s === s && out.at.i === i)) return false;
     const base = `story-${out.at.a}-${out.at.s}-${out.at.i}`;
-    apply(out.map, fromButton ? `${base}-${way}` : base);
+    const name = map.activities[a].steps[s].stories[i].text || "the story";
+    apply(`moving ${name}`, out.map, fromButton ? `${base}-${way}` : base);
     if (way === "left" || way === "right") say(`Moved to ${M.stepLabel(map, out.at.a, out.at.s)} under ${M.activityLabel(map, out.at.a)}.`);
     return true;
   }
@@ -283,14 +358,15 @@
     const a = Number(t.dataset.a);
     const s = Number(t.dataset.s);
     const i = Number(t.dataset.i);
-    apply(M.setStoryRelease(map, a, s, i, t.value), `story-${a}-${s}-${i}-rel`);
+    apply("moving a story to another release", M.setStoryRelease(map, a, s, i, t.value), `story-${a}-${s}-${i}-rel`);
     say(`Moved to ${M.releaseLabel(map, t.value)}.`);
   });
 
-  // A structural change: take the new map, redraw, save, and put focus back.
-  // If the button used is now disabled (moved to the end), focus its
-  // neighbour in the same control instead.
-  function apply(next, focus, select) {
+  // A structural change: keep an undo step, take the new map, redraw, save,
+  // and put focus back. If the button used is now disabled (moved to the
+  // end), focus its neighbour in the same control instead.
+  function apply(label, next, focus, select) {
+    if (JSON.stringify(next) !== JSON.stringify(map)) pushUndo(label, JSON.stringify(map), sampleShowing);
     map = next;
     renderMap();
     changed();
@@ -309,14 +385,20 @@
     if (el) el.focus();
   }
 
+  // A name field, and a copy of its text that only shows when printing, so
+  // a long name isn't cut off at the field's width on paper.
   function textInput(id, label, value, placeholder, set) {
     const input = h("input", { type: "text", id, autocomplete: "off", "aria-label": label, placeholder });
     input.value = value;
+    const printed = h("span", { class: "print-text", "aria-hidden": "true" }, value);
     input.addEventListener("input", () => {
       set(input.value);
+      printed.textContent = input.value;
       edited();
     });
-    return input;
+    const both = document.createDocumentFragment();
+    both.append(input, printed);
+    return both;
   }
 
   // ---------------------------------------------------------------------------
@@ -330,20 +412,40 @@
     $("check-status").textContent = line;
     $("check-status").className = `check-status${holes ? " check-status--warn" : !warns && map.activities.length ? " check-status--ok" : ""}`;
     paintHoles();
+    relabel();
     renderChecks();
     renderSummary();
     renderExport();
   }
 
   // Typing can open or close a hole without a redraw, so the marks are
-  // updated in place.
+  // updated in place. The flag's words follow the first release's name.
   function paintHoles() {
     const holes = new Set(result.holes);
+    const text = M.holeLabel(map);
     for (const el of $("map").querySelectorAll(".act-col[data-a], .slice--first .cell[data-a]")) {
       const on = holes.has(Number(el.dataset.a));
       el.classList.toggle("is-hole", on);
       const flag = el.querySelector(".hole-flag");
-      if (flag) flag.hidden = !on;
+      if (flag) {
+        flag.hidden = !on;
+        if (flag.textContent !== text) flag.textContent = text;
+      }
+    }
+  }
+
+  // Renaming a release doesn't redraw the map, so the release names shown
+  // in each story's list and in the "+ Story" buttons are updated here.
+  function relabel() {
+    for (const select of $("map").querySelectorAll(".story-rel")) {
+      for (const option of select.options) {
+        const name = M.releaseLabel(map, option.value);
+        if (option.textContent !== name) option.textContent = name;
+      }
+    }
+    for (const b of $("map").querySelectorAll(".add-story")) {
+      const label = `+ Story: add a story to ${M.stepLabel(map, Number(b.dataset.a), Number(b.dataset.s))} in ${M.releaseLabel(map, b.dataset.rel)}`;
+      if (b.getAttribute("aria-label") !== label) b.setAttribute("aria-label", label);
     }
   }
 
@@ -357,7 +459,14 @@
     if (shown.length) {
       const list = h("ul", { class: "issues" });
       for (const x of shown.slice(0, 40)) {
-        list.append(h("li", { class: `issue issue--${x.level}` }, h("p", { class: "issue__title" }, h("span", { class: "issue__level" }, `${LEVEL[x.level]}: `), x.text)));
+        const item = h("li", { class: `issue issue--${x.level}` }, h("p", { class: "issue__title" }, h("span", { class: "issue__level" }, `${LEVEL[x.level]}: `), x.text));
+        const target = M.issueTarget(map, x);
+        if (target) {
+          const go = h("button", { type: "button", class: "link" }, target.label);
+          go.addEventListener("click", () => goTo(target.id));
+          item.append(h("p", { class: "issue__actions" }, go));
+        }
+        list.append(item);
       }
       if (shown.length > 40) list.append(h("li", { class: "issue issue--info" }, `And ${shown.length - 40} more.`));
       out.push(list);
@@ -397,21 +506,71 @@
   $("format").addEventListener("change", renderExport);
 
   $("copy").addEventListener("click", () => {
-    const text = $("export").value;
-    const done = () => say("Copied.", "ok");
-    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, () => fallbackCopy(done));
-    else fallbackCopy(done);
+    copyText($("export").value, () => {
+      flashCopied($("copy"));
+      say("Copied.", "ok");
+    });
   });
 
-  function fallbackCopy(done) {
-    $("export").select();
+  // HTML for Word, Outlook, Confluence, Jira and Teams, and tab-separated
+  // text, so Excel pastes into columns. Both go on the clipboard together.
+  $("copy-formatted").addEventListener("click", () => {
+    const btn = $("copy-formatted");
+    const html = M.toHTML(map);
+    const text = M.toTSV(map);
+    const plainOnly = () => copyText(text, () => {
+      flashCopied(btn);
+      say("Copied as plain text; your browser can't copy formatting.", "ok");
+    });
+    if (!window.ClipboardItem || !navigator.clipboard || !navigator.clipboard.write) return plainOnly();
+    let item;
+    try {
+      item = new ClipboardItem({
+        "text/html": new Blob([html], { type: "text/html" }),
+        "text/plain": new Blob([text], { type: "text/plain" }),
+      });
+    } catch (e) {
+      return plainOnly();
+    }
+    navigator.clipboard.write([item]).then(() => {
+      flashCopied(btn);
+      say("Copied as a table. Paste it into Word, Outlook, Confluence, Jira or Teams, or into Excel to get columns.", "ok");
+    }, plainOnly);
+  });
+
+  function copyText(text, done) {
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, () => fallbackCopy(text, done));
+    else fallbackCopy(text, done);
+  }
+
+  function fallbackCopy(text, done) {
+    const area = h("textarea", { class: "visually-hidden", "aria-hidden": "true" });
+    area.value = text;
+    document.body.append(area);
+    area.select();
     document.execCommand("copy");
+    area.remove();
     done();
+  }
+
+  // The button itself says "Copied" for two seconds, where the eye already is.
+  const copiedTimers = new Map();
+  function flashCopied(btn) {
+    if (!copiedTimers.has(btn)) btn.dataset.label = btn.textContent;
+    clearTimeout(copiedTimers.get(btn));
+    btn.textContent = "Copied";
+    copiedTimers.set(btn, setTimeout(() => {
+      btn.textContent = btn.dataset.label;
+      copiedTimers.delete(btn);
+    }, 2000));
   }
 
   $("download").addEventListener("click", () => {
     const csv = $("format").value === "csv";
-    const blob = new Blob([$("export").value], { type: csv ? "text/csv" : "text/markdown" });
+    // A byte order mark tells Excel the CSV is UTF-8, so characters such as
+    // "é" or "€" open correctly. It's only in the file, never in a copy.
+    const body = csv ? `\uFEFF${$("export").value}` : $("export").value;
+    const blob = new Blob([body], { type: csv ? "text/csv;charset=utf-8" : "text/markdown;charset=utf-8" });
     const a = h("a", { href: URL.createObjectURL(blob), download: `${slug(map.name) || "story-map"}.${csv ? "csv" : "md"}` });
     document.body.append(a);
     a.click();
@@ -436,7 +595,11 @@
     changed();
   }
 
+  // The map has been changed by the user: a sample on screen becomes their
+  // work, the note goes, a sample link leaves the address (it would win
+  // over the saved map on reload), and the map is saved shortly.
   function changed() {
+    if (sampleShowing) adopt(ADOPTED);
     hideNote();
     if (/^#sample=/.test(location.hash)) history.replaceState(null, "", location.pathname + location.search);
     clearTimeout(saveTimer);
@@ -446,7 +609,68 @@
   function saveNow() {
     clearTimeout(saveTimer);
     saveTimer = null;
+    if (sampleShowing) adopt(ADOPTED);
     M.saveWork(storage, map);
+  }
+
+  // The first change to a sample, before anything is saved: the saved map,
+  // if it's real work, is copied to the backup and becomes an undo step, so
+  // the first Undo brings it back.
+  function adopt(note) {
+    sampleShowing = false;
+    updateBack();
+    const earlier = M.backupSavedWork(storage);
+    if (!earlier) return;
+    pushUndo("making the example your work", JSON.stringify(earlier), false);
+    // The field being typed in shouldn't add its own step on top, or the
+    // first Undo would only take the typing back.
+    editStart = null;
+    say(note);
+    adoptNote = note;
+    setTimeout(() => (adoptNote = ""), 0);
+  }
+
+  // Shows what's on screen as an unsaved sample, with the example note.
+  function showSample() {
+    sampleShowing = true;
+    showNote(NOTE.example);
+    updateBack();
+  }
+
+  // "Back to my work" shows only while a sample is on screen and there is
+  // real work saved to go back to.
+  function updateBack() {
+    const saved = sampleShowing ? M.loadWork(storage) : null;
+    $("state-note-back").hidden = !(saved && !M.isBlankWork(saved));
+  }
+
+  function pushUndo(label, json, sample) {
+    undoStack.push({ label, json, sample: Boolean(sample) });
+    if (undoStack.length > 100) undoStack.shift();
+    $("undo").disabled = false;
+  }
+
+  // " Undo brings it back." after a removal, unless the same click made a
+  // sample your work: then the first Undo brings back your earlier work.
+  function undoHint() {
+    return adoptNote ? "" : " Undo brings it back.";
+  }
+
+  function hasWork() {
+    return !M.isBlankWork(map);
+  }
+
+  // Fields that edit the map. The sample list and export controls change
+  // it in other ways, with their own undo steps.
+  function isMapField(el) {
+    return el.matches('input[type="text"], textarea') && (el.id === "name" || Boolean(el.closest("#map")));
+  }
+
+  function goTo(id) {
+    const el = $(id);
+    if (!el) return;
+    el.scrollIntoView({ block: "center", inline: "nearest" });
+    el.focus({ preventScroll: true });
   }
 
   function flushSave() {
@@ -467,7 +691,8 @@
   function say(message, tone) {
     const status = $("status");
     status.className = `status${tone === "warn" ? " status--warn" : tone === "ok" ? " status--ok" : ""}`;
-    status.textContent = message;
+    // Keep the "your earlier work is kept" line when the same action says more.
+    status.textContent = adoptNote && message !== adoptNote ? `${message} ${adoptNote}` : message;
     clearTimeout(statusTimer);
     statusTimer = setTimeout(() => (status.textContent = ""), tone === "warn" ? 15000 : 8000);
   }
@@ -498,6 +723,6 @@
   hideNote();
   const start = M.startingPoint(location.hash, storage, M.SAMPLES, DEFAULT_SAMPLE);
   load(start.map);
-  if (start.from === "example") showNote(NOTE.example);
+  if (start.from === "example" || start.from === "link") showSample();
   else if (start.from === "saved") showNote(NOTE.saved);
 })();

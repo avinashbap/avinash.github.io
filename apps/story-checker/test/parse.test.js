@@ -269,3 +269,165 @@ test("sample ids are stable and unique", () => {
   assert.deepEqual(SAMPLES.map((s) => s.id), ["online-shop", "library-loan", "leave-request"]);
   for (const s of SAMPLES) assert.match(s.id, /^[\w-]+$/);
 });
+
+test("stories that start with an issue key stay apart, even without 'As a'", () => {
+  const { stories } = parseStories([
+    "PROJ-12 As a shopper, I want to save items so that I can buy them later.",
+    "- Saved items appear in My list",
+    "",
+    "PROJ-13 The system shall email the shopper when an order ships.",
+    "- The email names the courier",
+    "",
+    "PROJ-14 As a shopper, I want to track my order so that I know when it arrives.",
+    "- The tracking page shows the status",
+  ].join("\n"));
+  assert.equal(stories.length, 3);
+  assert.deepEqual(stories.map((s) => s.line), [1, 4, 7]);
+  assert.equal(stories[1].narrative.text, "The system shall email the shopper when an order ships.");
+  assert.deepEqual(stories.map((s) => s.criteria.length), [1, 1, 1]);
+});
+
+test("a key on the line after a title, or a lone keyed title, counts as the story's key", () => {
+  const { stories } = parseStories([
+    "Save for later",
+    "PROJ-12 As a shopper, I want X so that Y.",
+    "",
+    "PROJ-13 The system shall do Z.",
+    "",
+    "PROJ-14 Export orders",
+    "",
+    "PROJ-15 Gift cards",
+  ].join("\n"));
+  assert.deepEqual(stories.map((s) => s.line), [1, 4, 6, 8]);
+  assert.equal(stories[0].title, "Save for later");
+});
+
+test("an issue key starts a story after a story with no key or another project's key", () => {
+  const { stories } = parseStories([
+    "As a shopper, I want to save items so that I can buy them later.",
+    "- Saved items appear in My list",
+    "",
+    "PROJ-13 The system shall email the shopper when an order ships.",
+    "",
+    "OPS-4 The system shall log every refund.",
+  ].join("\n"));
+  assert.deepEqual(stories.map((s) => s.line), [1, 4, 6]);
+  assert.equal(stories[2].narrative.text, "The system shall log every refund.");
+});
+
+test("a key under a heading such as 'Dependencies:' stays with its story", () => {
+  const s = one([
+    "PROJ-12 As a shopper, I want free shipping so that I save money.",
+    "- The basket shows the fee",
+    "",
+    "Dependencies:",
+    "",
+    "PROJ-9 Shipping rates table",
+  ].join("\n"));
+  assert.equal(s.criteria.length, 1);
+});
+
+test("an 'AC-n:' label straight above a Given names that scenario", () => {
+  const s = one([
+    "As a customer, I want to place an order so that I get my items.",
+    "",
+    "### AC-1: Order over the limit",
+    "",
+    "- **Given** the order amount is $500.01",
+    "- **When** the customer places the order",
+    "- **Then** the order needs approval",
+    "",
+    "AC-2: The basket shows the total.",
+  ].join("\n"));
+  assert.equal(s.criteria.length, 2);
+  assert.equal(s.criteria[0].style, "gwt");
+  assert.equal(s.criteria[0].name, "Order over the limit");
+  assert.deepEqual(s.criteria[0].gwt, { given: true, when: true, then: true });
+  assert.equal(s.criteria[0].outcome, "the order needs approval");
+  // A label with no scenario under it is still a plain criterion.
+  assert.equal(s.criteria[1].style, "plain");
+});
+
+test("headings with no story under them aren't read as a story", () => {
+  const { stories } = parseStories([
+    "# Returns workshop",
+    "",
+    "## User stories",
+    "",
+    "As a customer, I want to start a return online, so that I don't have to call.",
+    "",
+    "As an admin, I want to change the return window.",
+  ].join("\n"));
+  assert.deepEqual(stories.map((s) => s.line), [5, 7]);
+  assert.deepEqual(stories.map((s) => s.number), [1, 2]);
+  // On its own, a heading is still shown, so nothing pasted disappears.
+  assert.equal(parseStories("## Save for later").stories.length, 1);
+});
+
+test("'Story:' and 'Title:' labels start a new story after a blank line", () => {
+  const { stories } = parseStories([
+    "Story: Export orders",
+    "",
+    "As a shopper, I want to export orders so that I can do my taxes.",
+    "",
+    "- Exports a spreadsheet",
+    "",
+    "Title: Gift cards",
+    "The system shall accept gift cards.",
+    "",
+    "Story: The basket keeps items for 30 days.",
+  ].join("\n"));
+  assert.equal(stories.length, 3);
+  // A lone "Story:" title still joins the "As a" paragraph after it.
+  assert.equal(stories[0].title, "Export orders");
+  assert.equal(stories[0].criteria.length, 1);
+  assert.equal(stories[1].title, "Gift cards");
+  assert.equal(stories[2].narrative.text, "The basket keeps items for 30 days.");
+});
+
+test("rule labels and blank lines inside an 'As a' story don't split it", () => {
+  const s = one([
+    "PROJ-12 As a shopper, I want free shipping so that I save money.",
+    "",
+    "BR-1: Orders over 50 ship free.",
+    "",
+    "AC-1: The basket shows the fee.",
+    "",
+    "AC-2: Orders under 50 show a 5 fee.",
+    "",
+    "Notes:",
+    "",
+    "Ask finance about the threshold.",
+  ].join("\n"));
+  assert.equal(s.criteria.length, 2);
+  assert.deepEqual(s.notes.map((n) => n.text), ["BR-1: Orders over 50 ship free.", "Ask finance about the threshold."]);
+});
+
+test("each story knows which lines it, its story sentence, criteria and notes sit on", () => {
+  const { stories } = parseStories([
+    "Save for later",
+    "As a shopper, I want to save items",
+    "so that I can buy them later.",
+    "",
+    "Acceptance criteria:",
+    "- One",
+    "- Two that",
+    "  wraps",
+    "Scenario: Three",
+    "Given a",
+    "Then b",
+    "Notes:",
+    "Ask the team",
+    "",
+    "---",
+    "As a member, I want to borrow so that I can read.",
+  ].join("\n"));
+  assert.deepEqual(stories[0].at, {
+    first: 1,
+    last: 13,
+    narrative: { first: 2, last: 3 },
+    criteria: [{ first: 6, last: 6 }, { first: 7, last: 8 }, { first: 9, last: 11 }],
+    notes: [{ first: 13, last: 13 }],
+  });
+  assert.deepEqual(stories[1].at, { first: 16, last: 16, narrative: { first: 16, last: 16 }, criteria: [], notes: [] });
+});

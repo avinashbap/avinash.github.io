@@ -403,6 +403,13 @@ table.summary-table { width: auto; }
 .sprint-grid .wide-field { grid-column: 1 / -1; max-width: 36rem; }
 .field .hint { margin: 0.25rem 0 0; font-size: 0.85rem; }
 
+/* A number that isn't the one typed (blank, text or out of range) is
+   outlined, with a short note such as "Blank, so using 10" next to it. */
+input.is-odd { border: 2px solid #B98500; background: var(--warn-bg); }
+.field-note { display: block; margin: 0.25rem 0 0; color: var(--warn); font-size: 0.82rem; font-weight: 600; }
+.field-note[hidden] { display: none; }
+.team .field-note { max-width: 7.5rem; text-align: left; white-space: normal; }
+
 /* Team and story rows */
 
 .team { width: auto; font-size: 0.9rem; }
@@ -412,7 +419,7 @@ table.summary-table { width: auto; }
 .team tbody th { color: var(--ink); font-weight: 400; border-bottom: 1px solid var(--line); }
 .team input[type="text"] { min-width: 10rem; padding: 0.3rem 0.4rem; font-size: 0.875rem; }
 .team .story-name { min-width: 22rem; }
-.team .num-input { width: 6rem; text-align: right; padding: 0.3rem 0.4rem; font-size: 0.875rem; }
+.team input.num-input { width: 6rem; min-width: 0; text-align: right; padding: 0.3rem 0.4rem; font-size: 0.875rem; }
 .team .hours { font-weight: 700; color: var(--ink); min-width: 6rem; }
 .team .row-actions button { min-width: 1.5rem; min-height: 1.5rem; padding: 0.15rem 0.4rem; font-size: 0.8rem; line-height: 1.2; }
 .team .delete { color: var(--bad); }
@@ -444,7 +451,8 @@ table.summary-table { width: auto; }
 
 @media print {
   .site-bar, .top-tools, .state-note, .status, .how-to, .privacy, .about, .feedback, .more-tools, .site-footer,
-  section[aria-labelledby="export-title"], .toolbar, .team .row-actions, .team th:last-child, .team td:last-child, .skip-link, .hint { display: none !important; }
+  section[aria-labelledby="export-title"], .toolbar, .team .row-actions, .team th:last-child, .team td:last-child, .skip-link, .hint,
+  .issue__actions { display: none !important; }
   input { border: none !important; padding: 0 !important; background: none !important; }
   body { background: #fff; }
   .figure { border-color: #999; }

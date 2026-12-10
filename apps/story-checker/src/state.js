@@ -14,13 +14,15 @@
  * fails the tool works exactly as it would without it.
  *
  * API
- *   STORAGE_KEY, VERSION, DEFAULT_SAMPLE, NOTES
+ *   STORAGE_KEY, BACKUP_KEY, VERSION, DEFAULT_SAMPLE, NOTES
  *   serialize(text)          the JSON string to save
  *   parse(raw)               { version, text } | null when raw isn't valid
  *   validate(data)           the same check on an object already parsed
  *   storageOf(root)          root.localStorage, or null if it can't be used
  *   loadWork(storage)        the saved { version, text } | null. Removes bad data.
  *   saveWork(storage, text)  true when saved
+ *   savedText(storage)       the saved stories when there are any, otherwise ""
+ *   backupWork(storage, text)  keeps a copy under BACKUP_KEY; true when kept
  *   linkedSample(hash, samples)  the sample a "#sample=<id>" address names, or null
  *   startState(options)      what to show on load (see below)
  *
@@ -34,6 +36,8 @@
   "use strict";
 
   const STORAGE_KEY = "avinashba.story-checker.v1";
+  // When an example becomes your work, the stories saved before are kept here.
+  const BACKUP_KEY = `${STORAGE_KEY}.backup`;
   const VERSION = 1;
   // The worked example a first-time visitor sees.
   const DEFAULT_SAMPLE = "online-shop";
@@ -99,6 +103,24 @@
     }
   }
 
+  // Saved stories that aren't blank, or "". Used to decide whether there is
+  // work of your own to go back to, or to keep before it's replaced.
+  function savedText(storage) {
+    const saved = loadWork(storage);
+    return saved && saved.text.trim() ? saved.text : "";
+  }
+
+  // A copy of your earlier stories, in the same format as the main save.
+  function backupWork(storage, text) {
+    if (!storage || typeof text !== "string" || !text.trim()) return false;
+    try {
+      storage.setItem(BACKUP_KEY, serialize(text));
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
   function forget(storage) {
     try {
       storage.removeItem(STORAGE_KEY);
@@ -141,5 +163,5 @@
     return { from: "empty", text: "", note: null, sampleId: null };
   }
 
-  return { STORAGE_KEY, VERSION, DEFAULT_SAMPLE, NOTES, serialize, parse, validate, storageOf, loadWork, saveWork, linkedSample, startState };
+  return { STORAGE_KEY, BACKUP_KEY, VERSION, DEFAULT_SAMPLE, NOTES, serialize, parse, validate, storageOf, loadWork, saveWork, savedText, backupWork, linkedSample, startState };
 });

@@ -650,3 +650,101 @@ test("sorting makes no network requests", () => {
     global.fetch = original;
   }
 });
+
+// ---------------------------------------------------------------------------
+// The formatted meeting summary, the List's sorting and the Go to buttons
+
+const MEETING = () => S.analyze([
+  row({ ...KEEP, item: "Order <b>entry</b> & co", group: "Migrate", confirmedBy: "Ops \"lead\"" }),
+  row({ item: "Fax", type: "Screen", who: "Nobody", often: "Never", decision: "Fax", impact: "Nothing", group: "Migrate" }),
+  row({ item: "Region codes", type: "Screen" }),
+]);
+
+test("summaryHtml: a heading, two bordered tables with head, body and total, and one section per group", () => {
+  const html = S.summaryHtml(MEETING());
+  assert.match(html, /^<h2>Usage review summary<\/h2>\n<p><strong>Of 3 items, 2 can move as they are\. 1 is not decided yet\.<\/strong><\/p>/);
+  assert.equal((html.match(/<table style="border-collapse:collapse">/g) || []).length, 2);
+  assert.equal((html.match(/<thead><tr><th /g) || []).length, 2);
+  assert.equal((html.match(/<tfoot>/g) || []).length, 2);
+  assert.match(html, /<th style="[^"]*border:1px solid[^"]*">Group<\/th>/);
+  assert.match(html, /<td style="[^"]*background:#E6EDF6">Migrate<\/td><td style="[^"]*text-align:right[^"]*">2<\/td>/);
+  assert.match(html, /font-weight:bold">Items listed<\/td><td [^>]*>3<\/td>/);
+  assert.match(html, /<h3>Migrate \(2\)<\/h3>\n<ul><li><strong>/);
+  assert.match(html, /<h3>To discuss<\/h3>\n<ul><li><strong>Fax<\/strong>: you chose Migrate; the rules suggest Retire\./);
+  assert.match(html, /<li><strong>Region codes<\/strong> \(Screen\): no suggestion yet<\/li>/);
+  assert.doesNotMatch(html, /<script|javascript:|url\(/i);
+});
+
+test("summaryHtml escapes every name and note, so typed text can't become HTML", () => {
+  const html = S.summaryHtml(MEETING());
+  assert.doesNotMatch(html, /<b>entry/);
+  assert.match(html, /<strong>Order &lt;b&gt;entry&lt;\/b&gt; &amp; co<\/strong> \(Screen\): your choice, confirmed by Ops &quot;lead&quot;/);
+  const evil = S.analyze([row({ item: `<img src=x onerror=alert(1)>`, type: "Screen", group: "<i>Later</i>" })]);
+  const out = S.summaryHtml(evil);
+  assert.doesNotMatch(out, /<img|<i>/);
+  assert.match(out, /&lt;img src=x onerror=alert\(1\)&gt;/);
+  assert.equal(S.escapeHtml(`<a href="x">'&'</a>`), "&lt;a href=&quot;x&quot;&gt;&#39;&amp;&#39;&lt;/a&gt;");
+});
+
+test("summaryText is plain text with tab-separated table rows, saying the same as the Markdown", () => {
+  const analyses = MEETING();
+  const text = S.summaryText(analyses);
+  assert.match(text, /^Usage review summary\n\nOf 3 items, 2 can move as they are\./);
+  assert.match(text, /\nGroup\tItems\tShare\nMigrate\t2\t67%\n/);
+  assert.match(text, /\nItems listed\t3\t\n/);
+  assert.match(text, /\nTo discuss\n- Fax: you chose Migrate; the rules suggest Retire\./);
+  assert.doesNotMatch(text, /\||^#|\*\*|&amp;|&lt;/m);
+  assert.ok(text.includes("- Order <b>entry</b> & co (Screen): your choice"), "names as typed, not escaped");
+  const md = S.markdownSummary(analyses);
+  for (const line of ["Confirmed so far: 1 of 3.", "add up to less than 100%"]) {
+    assert.ok(text.includes(line) && md.includes(line), line);
+  }
+  // A tab or line break typed in a name can't split a table row.
+  const tabbed = S.summaryText(S.analyze([row({ ...KEEP, item: "Odd\tname" })]));
+  assert.match(tabbed, /- Odd name \(Screen\)/);
+});
+
+test("sortItems sorts the List by a column either way, keeps ties in sheet order and puts blanks last", () => {
+  const analyses = S.analyze([
+    row({ ...KEEP, item: "beta", uses90: "12" }),
+    row({ ...KEEP, item: "Alpha", uses90: "" }),
+    row({ item: "Gamma", type: "Report", uses90: "3" }),
+    row({ ...KEEP, item: "alpha 2", type: "Job", uses90: "100", group: "Retire" }),
+  ]);
+  const names = (key, dir) => S.sortItems(analyses, key, dir).map((a) => a.name);
+  assert.deepEqual(names("item", "asc"), ["Alpha", "alpha 2", "beta", "Gamma"]);
+  assert.deepEqual(names("item", "desc"), ["Gamma", "beta", "alpha 2", "Alpha"]);
+  assert.deepEqual(names("uses", "asc"), ["Gamma", "beta", "alpha 2", "Alpha"], "blank uses last");
+  assert.deepEqual(names("uses", "desc"), ["alpha 2", "beta", "Gamma", "Alpha"], "blank uses still last");
+  assert.deepEqual(names("type", "asc"), ["Gamma", "alpha 2", "beta", "Alpha"], "Report, Scheduled job, Screen");
+  assert.deepEqual(names("group", "asc").slice(-1), ["Gamma"], "Not decided comes after the four groups");
+  assert.equal(names("group", "asc").indexOf("alpha 2"), 2, "Retire after Migrate");
+  assert.deepEqual(names("index", "desc"), ["alpha 2", "Gamma", "Alpha", "beta"]);
+  assert.deepEqual(names("nonsense", "asc"), ["beta", "Alpha", "Gamma", "alpha 2"]);
+  const conf = S.sortItems(analyses, "confidence", "desc").map((a) => a.suggestion.confidence || "");
+  const rank = { High: 3, Medium: 2, Low: 1, "": 0 };
+  for (let i = 1; i < conf.length; i++) assert.ok(rank[conf[i - 1]] >= rank[conf[i]] || conf[i] === "", conf.join());
+  assert.notEqual(S.sortItems(analyses, "item", "asc"), analyses, "a sorted copy, not the original");
+});
+
+test("every flag names the field to fix, so its Go to button can open it", () => {
+  const FIELDS = ["item", "type", "who", "often", "decision", "impact", "evidence", "group", "confirmedBy", "notes", "uses90", "users"];
+  let seen = 0;
+  for (const s of require("../src/samples.js").SAMPLES) {
+    const { rows } = S.parseInventory(s.text);
+    for (const a of S.analyze(rows)) {
+      for (const f of a.flags) {
+        seen++;
+        assert.ok(FIELDS.includes(f.field), `${s.id}: ${a.name}: ${f.text} -> ${f.field}`);
+      }
+    }
+  }
+  assert.ok(seen > 5);
+  const [vague] = S.analyze([row({ ...KEEP, who: "various people", evidence: "Documentation", often: "Unknown" })]);
+  const byField = Object.fromEntries(vague.flags.map((f) => [f.field, f.kind]));
+  assert.equal(byField.who, "check");
+  assert.equal(byField.evidence, "weak");
+  assert.equal(byField.often, "weak");
+  const dupes = S.analyze([row(KEEP), row(KEEP)]);
+  assert.ok(dupes.every((a) => a.flags.some((f) => f.field === "item")));
+});

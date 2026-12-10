@@ -36,6 +36,24 @@
   let editTimer = null;
   let rulesTimer = null;
   let saveTimer = null;
+  // "example" while a sample or the first-visit example shows. It isn't
+  // saved until it's changed, and then it becomes your work.
+  let showing = null;
+  // Undo steps for changes made with buttons and for each field edited in
+  // the tables: { label, json, showing, done }, json as saved by store.js.
+  // Typing in the box above has the browser's own undo (Ctrl+Z).
+  const undoStack = [];
+  let editStart = null; // the work as it was when a table field got focus
+  let messageUntil = 0;
+  let listSort = { key: "index", dir: "asc" };
+  const COPIED_FOR = 2000; // how long a copy button says "Copied"
+  const MESSAGE_FOR = 8000; // how long an action's message stays in the status line
+  const copiedTimers = new Map();
+  const FIELD_LABEL = {
+    item: "Item", type: "Type", who: "Who uses it", often: "How often", decision: "Decision or task",
+    impact: "What happens if it disappears", evidence: "Evidence", group: "Group", confirmedBy: "Confirmed by",
+    notes: "Notes", uses90: "Uses in last 90 days", users: "Users",
+  };
 
   const EXAMPLE = "order-system";
   const NOTES = {
@@ -63,14 +81,16 @@
 
   $("sample").addEventListener("change", (e) => {
     const s = S.SAMPLES.find((x) => x.id === e.target.value);
-    if (s) {
-      // A sample is for looking at, so it isn't saved until you change it.
-      // Until then, your own work stays saved.
-      flushSave();
-      hideNote();
-      loadSample(s);
-    }
     e.target.value = "";
+    if (!s) return;
+    // A sample is for looking at, so it isn't saved until you change it.
+    // Until then, your own work stays saved.
+    flushSave();
+    const had = record(`loading the sample “${s.label}”`);
+    loadSample(s);
+    showing = "example";
+    showNote("example");
+    notice(`Loaded the sample “${s.label}”. It's made up, and it isn't saved until you change something.${had ? " Undo brings back what you had." : ""}`, "ok");
   });
 
   $("file").addEventListener("change", (e) => {
@@ -94,6 +114,8 @@
 
   $("start-over").addEventListener("click", startOver);
   $("state-note-reset").addEventListener("click", startOver);
+  $("state-note-back").addEventListener("click", backToWork);
+  $("undo").addEventListener("click", undo);
 
   // Closing the tab or reloading straight after a change still keeps it.
   window.addEventListener("pagehide", flushSave);
@@ -111,7 +133,17 @@
     });
   });
 
-  for (const id of ["search", "filter-group", "filter-type", "filter-discuss"]) $(id).addEventListener("input", renderList);
+  for (const id of ["search", "filter-group", "filter-type", "filter-discuss", "filter-unconfirmed"]) $(id).addEventListener("input", renderList);
+
+  // Sortable list columns: press once for A to Z (or low to high), again to
+  // reverse. The # column goes back to the sheet's order.
+  for (const button of document.querySelectorAll(".list-table .sort")) {
+    button.addEventListener("click", () => {
+      const key = button.dataset.sort;
+      listSort = { key, dir: listSort.key === key && listSort.dir === "asc" ? "desc" : "asc" };
+      renderList();
+    });
+  }
 
   $("copy-tsv").addEventListener("click", (e) => {
     const table = S.inventoryTable(analyses, exportOptions());
@@ -128,6 +160,10 @@
   $("copy-md").addEventListener("click", (e) => {
     copyText(S.markdownSummary(analyses), e.currentTarget, "Copied the meeting summary as Markdown.");
   });
+  $("copy-summary-formatted").addEventListener("click", (e) => {
+    copyRich(S.summaryHtml(analyses), S.summaryText(analyses), e.currentTarget, "Copied the meeting summary with its tables. Paste it into Word, Outlook, Confluence, Jira or Teams.");
+  });
+  $("print-board").addEventListener("click", () => window.print());
 
   // Edits in the table: change the row, then redraw everything except the
   // table itself, so the field being typed in keeps its focus.
@@ -138,6 +174,24 @@
     const button = e.target.closest("[data-remove]");
     if (button) removeRow(button.dataset.remove);
   });
+
+  // One Undo step per field edited in the Edit rows table and the Rules
+  // view, not one per key: the work as it was when the field got focus
+  // becomes the step when the change is committed. These run after the
+  // fields' own handlers, which sit deeper in the page.
+  for (const area of [editTable, $("view-rules")]) {
+    // Over an example, the first edit's Undo step is the saved work, kept
+    // by adopt(), so the example itself isn't kept as a step as well.
+    area.addEventListener("focusin", (e) => {
+      if (e.target.matches("input, select, textarea")) editStart = showing ? null : snapshot();
+    });
+    area.addEventListener("change", (e) => {
+      if (!e.target.matches("input, select, textarea")) return;
+      const now = snapshot();
+      if (editStart !== null && now !== editStart) pushUndo(area === editTable ? "your last edit" : "your last change to the rules", editStart, null);
+      editStart = now;
+    });
+  }
 
   // ---------------------------------------------------------------------------
   // Reading input
@@ -165,9 +219,27 @@
     }
     const reader = new FileReader();
     reader.onload = () => {
+      // The file replaces what's on the page. Over an example, the work
+      // saved before is what Undo brings back.
+      let had = false;
+      if (showing) {
+        const earlier = S.backupSaved(storage);
+        if (earlier) {
+          pushUndo(`opening ${file.name}`, S.serializeState(earlier), null, "Your earlier work is back.");
+          had = true;
+        }
+        showing = null;
+      } else {
+        flushSave();
+        had = record(`opening ${file.name}`);
+      }
       input.value = String(reader.result);
       importText(input.value);
       scheduleSave();
+      if (!had) return;
+      // Problems with the file's rows stay in the status line.
+      if (issues.some((i) => i.level !== "info")) say(`Opened ${file.name}. Undo brings back what you had.`);
+      else notice(`Opened ${file.name}. Undo brings back what you had.`, "ok");
     };
     reader.onerror = () => setStatus("That file couldn't be read.", "warn");
     reader.readAsText(file);
@@ -205,12 +277,13 @@
     const index = rows.findIndex((r) => r.id === id);
     if (index < 0) return;
     const name = rows[index].item || `item ${index + 1}`;
+    record(`removing ${name}`);
     rows.splice(index, 1);
     changed();
     syncInput();
     renderEditor();
     refresh();
-    say(`Removed ${name}.`);
+    notice(`Removed ${name}. Undo brings it back.`, "ok");
     const next = rows[index] || rows[index - 1];
     if (next) $(`remove-${next.id}`).focus();
     else $("add-row-2").focus();
@@ -234,6 +307,7 @@
   function setGroup(id, value, focusId) {
     const row = rows.find((r) => r.id === id);
     if (!row) return;
+    record(`changing the group of ${row.item || "an item"}`);
     row.group = value;
     changed();
     syncInput();
@@ -270,6 +344,10 @@
   }
 
   function showStatus() {
+    // A message about a button just pressed stays a while, unless there is a
+    // problem with the rows to report.
+    if (Date.now() < messageUntil && !issues.some((i) => i.level !== "info")) return;
+    messageUntil = 0;
     if (!rows.length) {
       const problem = issues.find((i) => i.level === "error");
       if (problem) setStatus(problem.message, "warn");
@@ -289,6 +367,11 @@
   function setStatus(text, kind) {
     status.className = kind ? `status status--${kind}` : "status";
     status.textContent = text;
+  }
+
+  function notice(text, kind) {
+    messageUntil = Date.now() + MESSAGE_FOR;
+    setStatus(text, kind);
   }
 
   // Board ----------------------------------------------------------------------
@@ -319,14 +402,14 @@
     const why = whyText(a);
     if (why) li.append(h("p", { class: "card-item__why" }, why));
     if (a.disagreement) li.append(discussNote(a));
-    if (a.flags.length) li.append(flagList(a.flags));
+    if (a.flags.length) li.append(flagList(a.flags, a.row.id));
     li.append(groupPicker(a, "board"));
     return li;
   }
 
-  function metaText(a) {
+  function metaText(a, withoutType) {
     const s = a.suggestion;
-    const parts = [s.type.value || a.row.type, s.often.value || a.row.often];
+    const parts = [withoutType ? "" : s.type.value || a.row.type, s.often.value || a.row.often];
     if (Number.isFinite(s.users)) parts.push(count(s.users, "user"));
     return parts.filter(Boolean).join(" · ");
   }
@@ -355,9 +438,23 @@
       `the rules suggest ${a.disagreement.group}${a.disagreement.confidence ? ` (${a.disagreement.confidence.toLowerCase()} confidence)` : ""}. ${a.disagreement.because}`);
   }
 
-  function flagList(flags) {
+  // Each check has a button that opens Edit rows at the field to fix.
+  function flagList(flags, rowId) {
     return h("ul", { class: "flags" }, ...flags.map((f) => h("li", { class: `flag flag--${f.kind}` },
-      h("strong", null, f.kind === "weak" ? "Weak evidence: " : "Check: "), f.text)));
+      h("strong", null, f.kind === "weak" ? "Weak evidence: " : "Check: "), f.text,
+      f.field ? [" ", goToField(rowId, f.field)] : "")));
+  }
+
+  function goToField(rowId, key) {
+    const b = h("button", { type: "button", class: "go-to" }, `Go to ${FIELD_LABEL[key] || key}`);
+    b.addEventListener("click", () => {
+      selectTab("edit");
+      const field = $(`edit-${rowId}-${key}`);
+      if (!field) return;
+      field.scrollIntoView({ block: "center", inline: "nearest" });
+      field.focus();
+    });
+    return b;
   }
 
   // The picker shows the row's own Group value. "Suggested: X" means no group
@@ -385,27 +482,41 @@
     const group = $("filter-group").value;
     const type = $("filter-type").value;
     const discussOnly = $("filter-discuss").checked;
+    const unconfirmedOnly = $("filter-unconfirmed").checked;
     const items = analyses.filter((a) => !a.excluded);
-    const shown = items.filter((a) => {
+    const shown = S.sortItems(items.filter((a) => {
       if (group && (a.final.group || "Not decided") !== group) return false;
       if (type && a.suggestion.type.value !== type) return false;
       if (discussOnly && !a.discuss) return false;
+      if (unconfirmedOnly && a.confirmed) return false;
       if (q) {
         const r = a.row;
         const text = [r.item, r.type, r.who, r.often, r.decision, r.impact, r.evidence, r.group, r.confirmedBy, r.notes].join(" ").toLowerCase();
         if (!text.includes(q)) return false;
       }
       return true;
-    });
+    }), listSort.key, listSort.dir);
+    for (const th of document.querySelectorAll(".list-table thead th")) {
+      const button = th.querySelector(".sort");
+      if (!button) continue;
+      const on = button.dataset.sort === listSort.key;
+      if (on) th.setAttribute("aria-sort", listSort.dir === "asc" ? "ascending" : "descending");
+      else th.removeAttribute("aria-sort");
+      button.querySelector(".sort__arrow").textContent = on ? (listSort.dir === "asc" ? " ▲" : " ▼") : "";
+    }
     body.replaceChildren(...shown.map((a) => {
-      const meta = metaText(a);
+      const meta = metaText(a, true);
       const why = a.final.source === "suggested" ? a.suggestion.sentence : whyText(a);
+      const uses = String(a.row.uses90 || "").trim();
       return h("tr", null,
         h("td", { class: "num" }, String(a.index)),
         h("td", null, h("strong", null, a.name), meta ? h("div", { class: "small" }, meta) : ""),
+        h("td", { class: "narrow" }, a.suggestion.type.value || a.row.type || h("span", { class: "muted" }, "None")),
         h("td", { class: GROUP_CLASS[a.final.group || "Not decided"] }, groupPicker(a, "list"), sourceBadge(a)),
+        h("td", { class: "narrow" }, a.suggestion.confidence || h("span", { class: "muted" }, "None")),
+        h("td", { class: "num" }, uses || h("span", { class: "muted" }, "None")),
         h("td", { class: "why" }, why || "", a.disagreement ? discussNote(a) : ""),
-        h("td", null, a.flags.length ? flagList(a.flags) : h("span", { class: "muted" }, "None")));
+        h("td", null, a.flags.length ? flagList(a.flags, a.row.id) : h("span", { class: "muted" }, "None")));
     }));
     $("list-count").textContent = shown.length === items.length ? `Showing all ${count(items.length, "item")}.` : `Showing ${shown.length} of ${count(items.length, "item")}.`;
   }
@@ -550,12 +661,14 @@
 
     const reset = h("button", { type: "button", class: "rules-reset" }, "Reset the rules to the defaults");
     reset.addEventListener("click", () => {
+      const had = Boolean(S.rulesChanges(rules));
+      if (had) record("resetting the rules");
       rules = S.cloneRules(S.DEFAULT_RULES);
       changed();
       view.replaceChildren();
       renderRules();
       refresh();
-      say("The rules are back to the defaults.");
+      notice(`The rules are back to the defaults.${had ? " Undo brings back your changes." : ""}`, "ok");
       $("view-rules").querySelector("button").focus();
     });
 
@@ -586,9 +699,62 @@
   // Anything you change: the note goes, a reload keeps your version rather
   // than a sample named in the address, and your work is saved shortly after.
   function changed() {
+    if (showing) adopt();
     hideNote();
     forgetSample();
     scheduleSave();
+  }
+
+  // The first change to an example makes it your work, saved in place of
+  // what was saved before. That earlier work is copied aside first
+  // (src/store.js), and Undo brings it back.
+  function adopt() {
+    showing = null;
+    const earlier = S.backupSaved(storage);
+    if (!earlier) return;
+    pushUndo("your change", S.serializeState(earlier), null, "Your earlier work is back.");
+    notice("This example is now your work. Your earlier work is kept: Undo brings it back.", "ok");
+  }
+
+  // The work as it is now, in the same form it is saved in.
+  function snapshot() {
+    return S.serializeState({ rows, format, text: input.value, rules });
+  }
+
+  // Keeps the work as it is now as an Undo step, unless there is nothing.
+  function record(label) {
+    if (!rows.length && !input.value.trim() && !S.rulesChanges(rules)) return false;
+    pushUndo(label, snapshot(), showing);
+    return true;
+  }
+
+  function pushUndo(label, json, shown, done) {
+    undoStack.push({ label, json, showing: shown || null, done: done || "" });
+    if (undoStack.length > 50) undoStack.shift();
+    $("undo").disabled = false;
+  }
+
+  // An example comes back as it was, shown but not saved; your own work
+  // comes back and is saved again.
+  function undo() {
+    const last = undoStack.pop();
+    $("undo").disabled = !undoStack.length;
+    if (!last) return;
+    const state = S.parseState(last.json);
+    if (!state) return;
+    for (const t of [inputTimer, editTimer, rulesTimer, saveTimer]) clearTimeout(t);
+    inputTimer = editTimer = rulesTimer = saveTimer = null;
+    editStart = null;
+    $("view-rules").replaceChildren(); // drawn again with the rules that come back
+    restore(state);
+    forgetSample();
+    showing = last.showing;
+    if (showing) showNote("example");
+    else {
+      hideNote();
+      saveNow();
+    }
+    notice(last.done || `Undid ${last.label}.`, "ok");
   }
 
   function scheduleSave() {
@@ -631,29 +797,69 @@
     showStatus();
   }
 
-  // Back to the empty page, with the default rules, and saved that way so a
-  // reload doesn't bring the example back.
+  // Back to the empty page, saved that way so a reload doesn't bring the
+  // example back. Your rules stay: they are your tuning, and "Reset the
+  // rules" in the Rules view is there for them. Undo brings back what was
+  // there: your saved work, when an example was showing over it.
   function startOver() {
+    let had = false;
+    if (showing) {
+      const earlier = S.backupSaved(storage);
+      if (earlier) {
+        pushUndo("starting over", S.serializeState(earlier), null, "Your earlier work is back.");
+        had = true;
+      } else {
+        had = record("starting over");
+      }
+    } else {
+      flushSave();
+      had = record("starting over");
+    }
     for (const t of [inputTimer, editTimer, rulesTimer, saveTimer]) clearTimeout(t);
     inputTimer = editTimer = rulesTimer = saveTimer = null;
-    input.value = "";
+    const empty = S.startOverState(rules);
+    showing = null;
+    input.value = empty.text;
     forgetSample();
-    rules = S.cloneRules(S.DEFAULT_RULES);
+    rules = empty.rules;
     $("view-rules").replaceChildren(); // drawn again when rows come back
     $("search").value = "";
     $("filter-group").value = "";
     $("filter-type").value = "";
     $("filter-discuss").checked = false;
+    $("filter-unconfirmed").checked = false;
+    listSort = { key: "index", dir: "asc" };
     $("opt-notes").checked = true;
     selectTab("board");
     importText("");
     saveNow();
     hideNote();
     input.focus();
+    if (had) notice(`Started over.${S.rulesChanges(rules) ? " Your rules are kept." : ""} Undo brings back what you had.`, "ok");
+  }
+
+  // Shown on an example when work is saved in this browser.
+  function backToWork() {
+    const saved = S.loadState(storage);
+    if (!saved) return hideNote();
+    const had = record("going back to your work");
+    for (const t of [inputTimer, editTimer, rulesTimer, saveTimer]) clearTimeout(t);
+    inputTimer = editTimer = rulesTimer = saveTimer = null;
+    $("view-rules").replaceChildren();
+    restore(saved);
+    forgetSample();
+    showing = null;
+    hideNote();
+    selectTab("board");
+    input.focus();
+    notice(`Your work is back.${had ? " Undo shows the example again." : ""}`, "ok");
   }
 
   function showNote(kind) {
     $("state-note-text").textContent = NOTES[kind];
+    // "Back to my work" only when there is saved work to go back to.
+    const saved = kind === "example" ? S.loadState(storage) : null;
+    $("state-note-back").hidden = !(saved && saved.hasWork);
     note.hidden = false;
   }
 
@@ -678,14 +884,40 @@
   }
 
   function copyText(text, button, message) {
-    const label = button.textContent;
     const done = () => {
-      button.textContent = "Copied";
+      copied(button);
       say(message);
-      setTimeout(() => (button.textContent = label), 1500);
     };
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, () => fallbackCopy(text, done));
     else fallbackCopy(text, done);
+  }
+
+  // HTML and plain text together, so Word, Outlook, Confluence, Jira and
+  // Teams paste real tables, and Excel pastes the tab-separated rows.
+  function copyRich(html, text, button, message) {
+    const plain = () => copyText(text, button, "Copied as plain text; your browser can't copy formatting.");
+    if (typeof ClipboardItem !== "function" || !navigator.clipboard || !navigator.clipboard.write) return plain();
+    let item;
+    try {
+      item = new ClipboardItem({ "text/html": new Blob([html], { type: "text/html" }), "text/plain": new Blob([text], { type: "text/plain" }) });
+    } catch (e) {
+      return plain();
+    }
+    navigator.clipboard.write([item]).then(() => {
+      copied(button);
+      say(message);
+    }, plain);
+  }
+
+  // The button itself says "Copied" for a moment, where the eye already is.
+  function copied(button) {
+    if (!copiedTimers.has(button)) button.dataset.label = button.textContent;
+    clearTimeout(copiedTimers.get(button));
+    button.textContent = "Copied";
+    copiedTimers.set(button, setTimeout(() => {
+      button.textContent = button.dataset.label;
+      copiedTimers.delete(button);
+    }, COPIED_FOR));
   }
 
   function fallbackCopy(text, done) {
@@ -754,7 +986,13 @@
   output.hidden = true;
   const plan = S.startPlan({ hash: location.hash, storage, keptText: input.value, samples: S.SAMPLES, example: EXAMPLE });
   if (plan.kind === "sample") {
+    // The link wins, and your saved work stays saved: Back to my work, or
+    // Undo, brings it back.
+    const saved = S.loadState(storage);
+    if (saved && saved.hasWork) pushUndo("opening the sample link", S.serializeState(saved), null, "Your work is back.");
     loadSample(plan.sample);
+    showing = "example";
+    showNote("example");
   } else if (plan.kind === "saved") {
     restore(plan.state);
     if (plan.state.hasWork) showNote("restored");
@@ -762,6 +1000,7 @@
     importText(input.value); // text kept by the browser after a reload
   } else if (plan.kind === "example") {
     loadSample(plan.sample, true);
+    showing = "example";
     showNote("example");
   }
 })();

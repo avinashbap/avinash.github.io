@@ -4,15 +4,16 @@ Turn a list of tasks into a Gantt chart with working-day dates, dependencies, th
 
 List each task with a start date or a task it waits for, a length in working days (or an end date), an optional group or phase, a milestone flag and how much is done. Gantt Chart Maker works out the dates and draws the plan:
 
-- **Working days.** Lengths count Monday to Friday. A start on a weekend moves to the Monday.
-- **Dependencies.** A task that depends on another starts the working day after that one ends. Refer to tasks by name or row number (`#3`), several separated by commas. A task can start on the same day as a milestone it waits for.
+- **Working days.** Lengths count Monday to Friday. A start on a weekend moves to the Monday. A task has working days or an end date: typing one clears the other. If both are given (for example in a pasted spreadsheet) and they disagree, the end date is used and the checks say so.
+- **Dependencies.** A task that depends on another starts the working day after that one ends. Refer to tasks by name or row number (`#3`), several separated by commas. Row numbers follow their task when rows are moved, inserted or removed; a link to a removed row is taken out and the message says so. A task can start on the same day as a milestone it waits for.
 - **Tasks that start too early** are moved after the task they wait for, and the checks say so.
 - **Loops** of tasks that wait for each other are named, and the links in the loop are ignored so the rest still draws.
 - **The critical path**: from the task that ends last, back through the task that set each start date. Those bars are red.
 - **The chart** has a week scale, weekend shading, a today line, milestones as diamonds, progress inside each bar and arrows for the links. A table below it holds the same plan for screen readers and for copying.
-- **Exports** you can copy or download: CSV for Excel and a Markdown table, the chart as an SVG image, and a print layout in landscape.
+- **Checks** each have a Go to the task button that puts the cursor in the field to fix.
+- **Exports** you can copy or download: CSV for Excel (with a byte order mark so Excel reads it as UTF-8) and a Markdown table, the chart as an SVG image, and a print layout in landscape. Copy formatted pastes a bordered table into Word, Outlook, Confluence or Excel.
 
-You can paste tasks from a spreadsheet. A header row with any of Task, Group, Start, Working days, End, Depends on, Milestone and % done is matched by name, in any order. The CSV export pastes straight back in.
+You can paste tasks from a spreadsheet. A header row with any of Task, Group, Start, Working days, End, Depends on, Milestone and % done is matched by name, in any order. The CSV export pastes straight back in. Replace the plan swaps in the pasted tasks (Undo brings the old ones back); Add to the plan puts them after yours.
 
 ## Your data never leaves your computer
 
@@ -29,7 +30,7 @@ Gantt Chart Maker is one static web page with no server behind it. Your plan sta
 - Offline: download the repository (Code, then Download ZIP) and open `apps/gantt-chart/index.html`.
 - The first time you open it, it shows the `website-relaunch` sample as a worked example. Press Start over to clear it and make your own.
 - After that, it opens with the plan you were working on, saved in this browser under the key `avinashba.gantt-chart.v1`.
-- Link straight to a sample with `#sample=<id>`, for example `index.html#sample=office-move`. A sample link wins over saved work and leaves it alone until you change the sample. The ids are `website-relaunch` and `office-move`, defined in [`src/samples.js`](src/samples.js).
+- Link straight to a sample with `#sample=<id>`, for example `index.html#sample=office-move`. A sample link wins over saved work and leaves it alone until you change the sample. Back to my work, in the note above the tool, returns to your saved work; once you change a sample, your earlier work is kept as a backup and Undo brings it back. Undo also reverses Start over, removing an item, a replacing import and loading a sample. The ids are `website-relaunch` and `office-move`, defined in [`src/samples.js`](src/samples.js).
 
 Public holidays aren't skipped. Add a day to the tasks that cross one.
 

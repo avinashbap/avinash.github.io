@@ -40,7 +40,13 @@
  *   simplify(table)                  { table, steps }: merges that change no decision
  *   handledBySummary(table)          { rows: [{ label, count, share }], total }
  *   toCSV(table), toMarkdown(table)
+ *   toTSV(table)                     the CSV's rows, tab-separated, for pasting into Excel
+ *   toHTML(table)                    the rules as an HTML table, for pasting into
+ *                                    Word, Outlook, Confluence, Jira or Teams
  *   toAcceptanceCriteria(table, style)   style "gherkin" (default) or "sentences"
+ *   toAcceptanceCriteriaHTML(table, style)  the same, as HTML with the keywords in bold
+ *   decidedCases(table)              per rule, the rows of cases it actually decides
+ *   escapeHTML(text)
  *   defaultPhrase(condition)         how a condition reads when it has no phrase
  *   parseDelimited(text, delimiter)  CSV, semicolon or tab-separated text -> rows of cells
  *   importTable(text, current)       { table, notes } or { error }
@@ -51,13 +57,17 @@
  *     checked,   false when there are none, or more than MAX_CHECK
  *     covered,   how many combinations at least one rule matches
  *     gaps,      [combo] that no rule matches
- *     findings:  [ { level, kind, title, message, rules: [index], cases: [combo] } ]
+ *     findings:  [ { level, kind, title, message, rules: [index], cases: [combo],
+ *                    conditions: [index], field } ]
  *     flags:     one array per rule of { level, text }, short labels for its row
  *     counts:    { error, warning, info }
  *   }
  * level is "error", "warning" or "info". kind is one of: condition, value,
  * outcome, limit, gap, conflict, redundant, shadowed, exception, never.
- * Rule indexes are zero-based; messages count from 1, like the page.
+ * Rule and condition indexes are zero-based; messages count from 1, like the
+ * page. field says which box is at fault, so the page can go straight to it:
+ * "name" or "values" of the conditions listed, "when" (a rule's value for the
+ * condition listed), "outcome", or "" for the rule's row as a whole.
  *
  * Runs in the browser (window.DecisionTable) and in Node (require).
  */
@@ -259,8 +269,8 @@
     const total = countCombinations(conditions);
     const findings = [];
     const flags = rules.map(() => []);
-    const add = (level, kind, title, message, ruleIndexes = [], cases = []) =>
-      findings.push({ level, kind, title, message, rules: ruleIndexes, cases });
+    const add = (level, kind, title, message, ruleIndexes = [], cases = [], at = {}) =>
+      findings.push({ level, kind, title, message, rules: ruleIndexes, cases, conditions: at.conditions || [], field: at.field || "" });
     const flag = (i, level, text) => {
       if (!flags[i].some((f) => f.text === text)) flags[i].push({ level, text });
     };
@@ -274,7 +284,8 @@
         if (!cond || v === ANY || cond.values.includes(v)) return;
         const name = conditionName(cond, c);
         add("error", "value", `Rule ${i + 1} uses a value that isn't listed`,
-          `"${v}" isn't one of the values of ${name}, so rule ${i + 1} never matches. Pick a value from the list, or add "${v}" to ${name}.`, [i]);
+          `"${v}" isn't one of the values of ${name}, so rule ${i + 1} never matches. Pick a value from the list, or add "${v}" to ${name}.`, [i], [],
+          { conditions: [c], field: "when" });
         flag(i, "error", "Unknown value");
       });
     });
@@ -282,7 +293,8 @@
     const missing = rules.map((r, i) => (r.outcome ? -1 : i)).filter((i) => i >= 0);
     if (missing.length) {
       add("error", "outcome", `${ruleList(missing)} ${missing.length === 1 ? "has" : "have"} no outcome`,
-        `Fill in what happens${missing.length === 1 ? "" : " for each"}. If a person has to decide, say so, for example "Manager decides".`, missing);
+        `Fill in what happens${missing.length === 1 ? "" : " for each"}. If a person has to decide, say so, for example "Manager decides".`, missing, [],
+        { field: "outcome" });
       missing.forEach((i) => flag(i, "error", "No outcome"));
     }
 
@@ -308,20 +320,21 @@
     const seen = new Map();
     conditions.forEach((c, i) => {
       const name = conditionName(c, i);
+      const at = (field) => ({ conditions: [i], field });
       if (!c.name) {
-        add("warning", "condition", `Condition ${i + 1} has no name`, "Give it a short name, such as Order value. The name becomes the column header.");
+        add("warning", "condition", `Condition ${i + 1} has no name`, "Give it a short name, such as Order value. The name becomes the column header.", [], [], at("name"));
       } else if (seen.has(c.name.toLowerCase())) {
         add("warning", "condition", `Two conditions are called ${c.name}`,
-          `Conditions ${seen.get(c.name.toLowerCase()) + 1} and ${i + 1} have the same name. Rename one so the columns can be told apart.`);
+          `Conditions ${seen.get(c.name.toLowerCase()) + 1} and ${i + 1} have the same name. Rename one so the columns can be told apart.`, [], [], at("name"));
       } else {
         seen.set(c.name.toLowerCase(), i);
       }
       if (!c.values.length) {
         add("error", "condition", `${name} has no values`,
-          `List its possible values, separated by commas, for example "Yes, No". Until every condition has values, there's nothing to check.`);
+          `List its possible values, separated by commas, for example "Yes, No". Until every condition has values, there's nothing to check.`, [], [], at("values"));
       } else if (c.values.length === 1) {
         add("warning", "condition", `${name} has only one value`,
-          `With a single value ("${c.values[0]}") this condition can't change the outcome. Add its other values, or remove it.`);
+          `With a single value ("${c.values[0]}") this condition can't change the outcome. Add its other values, or remove it.`, [], [], at("values"));
       }
     });
   }
@@ -619,20 +632,73 @@
   }
 
   // The columns of the template's Example sheet: Rule, the conditions, the
-  // outcome, Handled by and Notes, with the hit policy on a line underneath.
-  function toCSV(table) {
+  // outcome, Handled by and Notes (only when a rule has notes, if `notes` is
+  // "used"), with the hit policy on a line underneath.
+  function sheetRows(table, notes) {
+    const withNotes = notes !== "used" || table.rules.some((r) => r.notes);
     const header = ["Rule", ...table.conditions.map((c, i) => conditionName(c, i)), table.outcome || "Outcome"];
     if (table.useHandledBy) header.push("Handled by");
-    header.push("Notes");
-    const rows = [header];
-    table.rules.forEach((r, i) => {
+    if (withNotes) header.push("Notes");
+    const rows = table.rules.map((r, i) => {
       const row = [String(i + 1), ...r.when, r.outcome];
       if (table.useHandledBy) row.push(r.handledBy);
-      row.push(r.notes);
-      rows.push(row);
+      if (withNotes) row.push(r.notes);
+      return row;
     });
-    rows.push([], [policyText(table)]);
-    return rows.map((row) => row.map(csvCell).join(",")).join("\r\n") + "\r\n";
+    return { header, rows };
+  }
+
+  function toCSV(table) {
+    const { header, rows } = sheetRows(table);
+    const all = [header, ...rows, [], [policyText(table)]];
+    return all.map((row) => row.map(csvCell).join(",")).join("\r\n") + "\r\n";
+  }
+
+  // The same rows as the CSV, with tabs between the cells. Excel splits text
+  // pasted this way into columns, which it doesn't do for commas.
+  function toTSV(table) {
+    const { header, rows } = sheetRows(table);
+    const all = [header, ...rows, [], [policyText(table)]];
+    return all.map((row) => row.map(tsvCell).join("\t")).join("\n") + "\n";
+  }
+
+  function tsvCell(value) {
+    return str(value).replace(/[\t\r\n]+/g, " ");
+  }
+
+  // A small, self-contained HTML table for the clipboard. Word, Outlook,
+  // Confluence, Jira and Teams keep its borders and header row. Every piece
+  // of text is escaped, and the inline styles are only borders and spacing.
+  const CELL = "border:1px solid #999;padding:4px 8px;text-align:left;vertical-align:top";
+
+  // Inline styles are the only way to keep borders and spacing in pasted
+  // HTML. This HTML goes to the clipboard and never onto the page, so the
+  // page's rule against inline styles still holds.
+  function css(rules) {
+    return ` style="${rules}"`;
+  }
+
+  function toHTML(table) {
+    const { header, rows } = sheetRows(table, "used");
+    const conds = table.conditions.length;
+    const out = [];
+    if (table.name) out.push(`<h3>${escapeHTML(oneLine(table.name))}</h3>`);
+    out.push(
+      `<table${css("border-collapse:collapse")}>`,
+      `<thead><tr>${header.map((c) => `<th${css(`${CELL};background:#f2f2f2`)}>${escapeHTML(c)}</th>`).join("")}</tr></thead>`,
+      "<tbody>",
+      // "Any" is grey, as on the page, so the values that matter stand out.
+      ...rows.map((row) => `<tr>${row.map((c, k) => `<td${css(`${CELL}${k >= 1 && k <= conds && c === ANY ? ";color:#666" : ""}`)}>${escapeHTML(c)}</td>`).join("")}</tr>`),
+      "</tbody>",
+      "</table>",
+      `<p>${escapeHTML(policyText(table))}.</p>`);
+    return out.join("\n");
+  }
+
+  function escapeHTML(value) {
+    return String(value === null || value === undefined ? "" : value)
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
   }
 
   // A spreadsheet runs a cell that starts with = + - or @ as a formula, which
@@ -666,38 +732,161 @@
     return `| ${cells.map((c) => oneLine(c).replace(/\\/g, "\\\\").replace(/\|/g, "\\|")).join(" | ")} |`;
   }
 
-  // One scenario per rule. Conditions set to Any are left out, because they
-  // don't matter for that rule.
+  // The cases each rule really decides, one array of rows (shaped like
+  // rule.when) per rule. With "only one rule may match" that's the rule as
+  // written. With first match wins, earlier rules take some cases first, so
+  // a scenario written from the rule alone would be wrong for those: in the
+  // leave-requests sample, rule 4 (Sick, Any, Any) only decides sick leave
+  // when there's enough leave left, because rule 1 rejects the rest. Then
+  // the rows are the cases left over, merged with Any where they can be:
+  // one row when that's a simple block, several when it isn't, and none when
+  // the rule never applies. A rule that matches no case (an unknown value)
+  // and a table too big to check keep their own conditions.
+  function decidedCases(table) {
+    const { conditions, rules } = table;
+    const asWritten = rules.map((r) => [r.when.slice()]);
+    const total = countCombinations(conditions);
+    if (table.hitPolicy !== "first" || !rules.length || !total || total > MAX_CHECK) return asWritten;
+    const won = rules.map(() => []);
+    const hit = rules.map(() => false);
+    forEachCombination(conditions, (combo) => {
+      let winner = -1;
+      for (let i = 0; i < rules.length; i++) {
+        if (!matches(rules[i], combo)) continue;
+        hit[i] = true;
+        if (winner < 0) winner = i;
+      }
+      if (winner >= 0) won[winner].push(combo);
+    });
+    return rules.map((rule, i) => {
+      if (!hit[i]) return asWritten[i];
+      // A condition with a single value can't be merged to Any, so put back
+      // the rule's own Any there rather than add a clause that says nothing.
+      return mergeCases(conditions, won[i]).map((row) =>
+        row.map((v, c) => (rule.when[c] === ANY && conditions[c].values.length < 2 ? ANY : v)));
+    });
+  }
+
+  // The acceptance criteria as a list of pieces, so the text and the HTML
+  // say exactly the same thing. One scenario per rule, or per block of cases
+  // when earlier rules split it. Conditions set to Any are left out, because
+  // they don't matter for that rule.
+  function acceptanceCriteria(table) {
+    const cases = decidedCases(table);
+    const scenarios = [];
+    let narrowed = false;
+    table.rules.forEach((rule, i) => {
+      const rows = cases[i];
+      const n = i + 1;
+      if (!rows.length) {
+        scenarios.push({ never: true, rule, n });
+        narrowed = true;
+        return;
+      }
+      rows.forEach((when, k) => {
+        if (when.some((v, c) => v !== rule.when[c])) narrowed = true;
+        scenarios.push({
+          rule, n,
+          label: rows.length > 1 ? `Rule ${n}, case ${k + 1} of ${rows.length}` : `Rule ${n}`,
+          given: givenClauses(table, when),
+          then: thenClause(table, rule),
+          handledBy: table.useHandledBy ? rule.handledBy : "",
+        });
+      });
+    });
+    return {
+      title: oneLine(table.name) || "Decision table",
+      policy: `${policyText(table)}.`,
+      // Says why a scenario can list a condition its rule doesn't.
+      note: narrowed ? "Earlier rules win, so a scenario lists only the cases its rule decides." : "",
+      scenarios,
+    };
+  }
+
+  function neverText(s) {
+    return `Rule ${s.n} never applies: earlier rules decide every case it matches.`;
+  }
+
   function toAcceptanceCriteria(table, style) {
-    const title = oneLine(table.name) || "Decision table";
+    const ac = acceptanceCriteria(table);
     const lines = [];
     if (style === "sentences") {
-      lines.push(title, `${policyText(table)}.`, "");
-      table.rules.forEach((r, i) => {
-        const given = givenClauses(table, r);
-        let s = `Rule ${i + 1}. Given ${given.length ? given.join(", and ") : "any case"}, then ${thenClause(table, r)}.`;
-        if (table.useHandledBy && r.handledBy) s += ` Handled by: ${r.handledBy}.`;
-        if (r.notes) s += ` Note: ${withStop(r.notes)}`;
-        lines.push(s);
-      });
+      lines.push(ac.title, ac.policy);
+      if (ac.note) lines.push(ac.note);
+      lines.push("");
+      for (const s of ac.scenarios) {
+        if (s.never) {
+          lines.push(neverText(s));
+          continue;
+        }
+        let text = `${s.label}. Given ${s.given.length ? s.given.join(", and ") : "any case"}, then ${s.then}.`;
+        if (s.handledBy) text += ` Handled by: ${s.handledBy}.`;
+        if (s.rule.notes) text += ` Note: ${withStop(s.rule.notes)}`;
+        lines.push(text);
+      }
     } else {
-      lines.push(`Feature: ${title}`, `  ${policyText(table)}.`);
-      table.rules.forEach((r, i) => {
-        lines.push("", `  Scenario: Rule ${i + 1}: ${r.outcome || "No outcome yet"}`);
-        if (r.notes) lines.push(`    # ${r.notes}`);
-        const given = givenClauses(table, r);
-        (given.length ? given : ["any case"]).forEach((g, k) => lines.push(`    ${k ? "And" : "Given"} ${g}`));
-        lines.push("    When the decision is made", `    Then ${thenClause(table, r)}`);
-        if (table.useHandledBy && r.handledBy) lines.push(`    And it is handled by: ${r.handledBy}`);
-      });
+      lines.push(`Feature: ${ac.title}`, `  ${ac.policy}`);
+      if (ac.note) lines.push(`  ${ac.note}`);
+      for (const s of ac.scenarios) {
+        lines.push("");
+        if (s.never) {
+          lines.push(`  # ${neverText(s)}`);
+          continue;
+        }
+        lines.push(`  Scenario: ${s.label}: ${s.rule.outcome || "No outcome yet"}`);
+        if (s.rule.notes) lines.push(`    # ${s.rule.notes}`);
+        for (const [keyword, text] of steps(s)) lines.push(`    ${keyword} ${text}`);
+      }
     }
     return lines.join("\n") + "\n";
   }
 
-  function givenClauses(table, rule) {
+  // The same criteria for pasting into Word, Outlook, Confluence, Jira or
+  // Teams: a heading, then each scenario with Given, When, Then and And in
+  // bold. Every piece of text is escaped.
+  function toAcceptanceCriteriaHTML(table, style) {
+    const ac = acceptanceCriteria(table);
+    const b = (word) => `<strong>${word}</strong>`;
+    const out = [];
+    if (style === "sentences") {
+      out.push(`<h3>${escapeHTML(ac.title)}</h3>`, `<p>${escapeHTML(ac.policy)}${ac.note ? ` ${escapeHTML(ac.note)}` : ""}</p>`);
+      for (const s of ac.scenarios) {
+        if (s.never) {
+          out.push(`<p><em>${escapeHTML(neverText(s))}</em></p>`);
+          continue;
+        }
+        let text = `${b(`${escapeHTML(s.label)}.`)} ${b("Given")} ${escapeHTML(s.given.length ? s.given.join(", and ") : "any case")}, ${b("then")} ${escapeHTML(s.then)}.`;
+        if (s.handledBy) text += ` Handled by: ${escapeHTML(s.handledBy)}.`;
+        if (s.rule.notes) text += ` <em>Note: ${escapeHTML(withStop(s.rule.notes))}</em>`;
+        out.push(`<p>${text}</p>`);
+      }
+    } else {
+      out.push(`<h3>Feature: ${escapeHTML(ac.title)}</h3>`, `<p>${escapeHTML(ac.policy)}${ac.note ? ` ${escapeHTML(ac.note)}` : ""}</p>`);
+      for (const s of ac.scenarios) {
+        if (s.never) {
+          out.push(`<p><em>${escapeHTML(neverText(s))}</em></p>`);
+          continue;
+        }
+        out.push(`<p${css("margin:12px 0 4px")}>${b("Scenario:")} ${escapeHTML(`${s.label}: ${s.rule.outcome || "No outcome yet"}`)}</p>`);
+        const lines = steps(s).map(([keyword, text]) => `${b(keyword)} ${escapeHTML(text)}`);
+        if (s.rule.notes) lines.unshift(`<em>${escapeHTML(s.rule.notes)}</em>`);
+        out.push(`<p${css("margin:0 0 0 24px")}>${lines.join("<br>")}</p>`);
+      }
+    }
+    return out.join("\n");
+  }
+
+  function steps(s) {
+    const out = (s.given.length ? s.given : ["any case"]).map((g, k) => [k ? "And" : "Given", g]);
+    out.push(["When", "the decision is made"], ["Then", s.then]);
+    if (s.handledBy) out.push(["And", `it is handled by: ${s.handledBy}`]);
+    return out;
+  }
+
+  function givenClauses(table, when) {
     const clauses = [];
     table.conditions.forEach((c, i) => {
-      const v = rule.when[i];
+      const v = when[i];
       if (v !== ANY) clauses.push(fillPhrase(c.phrase || defaultPhrase(c), inlineValue(v)));
     });
     return clauses;
@@ -1019,7 +1208,8 @@
     blankTable, normalize, newRule, parseValues, formatValues, renamedValues,
     countCombinations, forEachCombination, matches, generateRules,
     analyze, summaryLine, gapRules, simplify, handledBySummary,
-    toCSV, toMarkdown, toAcceptanceCriteria, defaultPhrase,
+    toCSV, toTSV, toHTML, toMarkdown, toAcceptanceCriteria, toAcceptanceCriteriaHTML,
+    decidedCases, escapeHTML, defaultPhrase,
     parseDelimited, importTable,
   };
 });

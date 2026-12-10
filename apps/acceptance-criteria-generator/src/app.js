@@ -7,6 +7,10 @@
  * move, delete), so typing never loses focus. Every change is saved in this
  * browser's own storage shortly after it's made (src/storage.js). A first
  * visit opens a sample as a worked example, which isn't saved until changed.
+ *
+ * A sample never takes the place of saved work by itself. While one is
+ * showing, the note offers "Back to my work". The first change to it copies
+ * the saved work to a backup key and puts it on the Undo list, then saves.
  */
 (function () {
   "use strict";
@@ -19,57 +23,112 @@
     example: "This is an example, so you can see how it works. Start over to clear it and use your own.",
     saved: "Your work from last time is back. It's saved only in this browser, on this computer.",
   };
+  const ADOPTED = "This example is now your work. Your earlier work is kept: Undo brings it back.";
   const FORMATS = {
     md: { ext: "md", type: "text/markdown", make: C.toMarkdown },
     feature: { ext: "feature", type: "text/plain", make: C.toGherkin },
-    csv: { ext: "csv", type: "text/csv", make: C.toCSV },
+    // Excel reads a CSV as UTF-8 only when it starts with a byte order mark.
+    csv: { ext: "csv", type: "text/csv", make: C.toCSV, bom: "\uFEFF" },
   };
+  const FIELD_LABEL = { asA: "As a", iWant: "I want", soThat: "So that" };
 
   let work = C.blankWork();
   let generatedJson = "[]";   // the scenarios as last generated, to warn before replacing edits
   let saveTimer = null;
   let statusTimer = null;
+  let sampleShowing = false;  // true while an unchanged sample is on screen, not saved
+  let editStart = null;       // the work when focus entered a field, for undoing typed edits
   const storage = C.openStorage(window);
-  const undoStack = [];
+  const undoStack = [];       // { label, json, sample }
+  const copyTimers = new Map();
 
   // ---------------------------------------------------------------------------
   // Toolbar
 
   for (const s of C.SAMPLES) $("sample").append(h("option", { value: s.id }, s.label));
 
+  // A sample is named in the address (#sample=<id>) and isn't saved, so the
+  // work saved in this browser stays as it was until the sample is changed.
   $("sample").addEventListener("change", (e) => {
     const s = C.SAMPLES.find((x) => x.id === e.target.value);
     e.target.value = "";
     if (!s) return;
     const had = hasWork();
-    if (had) pushUndo();
+    flushSave();
+    if (had) pushUndo(`loading the ${s.label.toLowerCase()} sample`);
     load(C.sampleWork(s));
-    hideNote();
+    showSample();
     history.replaceState(null, "", `#sample=${s.id}`);
-    say(`Loaded the sample “${s.label}”. It's made up.${had ? " Undo brings back your work." : ""}`);
+    const kept = C.savedWork(storage) ? " Your own work is still saved: Back to my work brings it back." : had ? " Undo brings back what you had." : "";
+    say(`Loaded the sample “${s.label}”. It's made up.${kept}`);
   });
 
   $("start-over").addEventListener("click", startOver);
   $("state-note-reset").addEventListener("click", startOver);
 
+  // Back to the empty work, saved at once, so a reload shows it and not the
+  // example. Undo brings back what was there, and when an example was
+  // showing, Undo brings back the work saved before it.
   function startOver() {
     const had = hasWork();
-    if (had) pushUndo();
+    let kept = false;
+    if (sampleShowing) {
+      sampleShowing = false;
+      const earlier = C.keepBackup(storage);
+      if (earlier) {
+        pushUndo("starting over", JSON.stringify(earlier), false);
+        kept = true;
+      } else if (had) pushUndo("starting over", JSON.stringify(work), true);
+    } else if (had) pushUndo("starting over");
     load(C.blankWork());
     history.replaceState(null, "", location.pathname + location.search);
     hideNote();
     saveNow();
-    say(`Started over.${had ? " Undo brings back your old work." : ""}`);
+    say(`Started over.${kept ? " Your earlier work is kept: Undo brings it back." : had ? " Undo brings back your old work." : ""}`);
     $("as-a").focus();
   }
 
+  // Leaves the example and opens the work saved in this browser.
+  $("state-note-back").addEventListener("click", () => {
+    const saved = C.savedWork(storage);
+    if (!saved) return;
+    sampleShowing = false;
+    load(saved);
+    hideNote();
+    history.replaceState(null, "", location.pathname + location.search);
+    say("Back to your work.", "ok");
+    $("as-a").focus();
+  });
+
   $("undo").addEventListener("click", () => {
-    const json = undoStack.pop();
-    if (!json) return;
-    load(JSON.parse(json));
+    const last = undoStack.pop();
+    if (!last) return;
+    flushSave();
+    load(JSON.parse(last.json));
     $("undo").disabled = undoStack.length === 0;
-    changed();
-    say("Undone.");
+    if (last.sample) {
+      // It was an example that hadn't been changed, so it still isn't saved.
+      showSample();
+      say(`Undid ${last.label}. This is the example again, and it isn't saved.`);
+    } else {
+      sampleShowing = false;
+      changed();
+      say(`Undid ${last.label}.`);
+    }
+  });
+
+  // Typing shouldn't add an undo step per key. The work as it was when a
+  // field got focus becomes one step when the field's change is committed.
+  // Ctrl+Z inside a field is left to the browser.
+  const main = document.querySelector("main");
+  main.addEventListener("focusin", (e) => {
+    if (isWorkField(e.target)) editStart = JSON.stringify(work);
+  });
+  main.addEventListener("change", (e) => {
+    if (!isWorkField(e.target) || editStart === null) return;
+    const now = JSON.stringify(work);
+    if (now !== editStart) pushUndo("your last edit", editStart, false);
+    editStart = now;
   });
 
   // ---------------------------------------------------------------------------
@@ -87,24 +146,44 @@
     afterTyping();
   });
 
+  // A whole "As a …, I want …, so that …" story pasted into one of the three
+  // fields is split across all three. Lines after it go into the rules.
+  for (const [id] of storyFields) {
+    $(id).addEventListener("paste", (e) => {
+      const story = C.parseStoryText(e.clipboardData ? e.clipboardData.getData("text") : "");
+      if (!story) return;
+      e.preventDefault();
+      pushUndo("pasting the story");
+      work.story = { asA: story.asA, iWant: story.iWant, soThat: story.soThat };
+      if (story.rest) work.rules = work.rules.trim() ? `${work.rules.replace(/\s+$/, "")}\n${story.rest}` : story.rest;
+      for (const [fid, key] of storyFields) $(fid).value = work.story[key];
+      $("rules").value = work.rules;
+      refresh();
+      changed();
+      editStart = JSON.stringify(work);
+      say(`Filled in As a, I want and So that from the pasted story.${story.rest ? " The lines after it went into the rules." : ""} Undo puts things back as they were.`, "ok");
+    });
+  }
+
   $("generate").addEventListener("click", () => {
     const edited = work.scenarios.length > 0 && JSON.stringify(work.scenarios) !== generatedJson;
     if (edited && !window.confirm("Generating again replaces the scenarios below, including your edits. Undo can bring them back. Go ahead?")) return;
-    if (work.scenarios.length) pushUndo();
+    const replaced = work.scenarios.length > 0;
+    if (replaced) pushUndo("generating the scenarios again");
     const fresh = C.normalize({ scenarios: C.generate(work.story, work.rules) }).scenarios;
     work.scenarios = fresh;
     generatedJson = JSON.stringify(fresh);
     renderScenarios();
     refresh();
     changed();
-    say(`Generated ${count(fresh.length, "scenario")}. Read them through and fix the wording.`, "ok");
+    say(`Generated ${count(fresh.length, "scenario")}. Read them through and fix the wording.${replaced ? " Undo brings back the ones you had." : ""}`, "ok");
   });
 
   // ---------------------------------------------------------------------------
   // Scenarios
 
   $("add-scenario").addEventListener("click", () => {
-    pushUndo();
+    pushUndo("adding a scenario");
     work.scenarios.push({ title: "", kind: "rule", steps: "Given \nWhen \nThen " });
     renderScenarios();
     refresh();
@@ -151,7 +230,7 @@
     if (!b) return;
     const i = Number(b.dataset.i);
     const act = b.dataset.act;
-    pushUndo();
+    pushUndo(act === "delete" ? `deleting AC-${i + 1}` : `moving AC-${i + 1}`);
     if (act === "delete") work.scenarios.splice(i, 1);
     else {
       const j = act === "up" ? i - 1 : i + 1;
@@ -175,11 +254,20 @@
   // Everything that depends on the text
 
   function refresh() {
-    // Step problems for each scenario
+    // Step problems for each scenario. A line that doesn't start with a
+    // keyword gets a button that selects it.
     work.scenarios.forEach((s, i) => {
       const ul = $(`sc-check-${i}`);
       if (!ul) return;
-      ul.replaceChildren(...C.checkSteps(s.steps).map((p) => h("li", null, p)));
+      ul.replaceChildren(...C.checkSteps(s.steps).map((p) => {
+        const li = h("li", null, p);
+        if (/^Start every line/.test(p)) {
+          const go = h("button", { type: "button", class: "link" }, `Go to the line in AC-${i + 1}`);
+          go.addEventListener("click", () => select($(`sc-steps-${i}`), C.badStepRange($(`sc-steps-${i}`).value)));
+          li.append(" ", go);
+        }
+        return li;
+      }));
     });
     const n = work.scenarios.length;
     $("scenario-count").textContent = n ? count(n, "scenario") : "";
@@ -190,14 +278,45 @@
     if (!report.length) {
       box.replaceChildren(h("p", { class: "check check--ok" }, h("span", { class: "check__mark", "aria-hidden": "true" }, "✓"), " No vague words found."));
     } else {
-      box.replaceChildren(h("ul", { class: "issues" }, ...report.map((v) =>
-        h("li", { class: "issue issue--warning" },
+      box.replaceChildren(h("ul", { class: "issues" }, ...report.map((v) => {
+        const go = h("button", { type: "button", class: "link" }, goLabel(v.target));
+        go.addEventListener("click", () => goTo(v));
+        return h("li", { class: "issue issue--warning" },
           h("p", { class: "issue__title" }, `“${v.word}” in ${v.where}`),
-          h("p", { class: "issue__text" }, v.suggestion)))));
+          h("p", { class: "issue__text" }, v.suggestion),
+          h("p", { class: "issue__actions" }, go));
+      })));
     }
 
     $("generate-note").textContent = C.parseRules(work.rules).length ? `${count(C.parseRules(work.rules).length, "rule")} found.` : "";
     updateExport();
+  }
+
+  function goLabel(t) {
+    if (t.story) return `Go to ${FIELD_LABEL[t.story]}`;
+    if (t.rule !== undefined) return `Go to rule ${t.rule + 1}`;
+    return `Go to AC-${t.scenario + 1}`;
+  }
+
+  // Focuses the field a vague word is in and selects the word.
+  function goTo(v) {
+    const t = v.target;
+    if (t.story) {
+      const el = $(storyFields.find(([, key]) => key === t.story)[0]);
+      select(el, C.wordRange(el.value, v.word));
+    } else if (t.rule !== undefined) {
+      const el = $("rules");
+      const line = C.ruleLineRanges(el.value)[t.rule];
+      select(el, line && (C.wordRange(el.value, v.word, line.start, line.end) || line));
+    } else {
+      const el = $(`sc-${t.part}-${t.scenario}`);
+      if (el) select(el, C.wordRange(el.value, v.word));
+    }
+  }
+
+  function select(el, range) {
+    el.focus();
+    if (range) el.setSelectionRange(range.start, range.end);
   }
 
   let refreshTimer = null;
@@ -219,15 +338,50 @@
   $("copy").addEventListener("click", () => {
     const text = $("export").value;
     if (!text) return say("Nothing to copy yet. Generate some scenarios first.", "warn");
-    copyText(text, () => say("Copied.", "ok"));
+    copyText(text, () => {
+      say("Copied.", "ok");
+      showCopied($("copy"));
+    });
   });
+
+  // Headings, lists and bold Given/When/Then for Word, Outlook, Confluence,
+  // Jira or Teams, with plain text alongside for places that can't take it.
+  $("copy-formatted").addEventListener("click", () => {
+    if (!work.scenarios.length) return say("Nothing to copy yet. Generate some scenarios first.", "warn");
+    const btn = $("copy-formatted");
+    const html = C.toHTML(work);
+    const plain = C.toPlainText(work);
+    const plainOnly = () => copyText(plain, () => {
+      say("Copied as plain text; your browser can't copy formatting.", "warn");
+      showCopied(btn);
+    });
+    if (!window.ClipboardItem || !navigator.clipboard || !navigator.clipboard.write) return plainOnly();
+    let item;
+    try {
+      item = new window.ClipboardItem({ "text/html": new Blob([html], { type: "text/html" }), "text/plain": new Blob([plain], { type: "text/plain" }) });
+    } catch (e) {
+      return plainOnly();
+    }
+    navigator.clipboard.write([item]).then(() => {
+      say("Copied with formatting. Paste it into Word, Outlook, Confluence, Jira or Teams.", "ok");
+      showCopied(btn);
+    }, plainOnly);
+  });
+
+  // The button itself says "Copied" for 2 seconds.
+  function showCopied(btn) {
+    if (!btn.dataset.label) btn.dataset.label = btn.textContent;
+    btn.textContent = "Copied";
+    clearTimeout(copyTimers.get(btn));
+    copyTimers.set(btn, setTimeout(() => (btn.textContent = btn.dataset.label), 2000));
+  }
 
   $("download").addEventListener("click", () => {
     const text = $("export").value;
     if (!text) return say("Nothing to download yet. Generate some scenarios first.", "warn");
     const f = FORMATS[$("format").value];
     const name = `${slug(C.featureName(work.story)) || "acceptance-criteria"}.${f.ext}`;
-    const url = URL.createObjectURL(new Blob([text], { type: `${f.type};charset=utf-8` }));
+    const url = URL.createObjectURL(new Blob([(f.bom || "") + text], { type: `${f.type};charset=utf-8` }));
     const a = h("a", { href: url, download: name });
     document.body.append(a);
     a.click();
@@ -248,17 +402,39 @@
     refresh();
   }
 
+  // The work has been changed by the user: an example becomes their work,
+  // the note goes, a sample link leaves the address (it would win over the
+  // saved work on reload) and the work is saved shortly.
   function changed() {
+    if (sampleShowing) adoptSample();
     hideNote();
     if (/^#sample=/.test(location.hash)) history.replaceState(null, "", location.pathname + location.search);
     clearTimeout(saveTimer);
     saveTimer = setTimeout(saveNow, SAVE_DELAY);
   }
 
+  // The first change to an example. The work saved before it is copied to
+  // the backup key and put on the Undo list before the example is saved.
+  function adoptSample() {
+    sampleShowing = false;
+    const earlier = C.keepBackup(storage);
+    if (!earlier) return;
+    pushUndo("making the example your work", JSON.stringify(earlier), false);
+    editStart = null;
+    // After the message of whatever made the change, so this one is seen.
+    setTimeout(() => say(ADOPTED), 0);
+  }
+
   function saveNow() {
     clearTimeout(saveTimer);
     saveTimer = null;
     C.saveWork(storage, work);
+  }
+
+  // Saves a change that's still waiting, and nothing otherwise, so an
+  // unchanged example is never saved.
+  function flushSave() {
+    if (saveTimer !== null) saveNow();
   }
 
   window.addEventListener("pagehide", () => {
@@ -269,19 +445,35 @@
     return !C.isBlankWork(work);
   }
 
-  function pushUndo() {
-    undoStack.push(JSON.stringify(work));
+  // Called just before a change, so Undo can go back to the work as it is
+  // now. `sample` marks an unchanged example, which Undo shows again
+  // without saving it.
+  function pushUndo(label, json, sample) {
+    undoStack.push({ label, json: json || JSON.stringify(work), sample: sample === undefined ? sampleShowing : sample });
     if (undoStack.length > 50) undoStack.shift();
     $("undo").disabled = false;
   }
 
+  function showSample() {
+    sampleShowing = true;
+    showNote(NOTE.example);
+  }
+
+  // "Back to my work" shows only over an example, when there is saved work.
   function showNote(text) {
     $("state-note-text").textContent = text;
+    $("state-note-back").hidden = !(sampleShowing && C.savedWork(storage));
     $("state-note").hidden = false;
   }
 
   function hideNote() {
     $("state-note").hidden = true;
+  }
+
+  // Fields that edit the work. The sample picker and the export controls
+  // change it in other ways, with their own undo steps.
+  function isWorkField(el) {
+    return el.matches("input, textarea") && !el.closest(".top-tools, .export-tools") && el.id !== "export";
   }
 
   function say(message, tone) {
@@ -339,6 +531,6 @@
   hideNote();
   const start = C.startingPoint(location.hash, storage, C.SAMPLES, DEFAULT_SAMPLE);
   load(start.work);
-  if (start.from === "example") showNote(NOTE.example);
+  if (start.from === "example" || start.from === "link") showSample();
   else if (start.from === "saved") showNote(NOTE.saved);
 })();

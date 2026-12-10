@@ -125,6 +125,22 @@ button:hover,
 select:hover,
 input[type="text"]:hover { border-color: var(--link); }
 
+button:disabled {
+  cursor: default;
+  color: #8A909C;
+  border-color: var(--line);
+  background: var(--paper);
+}
+
+/* "Go to" buttons inside messages move to the field the message is about. */
+.goto {
+  padding: 0.15rem 0.6rem;
+  font-size: 0.88rem;
+  color: var(--link);
+  font-weight: 600;
+}
+.headline + .goto { margin: -0.25rem 0 0.75rem; }
+
 :focus-visible { outline: 3px solid var(--link); outline-offset: 2px; }
 
 input[aria-invalid="true"] { border: 2px solid var(--bad); }
@@ -286,7 +302,10 @@ input[type="range"] {
 .chart__tip-title { color: var(--muted); }
 .chart__tip-name { color: var(--muted); }
 
-#table-toggle { margin-top: 0.5rem; }
+.projection-tools { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.5rem; }
+
+/* Only on paper: the numbers the answer is based on. */
+.print-only { display: none; }
 
 .table-wrap { overflow-x: auto; margin: 0.75rem 0 0; }
 
@@ -417,4 +436,20 @@ th.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-n
 
 @media (prefers-reduced-motion: reduce) {
   * { scroll-behavior: auto !important; transition: none !important; animation: none !important; }
+}
+
+/* Printing: the numbers, the answer and the projection table. The toolbar,
+   the input boxes, the sliders and the charts stay on screen. */
+@media print {
+  .site-bar, .skip-link, .how-to, .privacy, .lede, .toolbar, .state-note, .goto, #live,
+  section[aria-labelledby="queue-title"], #whatif, #charts, #legend, #chart-help, .projection-tools,
+  .about, .feedback, .more-tools, .site-footer { display: none !important; }
+  body { background: #FFFFFF; }
+  .print-only { display: block; }
+  .print-inputs { margin: 0 0 1rem; font-weight: 600; }
+  .top { display: block; }
+  .panel { border: none; padding: 0; margin: 0 0 1rem; box-shadow: none; }
+  #projection-table[hidden] { display: block !important; }
+  #projection-table { overflow: visible; }
+  tr { break-inside: avoid; }
 }

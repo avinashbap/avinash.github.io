@@ -112,7 +112,8 @@ button,
 select,
 input[type="text"],
 input[type="search"],
-input[type="number"] {
+input[type="number"],
+input[type="date"] {
   font: inherit;
   font-size: 0.95rem;
   color: var(--ink);
@@ -124,7 +125,8 @@ input[type="number"] {
 
 input[type="text"],
 input[type="search"],
-input[type="number"] {
+input[type="number"],
+input[type="date"] {
   width: 100%;
   padding: 0.4rem 0.6rem;
 }
@@ -315,6 +317,9 @@ code { font-family: var(--mono); font-size: 0.88em; }
   max-width: 64rem;
   margin: 0.5rem 0 0.75rem;
 }
+.meeting-people { grid-column: span 2; }
+.meeting-date { grid-column: span 2; max-width: 14rem; }
+.optional { font-weight: 400; color: var(--muted); }
 
 /* Question bank */
 
@@ -364,6 +369,10 @@ code { font-family: var(--mono); font-size: 0.88em; }
 /* Agenda */
 
 .missing {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.5rem;
   margin: 0 0 0.75rem;
   padding: 0.5rem 0.9rem;
   max-width: 64rem;
@@ -385,8 +394,11 @@ code { font-family: var(--mono); font-size: 0.88em; }
 .item-head { display: grid; grid-template-columns: 2rem minmax(0, 1fr) auto; gap: 0.5rem; align-items: start; }
 .item-no { font-weight: 700; padding-top: 0.15rem; }
 .item-text { margin: 0 0 0.15rem; font-weight: 600; }
+.missing[hidden] { display: none; }
+.missing .go-to { padding: 0.15rem 0.5rem; font-size: 0.85rem; }
 .own-wrap { display: block; margin-bottom: 0.25rem; }
 .own-input { font-weight: 600; }
+.tag--edited { margin-left: 0.35rem; background: var(--warn-bg); color: var(--warn); }
 .tag {
   display: inline-block;
   padding: 0.05rem 0.4rem;
@@ -418,6 +430,8 @@ code { font-family: var(--mono); font-size: 0.88em; }
 @media (max-width: 48rem) {
   .meeting-grid { grid-template-columns: 1fr 1fr; }
   .meeting-name { grid-column: 1 / -1; }
+  .meeting-people { grid-column: 1 / -1; }
+  .meeting-date { grid-column: 1 / -1; }
   .own-grid { grid-template-columns: 1fr; }
   .bank-row { grid-template-columns: 4.5rem minmax(0, 1fr); }
   .who { grid-column: 2; text-align: left; }

@@ -8,8 +8,10 @@
  * focus is never lost.
  *
  * Every change is saved in this browser's own storage shortly after it's
- * made. A first visit opens a sample as a worked example, which isn't saved
- * until it's changed.
+ * made. A sample, whether picked, linked to or shown on a first visit, is
+ * never saved by itself: the saved register stays as it was until the
+ * sample is changed, and then it's kept as a backup and on the Undo list.
+ * Anything that throws risks away can be undone with the Undo button.
  */
 (function () {
   "use strict";
@@ -22,6 +24,7 @@
   const SAVE_DELAY = 400;
   const NOTE = {
     example: "This is an example, so you can see how it works. Start over to clear it and use your own.",
+    exampleSaved: "This is an example, so you can see how it works. Your own register is still saved in this browser.",
     saved: "Your work from last time is back. It's saved only in this browser, on this computer.",
   };
 
@@ -29,36 +32,79 @@
   let result = R.check(reg, today());
   let saveTimer = null;
   let statusTimer = null;
+  let sampleShowing = false;   // a sample is on screen and hasn't been changed
+  let keptNote = false;        // the next message should say the earlier register was kept
   const storage = R.openStorage(window);
+  const undoStack = [];
 
   // ---------------------------------------------------------------------------
   // Toolbar
 
   for (const s of R.SAMPLES) $("sample").append(h("option", { value: s.id }, s.label));
 
+  // A sample is named in the address (#sample=<id>) and isn't saved, so the
+  // register saved in this browser stays as it was until the sample is changed.
   $("sample").addEventListener("change", (e) => {
     const s = R.SAMPLES.find((x) => x.id === e.target.value);
     e.target.value = "";
     if (!s) return;
     flushSave();
-    hideNote();
-    load(s.register);
+    const had = !R.isBlankWork(reg);
+    if (had) pushUndo(`loading the sample “${s.label}”`, sampleShowing);
+    showSample(s);
     history.replaceState(null, "", `#sample=${s.id}`);
-    say(`Loaded the sample “${s.label}”. It's made up. Your own register comes back if you reload without the sample link.`);
+    say(`Loaded the sample “${s.label}”. It's made up.${R.savedWork(storage) ? " Your own register is still saved: Back to my work brings it back." : had ? " Undo brings back what you had." : ""}`);
   });
 
   $("start-over").addEventListener("click", startOver);
   $("state-note-reset").addEventListener("click", startOver);
+  $("state-note-back").addEventListener("click", backToMyWork);
 
+  // Back to one empty risk, saved at once, so a reload shows the empty
+  // register and not the example. Undo brings the old one back while the
+  // tab is open.
   function startOver() {
+    const had = !R.isBlankWork(reg);
+    if (had) record("starting over");
     load(R.blankRegister());
     history.replaceState(null, "", location.pathname + location.search);
     hideNote();
     saveNow();
-    say("Started over with one empty risk.");
+    say(`Started over with one empty risk.${had ? " Undo brings back the old register." : ""}`);
     const first = document.querySelector(".risk-title");
     if (first) first.focus();
   }
+
+  function backToMyWork() {
+    const saved = R.savedWork(storage);
+    if (!saved) return hideNote();
+    sampleShowing = false;
+    load(saved);
+    history.replaceState(null, "", location.pathname + location.search);
+    hideNote();
+    say("Your own register is back.", "ok");
+    $("risks-title").focus();
+  }
+
+  $("undo").addEventListener("click", () => {
+    const last = undoStack.pop();
+    $("undo").disabled = !undoStack.length;
+    if (!last) return;
+    if (last.sample) {
+      // The sample that was showing comes back as a sample, unsaved.
+      clearTimeout(saveTimer);
+      saveTimer = null;
+      load(JSON.parse(last.json));
+      sampleShowing = true;
+      history.replaceState(null, "", location.pathname + location.search);
+      showSampleNote();
+    } else {
+      sampleShowing = false;
+      load(JSON.parse(last.json));
+      changed();
+    }
+    say(last.done || `Undid ${last.label}.`);
+  });
 
   // ---------------------------------------------------------------------------
   // Risk cards
@@ -141,16 +187,18 @@
     const i = Number(act.dataset.i);
     const name = R.label(reg.risks[i], i);
     if (act.dataset.act === "del") {
+      record(`removing ${name}`);
       reg = R.removeRisk(reg, i);
       renderRisks();
       edited();
-      say(`Removed ${name}.`);
+      say(`Removed ${name}. Undo brings it back.`);
       const next = document.querySelectorAll(".risk-title")[Math.min(i, reg.risks.length - 1)];
       if (next) next.focus();
       else $("add-risk").focus();
       return;
     }
     const dir = act.dataset.act === "up" ? -1 : 1;
+    record(`moving ${name}`);
     reg = R.moveRisk(reg, i, dir);
     renderRisks();
     edited();
@@ -168,7 +216,6 @@
   $("filter").addEventListener("change", () => {
     renderMap();
     renderRanked();
-    renderExport();
   });
 
   function refresh() {
@@ -180,7 +227,10 @@
       badge.textContent = `Score ${R.score(risk)}, ${b.label}`;
       badge.className = `score-badge band--${b.id}`;
       const box = $(`r${i}-flags`);
-      box.replaceChildren(...result.byRisk[i].filter((x) => x.level !== "info").map((x) => h("span", { class: `flag flag--${x.level}` }, shortFlag(x))));
+      box.replaceChildren(...result.byRisk[i].filter((x) => x.level !== "info").map((x) => {
+        const field = R.fixField(x, risk);
+        return h("button", { type: "button", class: `flag flag--${x.level}`, "data-go": i, "data-field": field, "aria-label": `${shortFlag(x)}: go to ${R.FIELD_NAME[field]} of ${R.label(risk, i)}` }, shortFlag(x));
+      }));
       const card = box.closest(".risk");
       card.classList.toggle("is-closed", risk.status === "closed");
       card.classList.toggle("has-error", result.byRisk[i].some((x) => x.level === "error"));
@@ -255,13 +305,15 @@
     if (!list.length) return box.replaceChildren(h("p", { class: "empty" }, `No ${filterWord()}risks to rank.`));
     box.replaceChildren(h("div", { class: "table-wrap" }, h("table", { class: "ranked-table" },
       h("caption", { class: "visually-hidden" }, "Risks ranked by score"),
-      h("thead", null, h("tr", null, ...["#", "Risk", "Score", "Owner", "Response", "Due", "Status"].map((c) => h("th", { scope: "col", class: c === "#" || c === "Score" ? "num" : null }, c)))),
+      h("thead", null, h("tr", null, ...["#", "Risk", "Cause", "Score", "Owner", "Response", "Action", "Due", "Status"].map((c) => h("th", { scope: "col", class: c === "#" || c === "Score" ? "num" : c === "Cause" ? "print-only" : null }, c)))),
       h("tbody", null, ...list.map((x, n) => h("tr", null,
         h("td", { class: "num" }, String(n + 1)),
         h("th", { scope: "row" }, R.label(x.risk, x.index)),
+        h("td", { class: "print-only long-text" }, x.risk.cause),
         h("td", { class: "num" }, h("span", { class: `score-badge band--${x.band.id}` }, `${x.score} ${x.band.label}`)),
         h("td", null, x.risk.owner || h("span", { class: "muted" }, "None")),
         h("td", null, R.RESPONSE_LABEL[x.risk.response]),
+        h("td", { class: "long-text" }, x.risk.action || h("span", { class: "muted" }, "None")),
         h("td", null, x.risk.due ? R.formatDate(x.risk.due) : h("span", { class: "muted" }, "None")),
         h("td", null, R.STATUS_LABEL[x.risk.status])))))));
   }
@@ -274,48 +326,102 @@
       h("li", { class: `issue issue--${x.level}` },
         h("p", { class: "issue__title" }, h("span", { class: "issue__level" }, `${LEVEL[x.level]}: `), x.title),
         h("p", { class: "issue__text" }, x.text),
-        h("p", { class: "issue__actions" }, h("button", { type: "button", class: "link", "data-go": x.index, "aria-label": `Go to ${R.label(reg.risks[x.index], x.index)}` }, "Go to the risk"))))));
+        h("p", { class: "issue__actions" }, goButton(x))))));
   }
 
-  $("checks").addEventListener("click", (e) => {
+  // "Go to the owner", "Go to the due date" and so on: the field that fixes it.
+  function goButton(x) {
+    const risk = reg.risks[x.index];
+    const field = R.fixField(x, risk);
+    const text = `Go to ${R.FIELD_NAME[field]}`;
+    return h("button", { type: "button", class: "link", "data-go": x.index, "data-field": field, "aria-label": `${text} of ${R.label(risk, x.index)}` }, text);
+  }
+
+  // Check buttons and the flags on the cards both go to the field at fault.
+  function goToField(e) {
     const go = e.target.closest("button[data-go]");
     if (!go) return;
-    const target = $(`r${go.dataset.go}-title`);
+    const target = $(`r${go.dataset.go}-${go.dataset.field || "title"}`);
     if (target) {
       target.scrollIntoView({ block: "center" });
       target.focus();
     }
-  });
+  }
 
+  $("checks").addEventListener("click", goToField);
+  $("risks").addEventListener("click", goToField);
+
+  // The export has its own choice of risks (every risk by default), so it
+  // never drops closed risks just because the heat map shows open ones.
   function renderExport() {
-    const f = $("filter").value;
+    const f = $("include").value;
     $("export").value = $("format").value === "md" ? R.toMarkdown(reg, f, today()) : R.toCSV(reg, f);
+    $("include-note").textContent = R.includeNote(reg, f);
   }
 
   $("format").addEventListener("change", renderExport);
+  $("include").addEventListener("change", renderExport);
 
-  $("copy").addEventListener("click", () => {
-    const text = $("export").value;
-    const done = () => say("Copied.", "ok");
-    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, () => fallbackCopy(done));
-    else fallbackCopy(done);
+  $("copy").addEventListener("click", (e) => {
+    const btn = e.currentTarget;
+    copyText($("export").value, () => {
+      flash(btn);
+      say("Copied.", "ok");
+    });
   });
 
-  function fallbackCopy(done) {
-    $("export").select();
+  // A table with borders, a header row and band colours for Word, Outlook,
+  // Confluence, Jira and Teams, and tab-separated rows for Excel.
+  $("copy-formatted").addEventListener("click", (e) => {
+    const btn = e.currentTarget;
+    const f = $("include").value;
+    const html = R.toHTMLTable(reg, f);
+    const text = R.toTSV(reg, f);
+    const plain = () => copyText(text, () => {
+      flash(btn);
+      say("Copied as plain text; your browser can't copy formatting.", "ok");
+    });
+    if (!window.ClipboardItem || !navigator.clipboard || !navigator.clipboard.write) return plain();
+    const item = new ClipboardItem({ "text/html": new Blob([html], { type: "text/html" }), "text/plain": new Blob([text], { type: "text/plain" }) });
+    navigator.clipboard.write([item]).then(() => {
+      flash(btn);
+      say("Copied with formatting. Paste it into Word, Outlook, Confluence, Jira, Teams or Excel.", "ok");
+    }, plain);
+  });
+
+  function copyText(text, done) {
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, () => fallbackCopy(text, done));
+    else fallbackCopy(text, done);
+  }
+
+  function fallbackCopy(text, done) {
+    const area = h("textarea", { class: "visually-hidden", "aria-hidden": "true" });
+    area.value = text;
+    document.body.append(area);
+    area.select();
     document.execCommand("copy");
+    area.remove();
     done();
   }
 
+  // The button says "Copied" for two seconds.
+  function flash(btn) {
+    if (!btn.dataset.label) btn.dataset.label = btn.textContent;
+    btn.textContent = "Copied";
+    clearTimeout(btn.flashTimer);
+    btn.flashTimer = setTimeout(() => (btn.textContent = btn.dataset.label), 2000);
+  }
+
+  // The CSV download starts with a byte order mark, so Excel reads it as UTF-8.
   $("download").addEventListener("click", () => {
-    const md = $("format").value === "md";
-    const blob = new Blob([$("export").value], { type: md ? "text/markdown" : "text/csv" });
-    const a = h("a", { href: URL.createObjectURL(blob), download: `${slug(reg.name) || "risk-register"}.${md ? "md" : "csv"}` });
+    const f = R.exportFile(reg, $("format").value, $("include").value, today());
+    const blob = new Blob([f.text], { type: f.type });
+    const a = h("a", { href: URL.createObjectURL(blob), download: f.name });
     document.body.append(a);
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-    say("Downloaded.", "ok");
+    say(`Downloaded ${f.name}. ${R.includeNote(reg, $("include").value)}`, "ok");
   });
 
   $("print").addEventListener("click", () => window.print());
@@ -329,16 +435,65 @@
     renderRisks();
   }
 
+  // Shows a sample, with today's due dates, without saving it.
+  function showSample(s) {
+    load(R.sampleRegister(s, today()));
+    sampleShowing = true;
+    showSampleNote();
+  }
+
+  function showSampleNote() {
+    const mine = Boolean(R.savedWork(storage));
+    showNote(mine ? NOTE.exampleSaved : NOTE.example);
+    $("state-note-back").hidden = !mine;
+  }
+
   function edited() {
     refresh();
     changed();
   }
 
+  // The register has been changed by the user: hide the note, drop a
+  // sample link from the address (so a reload shows this register, not the
+  // sample) and save shortly. A changed sample becomes the user's register;
+  // the one saved before is kept as a backup and on the Undo list.
   function changed() {
+    const kept = adopt();
     hideNote();
     if (/^#sample=/.test(location.hash)) history.replaceState(null, "", location.pathname + location.search);
     clearTimeout(saveTimer);
     saveTimer = setTimeout(saveNow, SAVE_DELAY);
+    if (kept) {
+      keptNote = false;
+      say("This example is now your work. Your earlier work is kept: Undo brings it back.");
+    }
+  }
+
+  function adopt() {
+    if (!sampleShowing) return false;
+    sampleShowing = false;
+    const earlier = R.backupWork(storage);
+    if (!earlier) return false;
+    pushUndo("turning the example into your work", false, JSON.stringify(earlier), "Your earlier register is back.");
+    keptNote = true;
+    return true;
+  }
+
+  // Called just before a change made with a button, so Undo can go back to
+  // the register as it is now.
+  function record(label) {
+    adopt();
+    pushUndo(label, false);
+  }
+
+  function pushUndo(label, sample, json, done) {
+    const snap = json || JSON.stringify(reg);
+    const top = undoStack[undoStack.length - 1];
+    // The same register twice in a row is one step, with the newer wording.
+    if (top && top.json === snap) return Object.assign(top, { label, sample: Boolean(sample), done });
+    undoStack.push({ label, json: snap, sample: Boolean(sample), done });
+    if (undoStack.length > 100) undoStack.shift();
+    $("undo").disabled = false;
   }
 
   function saveNow() {
@@ -355,6 +510,7 @@
 
   function showNote(text) {
     $("state-note-text").textContent = text;
+    $("state-note-back").hidden = true;
     $("state-note").hidden = false;
   }
 
@@ -365,17 +521,14 @@
   function say(message, tone) {
     const status = $("status");
     status.className = `status${tone === "warn" ? " status--warn" : tone === "ok" ? " status--ok" : ""}`;
-    status.textContent = message;
+    status.textContent = keptNote ? `${message} Your earlier work is kept as well.` : message;
+    keptNote = false;
     clearTimeout(statusTimer);
     statusTimer = setTimeout(() => (status.textContent = ""), tone === "warn" ? 15000 : 8000);
   }
 
   function today() {
     return R.todayString(new Date());
-  }
-
-  function slug(str) {
-    return String(str).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60);
   }
 
   function button(text, attrs, disabled) {
@@ -405,8 +558,9 @@
   // Start. The note starts visible in the page; hide it first, then show it
   // again when there's something to say. Nothing is painted in between.
   hideNote();
-  const start = R.startingPoint(location.hash, storage, R.SAMPLES, DEFAULT_SAMPLE);
-  load(start.register);
-  if (start.from === "example") showNote(NOTE.example);
-  else if (start.from === "saved") showNote(NOTE.saved);
+  const start = R.startingPoint(location.hash, storage, R.SAMPLES, DEFAULT_SAMPLE, today());
+  const sample = start.sampleId && R.SAMPLES.find((x) => x.id === start.sampleId);
+  if (sample) showSample(sample);
+  else load(start.register);
+  if (start.from === "saved") showNote(NOTE.saved);
 })();

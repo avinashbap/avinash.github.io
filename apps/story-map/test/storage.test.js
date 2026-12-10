@@ -88,3 +88,43 @@ test("after Start over the blank map is saved and reopens empty", () => {
   assert.equal(R.isBlankWork(R.loadWork(s)), true);
   assert.equal(R.startingPoint("", s, SAMPLES, "online-grocery").from, "empty");
 });
+
+test("the backup key", () => {
+  assert.equal(R.BACKUP_KEY, `${KEY}.backup`);
+});
+
+test("backupSavedWork copies real saved work to the backup key", () => {
+  const s = memoryStorage();
+  R.saveWork(s, mine());
+  const raw = s.data.get(KEY);
+  const kept = R.backupSavedWork(s);
+  assert.equal(kept.name, "Mine");
+  assert.equal(s.data.get(R.BACKUP_KEY), raw);
+  assert.equal(s.data.get(KEY), raw);
+});
+
+test("backupSavedWork leaves a blank map, nothing saved or bad data alone", () => {
+  const blank = memoryStorage();
+  R.saveWork(blank, R.blankMap());
+  assert.equal(R.backupSavedWork(blank), null);
+  assert.equal(blank.data.has(R.BACKUP_KEY), false);
+
+  const empty = memoryStorage();
+  assert.equal(R.backupSavedWork(empty), null);
+  assert.equal(empty.data.has(R.BACKUP_KEY), false);
+
+  const bad = memoryStorage({ [KEY]: "{not json" });
+  assert.equal(R.backupSavedWork(bad), null);
+  assert.equal(bad.data.has(R.BACKUP_KEY), false);
+});
+
+test("backupSavedWork never throws when storage is blocked or missing", () => {
+  assert.equal(R.backupSavedWork(blockedStorage()), null);
+  assert.equal(R.backupSavedWork(null), null);
+  const s = memoryStorage();
+  R.saveWork(s, mine());
+  s.setItem = () => {
+    throw new Error("QuotaExceededError");
+  };
+  assert.equal(R.backupSavedWork(s).name, "Mine");
+});

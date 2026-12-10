@@ -1,6 +1,11 @@
 /*
  * The page. Builds everything with DOM methods, never innerHTML, because
  * names and notes are typed by the user. The logic lives in src/map.js.
+ *
+ * Every change is saved in this browser shortly after it's made. A sample
+ * (from the picker, a #sample= link or a first visit) is never saved by
+ * itself: the first change to it makes it the user's work, and their own
+ * earlier map goes on the Undo list and into a backup copy first.
  */
 (function () {
   "use strict";
@@ -12,42 +17,90 @@
   const SVG = "http://www.w3.org/2000/svg";
   const NOTE = {
     example: "This is an example, so you can see how it works. Start over to clear it and use your own.",
+    exampleOverWork: "This is an example, so you can see how it works. Your own map is still saved: Back to my work brings it back.",
     saved: "Your work from last time is back. It's saved only in this browser, on this computer.",
   };
+  const EARLIER = "your earlier work";
+  const KEPT = "This example is now your work. Your earlier work is kept: Undo brings it back.";
 
   const $ = (id) => document.getElementById(id);
   const storage = M.openStorage(window);
+  const undoStack = [];
+  const copiedTimers = new WeakMap();
   let map = M.blankMap();
   let saveTimer = null;
   let statusTimer = null;
+  let sampleOnScreen = false; // an unchanged sample is showing, not the user's work
+  let editStart = null; // the map when focus entered a field, for undoing typed edits
 
   // ---------------------------------------------------------------------------
   // Toolbar
 
   for (const s of M.SAMPLES) $("sample").append(h("option", { value: s.id }, s.label));
 
+  // A sample is named in the address (#sample=<id>) and isn't saved, so the
+  // work saved in this browser stays as it was until the sample is changed.
   $("sample").addEventListener("change", (e) => {
     const s = M.SAMPLES.find((x) => x.id === e.target.value);
     e.target.value = "";
     if (!s) return;
+    const had = !sampleOnScreen && hasWork();
     flushSave();
-    hideNote();
+    if (had) pushUndo(`loading the ${s.label.toLowerCase()} sample`, JSON.stringify(map));
     load(s.map);
+    sampleOnScreen = true;
     history.replaceState(null, "", `#sample=${s.id}`);
-    say(`Loaded the sample “${s.label}”. It's made up.`);
+    showSampleNote();
+    say(`Loaded the sample “${s.label}”. It's made up.${had ? " Undo brings back your work." : ""}`);
   });
 
   $("start-over").addEventListener("click", startOver);
   $("state-note-reset").addEventListener("click", startOver);
 
+  // Back to the empty map, saved at once, so a reload shows the empty map
+  // and not the example. Undo brings the old map back while the tab is open.
+  // The backup copy is removed too: on a shared computer Start over is how
+  // you leave nothing behind.
   function startOver() {
+    // On a sample, the user's own saved map is what Undo should bring back.
+    const kept = sampleOnScreen && adoptSample(false);
+    const had = !kept && hasWork();
+    if (had) pushUndo("starting over", JSON.stringify(map));
+    sampleOnScreen = false;
     load(M.blankMap());
     history.replaceState(null, "", location.pathname + location.search);
     hideNote();
     saveNow();
-    say("Started over with an empty map.");
+    M.clearBackup(storage);
+    say(kept
+      ? "Started over with an empty map. Your earlier work is kept until you close this tab: Undo brings it back."
+      : `Started over with an empty map.${had ? " Undo brings back the old one." : ""}`);
     $("name").focus();
   }
+
+  $("state-note-back").addEventListener("click", () => {
+    const saved = M.keepableWork(storage);
+    hideNote();
+    if (!saved) return;
+    sampleOnScreen = false;
+    load(saved);
+    history.replaceState(null, "", location.pathname + location.search);
+    say("Back to your work.");
+    $("name").focus();
+  });
+
+  $("undo").addEventListener("click", () => {
+    const last = undoStack.pop();
+    updateUndo();
+    if (!last) return;
+    sampleOnScreen = false;
+    load(JSON.parse(last.json));
+    changed();
+    say(last.label === EARLIER ? "Your earlier work is back." : `Undid ${last.label}.`);
+  });
+
+  // ---------------------------------------------------------------------------
+  // Editing
 
   $("name").addEventListener("input", (e) => {
     map.name = e.target.value;
@@ -56,29 +109,31 @@
   });
 
   $("add-person").addEventListener("click", () => {
+    const kept = record("adding a stakeholder");
     map.people.push(M.blankPerson());
     changed();
     renderAll();
+    if (kept) say(KEPT);
     $(`p-name-${map.people.length - 1}`).focus();
   });
 
-  // One listener for every field in the table.
-  $("people-body").addEventListener("input", onField);
-  $("people-body").addEventListener("change", onField);
+  // One listener for every field in the table: text fields on input, the
+  // pickers on change.
+  $("people-body").addEventListener("input", (e) => {
+    if (e.target.tagName === "INPUT") onField(e.target);
+  });
+  $("people-body").addEventListener("change", (e) => {
+    if (e.target.tagName === "SELECT") onField(e.target);
+  });
 
-  function onField(e) {
-    const el = e.target;
+  function onField(el) {
     const i = Number(el.dataset.row);
     const field = el.dataset.field;
     if (!field || !map.people[i]) return;
-    map.people[i][field] = field === "influence" || field === "interest" ? M.clampScore(el.value) : el.value;
+    map.people[i][field] = field === "influence" || field === "interest" ? M.scoreOf(el.value) : el.value;
     map.people[i] = M.normalizePerson(map.people[i]);
     changed();
-    if (field === "name" || field === "notes") {
-      if (e.type === "input") renderOutputs();
-      return;
-    }
-    $(`p-quad-${i}`).textContent = M.quadrantOf(map.people[i]).label;
+    updateRow(i);
     renderOutputs();
   }
 
@@ -87,37 +142,102 @@
     if (!btn) return;
     const i = Number(btn.dataset.remove);
     const label = M.displayName(map.people[i], i);
+    const kept = record(`removing ${label}`);
     map.people.splice(i, 1);
     changed();
     renderAll();
-    say(`Removed ${label}.`);
+    say(kept ? KEPT : `Removed ${label}. Undo brings it back.`);
     const next = $(`p-remove-${Math.min(i, map.people.length - 1)}`);
     (next || $("add-person")).focus();
   });
+
+  // Typing shouldn't add an undo step per key. The map as it was when a
+  // field got focus becomes one step when the field's change is committed.
+  // The field handlers above run first, because they sit deeper in the page.
+  const main = document.querySelector("main");
+  main.addEventListener("focusin", (e) => {
+    if (isMapField(e.target)) editStart = JSON.stringify(map);
+  });
+  main.addEventListener("change", (e) => {
+    if (!isMapField(e.target)) return;
+    const now = JSON.stringify(map);
+    if (editStart !== null && now !== editStart) pushUndo("your last edit", editStart);
+    editStart = now;
+  });
+
+  // "Go to …" buttons and the dots on the grid take you to the field to fix.
+  document.addEventListener("click", (e) => {
+    const go = e.target.closest("[data-go]");
+    if (go) focusField(go.dataset.go);
+  });
+  $("grid").addEventListener("keydown", (e) => {
+    const go = e.target.closest("[data-go]");
+    if (!go || (e.key !== "Enter" && e.key !== " ")) return;
+    e.preventDefault();
+    focusField(go.dataset.go);
+  });
+
+  function focusField(id) {
+    const el = $(id);
+    if (!el) return;
+    el.scrollIntoView({ block: "center" });
+    el.focus({ preventScroll: true });
+  }
 
   // ---------------------------------------------------------------------------
   // Export
 
   $("format").addEventListener("change", renderExport);
 
-  $("copy").addEventListener("click", async () => {
-    const value = $("export").value;
-    try {
-      await navigator.clipboard.writeText(value);
+  $("copy").addEventListener("click", (e) => {
+    const btn = e.currentTarget;
+    copyPlain($("export").value).then(() => {
+      flashCopied(btn);
       say("Copied.", "ok");
-    } catch (e) {
+    }, () => {
       $("export").select();
       say("Couldn't copy. The text is selected: press Ctrl+C to copy it.", "warn");
+    });
+  });
+
+  // HTML and plain text together, so Word, Outlook, Confluence, Jira and
+  // Teams paste a real table, and Excel pastes it into columns.
+  $("copy-formatted").addEventListener("click", async (e) => {
+    const btn = e.currentTarget;
+    const html = M.toHTML(map);
+    const plain = M.toPlainText(map);
+    if (typeof window.ClipboardItem === "function" && navigator.clipboard && navigator.clipboard.write) {
+      try {
+        await navigator.clipboard.write([new window.ClipboardItem({
+          "text/html": new Blob([html], { type: "text/html" }),
+          "text/plain": new Blob([plain], { type: "text/plain" }),
+        })]);
+        flashCopied(btn);
+        say("Copied with formatting. Paste it into Word, Outlook, Confluence, Jira or Teams.", "ok");
+        return;
+      } catch (err) {
+        // Copy plain text instead, below.
+      }
+    }
+    try {
+      await copyPlain(plain);
+      flashCopied(btn);
+      say("Copied as plain text; your browser can't copy formatting.", "ok");
+    } catch (err) {
+      say("Couldn't copy. Use Copy with the export below instead.", "warn");
     }
   });
 
   $("download").addEventListener("click", () => {
     const format = $("format").value;
     const base = M.slug(map.name) || "stakeholder-map";
-    const name = format === "csv" ? `${base}.csv` : `${base}.md`;
-    const type = format === "csv" ? "text/csv" : "text/markdown";
-    const body = format === "csv" ? `﻿${$("export").value}` : $("export").value;
-    const url = URL.createObjectURL(new Blob([body], { type: `${type};charset=utf-8` }));
+    const csv = format === "csv";
+    const name = csv ? `${base}.csv` : `${base}.md`;
+    // The byte order mark tells Excel the file is UTF-8, so dashes and
+    // accented names aren't garbled.
+    const body = csv ? `\uFEFF${$("export").value}` : $("export").value;
+    const type = csv ? "text/csv;charset=utf-8" : "text/markdown;charset=utf-8";
+    const url = URL.createObjectURL(new Blob([body], { type }));
     const link = h("a", { href: url, download: name, class: "visually-hidden" });
     document.body.append(link);
     link.click();
@@ -127,6 +247,39 @@
   });
 
   $("print").addEventListener("click", () => window.print());
+
+  function copyPlain(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(text).catch(() => execCopy(text));
+    return execCopy(text);
+  }
+
+  function execCopy(text) {
+    return new Promise((resolve, reject) => {
+      const back = document.activeElement;
+      const area = h("textarea", { class: "visually-hidden", readonly: "" });
+      area.value = text;
+      document.body.append(area);
+      area.select();
+      let ok = false;
+      try {
+        ok = document.execCommand("copy");
+      } catch (e) {
+        ok = false;
+      }
+      area.remove();
+      if (back && back.focus) back.focus();
+      if (ok) resolve();
+      else reject(new Error("Copy failed"));
+    });
+  }
+
+  // The button itself says "Copied" for two seconds.
+  function flashCopied(btn) {
+    if (!btn.dataset.label) btn.dataset.label = btn.textContent;
+    btn.textContent = "Copied";
+    clearTimeout(copiedTimers.get(btn));
+    copiedTimers.set(btn, setTimeout(() => { btn.textContent = btn.dataset.label; }, 2000));
+  }
 
   // ---------------------------------------------------------------------------
   // Drawing
@@ -143,6 +296,7 @@
   }
 
   function renderOutputs() {
+    renderUnrated();
     renderGrid();
     renderQuadrants();
     renderRisks();
@@ -155,6 +309,7 @@
     body.replaceChildren();
     map.people.forEach((p, i) => {
       const label = M.displayName(p, i);
+      const status = M.rowStatus(p);
       body.append(h("tr", null,
         h("td", { class: "num" }, String(i + 1)),
         h("td", null,
@@ -168,18 +323,29 @@
         h("td", null,
           h("label", { for: `p-notes-${i}`, class: "visually-hidden" }, `Notes about stakeholder ${i + 1}`),
           h("input", { type: "text", id: `p-notes-${i}`, value: p.notes, "data-row": i, "data-field": "notes", autocomplete: "off" })),
-        h("td", { id: `p-quad-${i}`, class: "quad-cell" }, M.quadrantOf(p).label),
+        h("td", { id: `p-quad-${i}`, class: `quad-cell quad-cell--${status.id}` }, status.text),
         h("td", null, h("button", { type: "button", id: `p-remove-${i}`, "data-remove": i, "aria-label": `Remove ${label}` }, "Remove"))));
     });
     $("people-empty").hidden = map.people.length > 0;
   }
 
+  // The Quadrant cell and the Remove button's name follow the row's fields.
+  function updateRow(i) {
+    const p = map.people[i];
+    const status = M.rowStatus(p);
+    const cell = $(`p-quad-${i}`);
+    cell.textContent = status.text;
+    cell.className = `quad-cell quad-cell--${status.id}`;
+    $(`p-remove-${i}`).setAttribute("aria-label", `Remove ${M.displayName(p, i)}`);
+  }
+
   function scoreSelect(i, field, value) {
     const id = `p-${field}-${i}`;
     const frag = document.createDocumentFragment();
+    const options = [["", "Not rated"], ...[1, 2, 3, 4, 5].map((n) => [String(n), M.scoreLabel(n)])];
     frag.append(
-      h("label", { for: id, class: "visually-hidden" }, `${field === "influence" ? "Influence" : "Interest"} of stakeholder ${i + 1}, 1 to 5`),
-      select(id, i, field, [1, 2, 3, 4, 5].map((n) => [String(n), String(n)]), String(value)));
+      h("label", { for: id, class: "visually-hidden" }, `${field === "influence" ? "Influence" : "Interest"} of stakeholder ${i + 1}, 1 to 5, 3 or more is high`),
+      select(id, i, field, options, value === null ? "" : String(value)));
     return frag;
   }
 
@@ -200,17 +366,45 @@
     return el;
   }
 
+  // Rows that aren't on the grid yet: not rated, or rated but with no name.
+  // The note says how many and takes you to the first one.
+  function renderUnrated() {
+    const out = $("unrated");
+    out.replaceChildren();
+    const waiting = [];
+    let toRate = 0;
+    let toName = 0;
+    map.people.forEach((p, i) => {
+      const status = M.rowStatus(p);
+      if (status.id === "unrated") {
+        toRate += 1;
+        waiting.push({ i, field: p.influence === null ? `p-influence-${i}` : `p-interest-${i}` });
+      } else if (status.id === "unnamed") {
+        toName += 1;
+        waiting.push({ i, field: `p-name-${i}` });
+      }
+    });
+    if (!waiting.length) return;
+    const counts = [toRate ? `${toRate} to rate` : "", toName ? `${toName} to name` : ""].filter(Boolean).join(", ");
+    const first = waiting[0];
+    out.append(h("p", { class: "unrated-note" },
+      `${counts}. Stakeholders join the grid, the quadrant counts and the plan once they have a name, an influence and an interest. `,
+      h("button", { type: "button", class: "link go-to", "data-go": first.field }, `Go to ${M.displayName(map.people[first.i], first.i)}`)));
+  }
+
   function renderGrid() {
     const pad = 44;
     const total = SIZE + pad + 16;
-    const root = svg("svg", { viewBox: `0 0 ${total} ${total}`, role: "img", "aria-labelledby": "grid-svg-title grid-svg-desc", class: "grid-svg" });
     const people = M.activePeople(map);
+    // A group, not an image: each dot is a button that goes to its row.
+    const root = svg("svg", { viewBox: `0 0 ${total} ${total}`, role: "group", "aria-labelledby": "grid-svg-title", "aria-describedby": "grid-svg-desc", class: "grid-svg" });
     root.append(
       svg("title", { id: "grid-svg-title" }, `Power/interest grid${map.name.trim() ? ` for ${map.name.trim()}` : ""}`),
       svg("desc", { id: "grid-svg-desc" }, people.length
-        ? people.map((p) => M.describePerson(p, p.index)).join(" ")
-        : "No stakeholders yet."));
+        ? `${people.length === 1 ? "1 stakeholder" : `${people.length} stakeholders`} on the grid. Each dot is a button that takes you to that stakeholder's row.`
+        : "No stakeholders on the grid yet."));
     const g = svg("g", { transform: `translate(${pad} 8)` });
+    const art = svg("g", { "aria-hidden": "true" });
     const half = (SIZE / M.MAX) * 2; // the line between 2 and 3
     const split = SIZE - half; // y of the influence line
     const quads = [
@@ -220,22 +414,30 @@
       ["monitor", 0, split, half, half],
     ];
     for (const [id, x, y, w, hh] of quads) {
-      g.append(svg("rect", { x, y, width: w, height: hh, class: `q q--${id}` }));
-      g.append(svg("text", { x: x + 8, y: y + 20, class: "q-label" }, M.QUADRANTS.find((q) => q.id === id).label));
+      art.append(svg("rect", { x, y, width: w, height: hh, class: `q q--${id}` }));
+      art.append(svg("text", { x: x + 8, y: y + 20, class: "q-label" }, M.QUADRANTS.find((q) => q.id === id).label));
     }
-    g.append(svg("rect", { x: 0, y: 0, width: SIZE, height: SIZE, class: "frame" }));
+    art.append(svg("rect", { x: 0, y: 0, width: SIZE, height: SIZE, class: "frame" }));
     for (let n = 1; n <= M.MAX; n += 1) {
       const c = (n - 0.5) * (SIZE / M.MAX);
-      g.append(svg("text", { x: c, y: SIZE + 18, class: "tick", "text-anchor": "middle" }, String(n)));
-      g.append(svg("text", { x: -10, y: SIZE - c + 4, class: "tick", "text-anchor": "end" }, String(n)));
+      art.append(svg("text", { x: c, y: SIZE + 18, class: "tick", "text-anchor": "middle" }, String(n)));
+      art.append(svg("text", { x: -10, y: SIZE - c + 4, class: "tick", "text-anchor": "end" }, String(n)));
     }
-    g.append(svg("text", { x: SIZE / 2, y: SIZE + 36, class: "axis", "text-anchor": "middle" }, "Interest →"));
-    g.append(svg("text", { x: -SIZE / 2, y: -30, class: "axis", "text-anchor": "middle", transform: "rotate(-90)" }, "Influence →"));
+    art.append(svg("text", { x: SIZE / 2, y: SIZE + 36, class: "axis", "text-anchor": "middle" }, "Interest →"));
+    art.append(svg("text", { x: -SIZE / 2, y: -30, class: "axis", "text-anchor": "middle", transform: "rotate(-90)" }, "Influence →"));
+    g.append(art);
     for (const dot of M.layout(map, SIZE)) {
-      const d = svg("g", { class: `dot dot--${dot.attitude}${dot.risk ? " dot--risk" : ""}` });
+      const d = svg("g", {
+        class: `dot dot--${dot.attitude}${dot.risk ? " dot--risk" : ""}`,
+        tabindex: "0",
+        role: "button",
+        "data-go": `p-name-${dot.index}`,
+      },
+      svg("title", null, `${dot.number}. ${dot.label}`),
+      svg("desc", null, M.describePerson(map.people[dot.index], dot.index)));
       if (dot.risk) d.append(svg("circle", { cx: dot.x, cy: dot.y, r: 17, class: "ring" }));
-      d.append(svg("circle", { cx: dot.x, cy: dot.y, r: 12 }));
-      d.append(svg("text", { x: dot.x, y: dot.y + 4, "text-anchor": "middle" }, String(dot.number)));
+      d.append(svg("circle", { cx: dot.x, cy: dot.y, r: 12, class: "spot" }));
+      d.append(svg("text", { x: dot.x, y: dot.y + 4, "text-anchor": "middle", "aria-hidden": "true" }, String(dot.number)));
       g.append(d);
     }
     root.append(g);
@@ -269,7 +471,11 @@
     out.append(h("div", { class: "risk-box" },
       h("h3", null, `Watch closely: ${r.length === 1 ? "1 person is" : `${r.length} people are`} resistant with high influence`),
       h("p", null, "They can slow or stop the work. Meet them early, learn what worries them, and agree what would help."),
-      h("ul", null, ...r.map((p) => h("li", null, h("strong", null, p.label), p.notes.trim() ? `: ${p.notes.trim()}` : "")))));
+      h("ul", null, ...r.map((p) => h("li", null,
+        h("strong", null, p.label),
+        p.notes.trim() ? `: ${p.notes.trim()}` : "",
+        " ",
+        h("button", { type: "button", class: "link go-to", "data-go": `p-attitude-${p.index}` }, `Go to ${p.label}`))))));
   }
 
   function renderPlan() {
@@ -277,7 +483,8 @@
     out.replaceChildren();
     const groups = M.groupByQuadrant(map).filter((g) => g.people.length);
     if (!groups.length) {
-      out.append(h("p", { class: "empty" }, "Add stakeholders to see the plan."));
+      const waiting = M.listedPeople(map).length > 0;
+      out.append(h("p", { class: "empty" }, waiting ? "Rate the stakeholders' influence and interest to see the plan." : "Add stakeholders to see the plan."));
       return;
     }
     for (const g of groups) {
@@ -295,13 +502,58 @@
   }
 
   // ---------------------------------------------------------------------------
-  // Saving
+  // Saving and Undo
 
+  // Called by every change. The first change to a sample makes it the
+  // user's work; then the note goes, a sample link leaves the address (it
+  // would win over the saved map on reload) and the map is saved shortly.
   function changed() {
+    if (sampleOnScreen && adoptSample(true)) say(KEPT);
     hideNote();
     if (/^#sample=/.test(location.hash)) history.replaceState(null, "", location.pathname + location.search);
     clearTimeout(saveTimer);
     saveTimer = setTimeout(saveNow, SAVE_DELAY);
+  }
+
+  // The sample on screen is about to become the user's work. Their own
+  // saved map, if there is one, goes on the Undo list so one Undo brings it
+  // back, and (for an edit) into the backup copy. True when there was one.
+  function adoptSample(backup) {
+    sampleOnScreen = false;
+    const earlier = M.keepableWork(storage);
+    if (!earlier) return false;
+    if (backup) M.saveBackup(storage, earlier);
+    const json = JSON.stringify(earlier);
+    const top = undoStack[undoStack.length - 1];
+    if (!top || top.json !== json) pushUndo(EARLIER, json);
+    editStart = null; // the sample itself isn't an undo step
+    return true;
+  }
+
+  // Called just before a change made with a button, so Undo can go back to
+  // the map as it is now. True when a sample just became the user's work.
+  function record(label) {
+    if (sampleOnScreen && adoptSample(true)) return true;
+    pushUndo(label, JSON.stringify(map));
+    return false;
+  }
+
+  function pushUndo(label, json) {
+    undoStack.push({ label, json });
+    if (undoStack.length > 100) undoStack.shift();
+    updateUndo();
+  }
+
+  function updateUndo() {
+    $("undo").disabled = undoStack.length === 0;
+  }
+
+  function hasWork() {
+    return Boolean(map.name.trim()) || map.people.length > 0;
+  }
+
+  function isMapField(el) {
+    return el.matches("input, select") && Boolean(el.closest("#people-body, .name-field"));
   }
 
   function saveNow() {
@@ -310,14 +562,24 @@
     M.saveWork(storage, map);
   }
 
+  // Saves a change that's still waiting, and nothing otherwise, so an
+  // untouched sample is never saved.
   function flushSave() {
     if (saveTimer !== null) saveNow();
   }
 
   window.addEventListener("pagehide", flushSave);
 
-  function showNote(text) {
+  // The example note, with "Back to my work" when the user has a map of
+  // their own saved.
+  function showSampleNote() {
+    const mine = Boolean(M.keepableWork(storage));
+    showNote(mine ? NOTE.exampleOverWork : NOTE.example, mine);
+  }
+
+  function showNote(text, back) {
     $("state-note-text").textContent = text;
+    $("state-note-back").hidden = !back;
     $("state-note").hidden = false;
   }
 
@@ -330,7 +592,7 @@
     el.className = `status${kind ? ` status--${kind}` : ""}`;
     el.textContent = text;
     clearTimeout(statusTimer);
-    statusTimer = setTimeout(() => { el.textContent = ""; }, 5000);
+    statusTimer = setTimeout(() => { el.textContent = ""; }, 8000);
   }
 
   function h(tag, attrs, ...children) {
@@ -349,6 +611,8 @@
   hideNote();
   const start = M.startingPoint(location.hash, storage, M.SAMPLES, DEFAULT_SAMPLE);
   load(start.map);
-  if (start.from === "example") showNote(NOTE.example);
-  else if (start.from === "saved") showNote(NOTE.saved);
+  sampleOnScreen = start.from === "link" || start.from === "example";
+  if (sampleOnScreen) showSampleNote();
+  else if (start.from === "saved") showNote(NOTE.saved, false);
+  updateUndo();
 })();

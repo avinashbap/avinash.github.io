@@ -4,14 +4,16 @@ Rank backlog items with RICE, WSJF, MoSCoW or Value vs Effort, with each score e
 
 List your items, pick a method and fill in the values. The ranking updates as you type:
 
-- **RICE**: Reach × Impact × Confidence ÷ Effort. Impact uses 3, 2, 1, 0.5 or 0.25; other values are flagged. Confidence can be typed as 80, 80% or 0.8.
+- **RICE**: Reach × Impact × Confidence ÷ Effort. Impact uses 3, 2, 1, 0.5 or 0.25; other values are flagged. Confidence can be typed as 80, 80% or 0.8. A 1 is 100% when every confidence is a share like 0.8, and 1% (flagged) when the others are percentages.
 - **WSJF**: (business value + time criticality + risk reduction or opportunity) ÷ job size. Values off the 1, 2, 3, 5, 8, 13, 20 scale are flagged.
 - **MoSCoW**: Must, Should, Could and Won't, with a check that Musts stay under 60% of the planned effort (Must + Should + Could).
 - **Value vs Effort**: value ÷ effort, and a 2×2 chart of quick wins, big bets, fill-ins and money pits. Value is high above 5; effort is split at the median of your items. The chart has a table of the same items beside it.
 - **Ties and gaps.** Equal scores (to 2 decimal places) share a rank and are flagged. Items missing a value go to the bottom, unranked, with the missing field outlined.
-- **Exports** you can copy or download: a Markdown table and CSV for Excel. Print gives a clean page with the ranking.
+- **Flags take you to the fix.** Each flag in the ranking is a button that focuses the value at fault.
+- **Exports** you can copy or download: a Markdown table and CSV for Excel (with a UTF-8 marker, so Excel shows accents correctly). Copy formatted puts an HTML table and tab-separated text on the clipboard, for Word, Outlook, Confluence, Jira, Teams or a spreadsheet. Print gives a clean page with the ranking under the backlog's name.
+- **Undo** brings back what Start over, Remove, an import or a sample replaced.
 
-Your values for every method are kept, so you can switch methods and compare. You can paste items from a spreadsheet: with column names in the first row they're matched by name; without, the columns are read as the item, then the current method's values.
+Your values for every method are kept, so you can switch methods and compare. You can paste items from a spreadsheet: with column names in the first row they're matched by name; without, the columns are read as the item, then the current method's values. Jira and Azure DevOps exports work: Summary or Title is the item, the Issue key or ID is kept as its Ref, and a Priority column counts as MoSCoW only when it holds Must, Should, Could or Won't. Replace the list or Add to the list.
 
 ## Your data never leaves your computer
 
@@ -28,7 +30,7 @@ Prioritization Calculator is one static web page with no server behind it. Your 
 - Offline: download the repository (Code, then Download ZIP) and open `apps/prioritization/index.html`.
 - The first time you open it, it shows the `website-features` sample as a worked example. Press Start over to clear it and make your own.
 - After that, it opens with the backlog you were working on, saved in this browser under the key `avinashba.prioritization.v1`.
-- Link straight to a sample with `#sample=<id>`, for example `index.html#sample=internal-tool-requests`. A sample link wins over saved work and leaves it alone until you change the sample. The ids are `website-features` and `internal-tool-requests`, defined in [`src/samples.js`](src/samples.js).
+- Link straight to a sample with `#sample=<id>`, for example `index.html#sample=internal-tool-requests`. A sample link wins over saved work and leaves it alone: the note offers Back to my work. If you change a sample, your earlier backlog is copied to `avinashba.prioritization.v1.backup` and Undo brings it back. The ids are `website-features` and `internal-tool-requests`, defined in [`src/samples.js`](src/samples.js).
 
 ## Develop
 

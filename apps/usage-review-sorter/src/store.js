@@ -25,6 +25,11 @@
  *   { kind: "kept" }             text the browser kept in the box after a reload
  *   { kind: "example", sample }  a first visit: the worked example
  *   { kind: "empty" }            no samples at all
+ * backupSaved(storage)      -> copies saved work with rows or text to BACKUP_KEY, just
+ *                              before an example becomes the saved work; returns
+ *                              that state, or null when there was nothing to keep
+ * startOverState(rules)     -> the empty page after Start over. Your rules stay:
+ *                              they are reset only with "Reset the rules".
  * rulesChanges(rules), rulesFrom(changes)
  *
  * Storage can be missing, full or blocked (private windows, some file://
@@ -43,6 +48,7 @@
   "use strict";
 
   const STORAGE_KEY = "avinashba.usage-review-sorter.v1";
+  const BACKUP_KEY = `${STORAGE_KEY}.backup`;
   const VERSION = 1;
   const FIELDS = S.KEYS.concat(S.OPTIONAL_KEYS);
   const DELIMITERS = ["\t", ",", ";"];
@@ -182,6 +188,26 @@
     }
   }
 
+  // The first edit to an example replaces the saved rows, so the rows saved
+  // before are copied aside first. Undo brings them back while the tab is
+  // open; the copy is there for anything beyond that.
+  function backupSaved(storage) {
+    const state = loadState(storage);
+    if (!state || !state.hasWork) return null;
+    try {
+      storage.setItem(BACKUP_KEY, serializeState(state));
+    } catch (e) {
+      // Full or blocked: Undo still has the rows while the tab is open.
+    }
+    return state;
+  }
+
+  // Start over empties the rows and the box. The rules are the user's own
+  // tuning, so they stay; "Reset the rules" in the Rules view resets them.
+  function startOverState(rules) {
+    return { rows: [], format: cleanFormat({}), text: "", rules: rulesFrom(rulesChanges(rules)) };
+  }
+
   function forget(storage) {
     try {
       storage.removeItem(STORAGE_KEY);
@@ -226,5 +252,5 @@
     return String(v === null || v === undefined ? "" : v);
   }
 
-  return { STORAGE_KEY, serializeState, parseState, loadState, saveState, startPlan, rulesChanges, rulesFrom };
+  return { STORAGE_KEY, BACKUP_KEY, serializeState, parseState, loadState, saveState, backupSaved, startOverState, startPlan, rulesChanges, rulesFrom };
 });

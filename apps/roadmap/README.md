@@ -9,7 +9,8 @@ A Now, Next, Later roadmap swaps dates for three columns: what you're working on
 - **Too much in Now**: more than 5 items at once.
 - **Themes with nothing in Now or Next**, so nothing is moving that goal forward, and themes with no items at all.
 - **Names that list several features**, items with no theme, and low confidence in Now.
-- **Exports** you can copy or download: Markdown (by column, or grouped by theme) and CSV for Excel. Print gives a landscape page with the three columns, then the checks.
+- **Exports** you can copy or download: Markdown (by column, or grouped by theme) and CSV for Excel. Copy formatted pastes the roadmap as headings and lists into Word, Outlook, Confluence, Jira or Teams, and as columns into Excel. Print gives a landscape page with the three columns, then the checks.
+- **Undo** brings back what Start over, Remove or a sample replaced. A sample never replaces your saved roadmap until you change it.
 
 ## Your data never leaves your computer
 

@@ -270,11 +270,75 @@ test("the page has the how-to steps, the note, Start over, and loads the store b
   assert.ok(howTo);
   assert.equal((howTo[1].match(/<li>/g) || []).length, 3);
   assert.ok(html.indexOf('class="how-to"') > html.indexOf('class="lede"') && html.indexOf('class="how-to"') < html.indexOf('class="privacy"'));
-  assert.match(html, /<div class="state-note" id="state-note" role="status">\s*<p id="state-note-text">This is an example, so you can see how it works\. Start over to clear it and use your own\.<\/p>\s*<button type="button" id="state-note-reset">Start over<\/button>/);
+  assert.match(html, /<div class="state-note" id="state-note" role="status">\s*<p id="state-note-text">This is an example, so you can see how it works\. Start over to clear it and use your own\.<\/p>\s*<button type="button" id="state-note-back" hidden>Back to my work<\/button>\s*<button type="button" id="state-note-reset">Start over<\/button>/);
+  assert.match(html, /<button type="button" id="start-over">Start over<\/button>\s*<button type="button" id="undo" disabled>Undo<\/button>/);
   assert.ok(html.indexOf('id="state-note"') < html.indexOf('<section class="input"'));
   assert.match(html, /<button type="button" id="start-over">Start over<\/button>/);
   assert.doesNotMatch(html, />Clear</);
   assert.match(html, /saved only in this browser's own storage/);
   const scripts = [...html.matchAll(/<script src="([^"]+)"><\/script>/g)].map((m) => m[1]);
   assert.deepEqual(scripts, ["src/rules.js", "src/sorter.js", "src/samples.js", "src/store.js", "src/app.js"]);
+});
+
+// ---------------------------------------------------------------------------
+// Start over, Undo and samples
+
+test("Start over empties the rows and keeps your rules", () => {
+  const rules = S.cloneRules();
+  rules.points.oftenNever = 7;
+  rules.phrases.manual.push("by courier");
+  const empty = St.startOverState(rules);
+  assert.deepEqual(empty.rows, []);
+  assert.equal(empty.text, "");
+  assert.equal(empty.rules.points.oftenNever, 7);
+  assert.ok(empty.rules.phrases.manual.includes("by courier"));
+  assert.notEqual(empty.rules, rules, "a copy, so later edits don't leak back");
+  // Saved that way, a reload shows the empty page with your rules.
+  const s = memoryStorage();
+  St.saveState(s, empty);
+  const back = St.loadState(s);
+  assert.equal(back.hasWork, false);
+  assert.equal(back.rules.points.oftenNever, 7);
+  assert.equal(St.startOverState(null).rules.points.oftenNever, S.cloneRules().points.oftenNever);
+  // The page uses it, and only Reset the rules goes back to the defaults.
+  const app = fs.readFileSync(path.join(__dirname, "..", "src", "app.js"), "utf8");
+  const startOver = app.slice(app.indexOf("function startOver()"), app.indexOf("function backToWork()"));
+  assert.match(startOver, /S\.startOverState\(rules\)/);
+  assert.doesNotMatch(startOver, /DEFAULT_RULES/);
+});
+
+test("backupSaved copies your saved rows aside before an example replaces them", () => {
+  assert.equal(St.BACKUP_KEY, "avinashba.usage-review-sorter.v1.backup");
+  const s = memoryStorage();
+  const { rows, format } = S.parseInventory(SAMPLES[0].text);
+  St.saveState(s, { rows, format, text: "", rules: S.cloneRules() });
+  const kept = St.backupSaved(s);
+  assert.equal(kept.rows.length, rows.length);
+  assert.equal(St.parseState(s.getItem(St.BACKUP_KEY)).rows.length, rows.length);
+  assert.ok(s.getItem(St.STORAGE_KEY), "the saved work itself stays");
+
+  const empty = memoryStorage();
+  St.saveState(empty, St.startOverState(null));
+  assert.equal(St.backupSaved(empty), null, "an empty page isn't worth a backup");
+  assert.equal(empty.getItem(St.BACKUP_KEY), null);
+  assert.equal(St.backupSaved(memoryStorage()), null);
+  const full = memoryStorage();
+  St.saveState(full, { rows, format, text: "", rules: S.cloneRules() });
+  full.setItem = () => { throw new Error("QuotaExceededError"); };
+  assert.equal(St.backupSaved(full).rows.length, rows.length, "Undo still gets the rows when the copy can't be written");
+});
+
+test("picking a sample doesn't save it, and the List has the not-confirmed filter and sortable columns", () => {
+  const app = fs.readFileSync(path.join(__dirname, "..", "src", "app.js"), "utf8");
+  const picker = app.slice(app.indexOf('$("sample").addEventListener'), app.indexOf('$("start-over").addEventListener'));
+  assert.ok(picker.includes("loadSample(s)"));
+  assert.doesNotMatch(picker, /scheduleSave|saveNow|saveState/);
+  const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
+  assert.match(html, /<input type="checkbox" id="filter-unconfirmed"> Only items not confirmed yet/);
+  const sorts = [...html.matchAll(/<button type="button" class="sort" data-sort="([a-z]+)">/g)].map((m) => m[1]);
+  assert.deepEqual(sorts, ["index", "item", "type", "group", "confidence", "uses"]);
+  assert.match(html, /<th scope="col" class="num" aria-sort="ascending"><button type="button" class="sort" data-sort="index">/);
+  // Buttons whose name is longer than their text start with the visible text.
+  for (const m of html.matchAll(/<button [^>]*aria-label="([^"]+)"[^>]*>([^<]+)<\/button>/g)) assert.ok(m[1].startsWith(m[2]), m[1]);
+  assert.match(html, /id="copy-summary-formatted" aria-label="Copy formatted/);
 });

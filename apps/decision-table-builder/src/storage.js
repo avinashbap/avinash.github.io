@@ -18,6 +18,11 @@
  *   loadWork(storage)                the saved table or null; removes bad data
  *   saveWork(storage, table)         true when it was written
  *   isBlankWork(table)               true for the empty table Start over leaves
+ *   BACKUP_KEY                       where backupSavedWork keeps a copy
+ *   backupSavedWork(storage)         copies the saved table to BACKUP_KEY, when
+ *                                    there is one and it isn't blank, and returns
+ *                                    it (or null). Called just before a sample
+ *                                    that's been changed is saved over it.
  *   startingPoint(hash, storage, samples, defaultId)
  *       { from, table, sampleId }. from is one of:
  *         "link"     the address names a sample (#sample=<id>); it wins
@@ -35,6 +40,7 @@
 
   const STORAGE_KEY = "avinashba.decision-table-builder.v1";
   const STORAGE_VERSION = 1;
+  const BACKUP_KEY = `${STORAGE_KEY}.backup`;
 
   function openStorage(win) {
     try {
@@ -96,6 +102,28 @@
     return JSON.stringify(T.normalize(table)) === JSON.stringify(T.normalize(T.blankTable()));
   }
 
+  // The first change to a sample makes it the work saved in this browser.
+  // The work that was saved before is copied aside first, so it isn't lost
+  // even after the page is closed, and returned so Undo can bring it back.
+  // Blank or unreadable work isn't worth keeping.
+  function backupSavedWork(storage) {
+    if (!storage) return null;
+    let raw;
+    try {
+      raw = storage.getItem(STORAGE_KEY);
+    } catch (e) {
+      return null;
+    }
+    const table = parseWork(raw);
+    if (!table || isBlankWork(table)) return null;
+    try {
+      storage.setItem(BACKUP_KEY, raw);
+    } catch (e) {
+      // Storage is full or blocked: Undo can still bring it back this visit.
+    }
+    return table;
+  }
+
   // A link that names a sample wins over saved work and the example, so a
   // guide can link to one. Any other hash, such as #how-private, is just a
   // place on the page.
@@ -118,7 +146,7 @@
   }
 
   return {
-    STORAGE_KEY, STORAGE_VERSION,
-    openStorage, serializeWork, parseWork, loadWork, saveWork, isBlankWork, startingPoint,
+    STORAGE_KEY, STORAGE_VERSION, BACKUP_KEY,
+    openStorage, serializeWork, parseWork, loadWork, saveWork, isBlankWork, backupSavedWork, startingPoint,
   };
 });

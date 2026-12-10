@@ -25,26 +25,39 @@
  * opened from disk). Every storage call is wrapped, and the page works as
  * before when it fails.
  *
- *   STATE_KEY, STATE_VERSION, EXAMPLE_SAMPLE, NOTE_TEXT
+ *   STATE_KEY, BACKUP_KEY, STATE_VERSION, EXAMPLE_SAMPLE, NOTE_TEXT
  *   emptyState()                -> the state of a fresh, empty tool
  *   hasWork(state)              -> false when the state is the empty tool
  *   serializeState(state)       -> JSON string with version: 1
  *   parseState(text)            -> state, or null when malformed or another version
  *   readSaved(storage)          -> state or null; removes saved data it can't read
  *   saveState(storage, state)   -> true when saved, false when storage failed
+ *   backupSaved(storage)        -> copies saved work to BACKUP_KEY, just before
+ *                                  an example or a link becomes the saved work;
+ *                                  returns that state, or null when there was none
+ *   linkHash(state)             -> "data=..." for a share link: the words, the
+ *                                  four counts, the costs and the targets
+ *   readLink(hash)              -> null when the hash isn't a #data= link, else
+ *                                  { state } or { error } for a damaged link
  *   decideStart({ hash, storage, sampleIds }) -> what to show when the page opens:
- *     { kind: "sample", id }           a #sample=<id> link, which wins over everything
+ *     { kind: "link", state }          a #data= link, which wins over everything
+ *     { kind: "sample", id }           a #sample=<id> link, which wins over saved work
  *     { kind: "restored", state }      the user's saved work
  *     { kind: "example", id }          a first visit: the worked example
+ *     A damaged #data= link adds linkError: a message to show.
  */
 (function (root, factory) {
-  const api = factory();
+  const deps = typeof module === "object" && module.exports ? require("./share.js") : root.AccuracyExplainer;
+  const api = factory(deps);
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.AccuracyExplainer = Object.assign(root.AccuracyExplainer || {}, api);
-})(typeof self !== "undefined" ? self : this, function () {
+})(typeof self !== "undefined" ? self : this, function (share) {
   "use strict";
 
   const STATE_KEY = "avinashba.ai-accuracy-explainer.v1";
+  const BACKUP_KEY = `${STATE_KEY}.backup`;
+  // The longest a box from a link can be. The boxes on the page are short.
+  const MAX_LINK_TEXT = 200;
   const STATE_VERSION = 1;
   const EXAMPLE_SAMPLE = "late-orders";
   // A very long paste could fill the browser's storage. Past this length the
@@ -54,6 +67,7 @@
   const NOTE_TEXT = {
     example: "This is an example, so you can see how it works. Start over to clear it and use your own.",
     restored: "Your work from last time is back. It's saved only in this browser, on this computer.",
+    link: "These results came from a link. They aren't saved in this browser until you change something.",
   };
 
   // The groups of text boxes and the names of the boxes in each.
@@ -64,12 +78,14 @@
     targets: ["precision", "recall"],
   };
 
-  // Matches the values written into index.html. The words are filled in on
-  // an empty tool so the labels read well before anything is typed.
+  // Matches the values written into index.html. The words start blank, so a
+  // fresh start carries no wording from an example into someone's own model;
+  // the sentences use plain stand-ins ("items", "a real case") until they
+  // are filled in (see cleanWords in src/metrics.js).
   function emptyState() {
     return {
       version: STATE_VERSION,
-      words: { flags: "orders likely to ship late", action: "a planner reviews the order", one: "order", many: "orders", real: "late" },
+      words: { flags: "", action: "", one: "", many: "", real: "" },
       counts: { tp: "", fp: "", fn: "", tn: "" },
       costs: { unit: "", falseAlarm: "", miss: "" },
       targets: { precision: "80", recall: "70" },
@@ -183,20 +199,85 @@
     }
   }
 
-  // A link that names a sample wins. In-page links such as #output or
-  // #feedback carry no work, so they are treated like an empty address.
+  // The first edit to an example or a link makes it the saved work, so the
+  // work saved before is copied aside first.
+  function backupSaved(storage) {
+    const state = readSaved(storage);
+    if (!hasWork(state)) return null;
+    try {
+      storage.setItem(BACKUP_KEY, serializeState(state));
+    } catch (e) {
+      // Full or blocked: Undo still has it while the tab is open.
+    }
+    return state;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Share links: #data= followed by the boxes as base64url JSON (src/share.js).
+  // The pasted rows, the dot picture's choice and the sliders stay out: the
+  // link is for the results, and it stays short.
+
+  const LINK_ORDER = {
+    w: ["words", GROUPS.words],
+    c: ["counts", GROUPS.counts],
+    k: ["costs", GROUPS.costs],
+    t: ["targets", GROUPS.targets],
+  };
+
+  function linkHash(state) {
+    const s = validState({ ...state, version: STATE_VERSION });
+    if (!s) throw new TypeError("That isn't a complete state to share.");
+    const data = { v: STATE_VERSION };
+    for (const [short, [group, names]] of Object.entries(LINK_ORDER)) data[short] = names.map((k) => s[group][k]);
+    return `data=${share.encodeData(data)}`;
+  }
+
+  function readLink(hash) {
+    let h = String(hash || "").replace(/^#/, "");
+    // Some chat apps percent-encode links they pass on.
+    try {
+      h = decodeURIComponent(h);
+    } catch (e) {
+      // Leave it as it was; the pattern check below decides.
+    }
+    const m = h.match(/^data=(.*)$/);
+    if (!m) return null;
+    let data;
+    try {
+      data = share.decodeData(m[1]);
+    } catch (e) {
+      return { error: e.message };
+    }
+    const damaged = { error: "This link doesn't hold results this tool can read. Ask for the link again." };
+    if (!isObject(data) || data.v !== STATE_VERSION) return damaged;
+    const state = emptyState();
+    state.explorer = null;
+    for (const [short, [group, names]] of Object.entries(LINK_ORDER)) {
+      const values = data[short];
+      if (!Array.isArray(values) || values.length !== names.length || !values.every((x) => typeof x === "string")) return damaged;
+      names.forEach((k, i) => (state[group][k] = values[i].slice(0, MAX_LINK_TEXT)));
+    }
+    return { state };
+  }
+
+  // A link with results wins, then a link that names a sample. In-page links
+  // such as #output or #feedback carry no work, so they are treated like an
+  // empty address.
   function decideStart(options) {
     const { hash, storage, sampleIds } = options || {};
     const ids = sampleIds || [];
+    const link = readLink(hash);
+    if (link && link.state) return { kind: "link", state: link.state };
+    const linkError = link ? { linkError: link.error } : {};
     const linked = (String(hash || "").match(/^#sample=([\w-]+)$/) || [])[1];
     if (linked && ids.includes(linked)) return { kind: "sample", id: linked };
     const state = readSaved(storage);
-    if (state) return { kind: "restored", state };
-    return { kind: "example", id: EXAMPLE_SAMPLE };
+    if (state) return { kind: "restored", state, ...linkError };
+    return { kind: "example", id: EXAMPLE_SAMPLE, ...linkError };
   }
 
   return {
-    STATE_KEY, STATE_VERSION, EXAMPLE_SAMPLE, NOTE_TEXT,
-    emptyState, hasWork, serializeState, parseState, readSaved, saveState, decideStart,
+    STATE_KEY, BACKUP_KEY, STATE_VERSION, EXAMPLE_SAMPLE, NOTE_TEXT,
+    emptyState, hasWork, serializeState, parseState, readSaved, saveState, backupSaved, linkHash, readLink, decideStart,
   };
 });

@@ -14,7 +14,20 @@ test("extractRef takes ticket ids off the front", () => {
   assert.deepEqual(N.extractRef("ABC-123 Fix login"), { ref: "ABC-123", rest: "Fix login" });
   assert.deepEqual(N.extractRef("[ABC-123] Fix login"), { ref: "ABC-123", rest: "Fix login" });
   assert.deepEqual(N.extractRef("#45: Fix login"), { ref: "#45", rest: "Fix login" });
-  assert.deepEqual(N.extractRef("12345 - Fix login"), { ref: "12345", rest: "Fix login" });
+  assert.deepEqual(N.extractRef("[12345] Fix login"), { ref: "12345", rest: "Fix login" });
+});
+
+test("extractRef keeps a bare number that is part of the sentence", () => {
+  assert.deepEqual(N.extractRef("2024 tax forms are now available"), { ref: "", rest: "2024 tax forms are now available" });
+  assert.deepEqual(N.extractRef("100 most recent orders shown"), { ref: "", rest: "100 most recent orders shown" });
+  assert.equal(N.rewrite("2024 tax forms are now available", "new"), "2024 tax forms are now available.");
+  assert.equal(N.rewrite("100 most recent orders shown", "new"), "100 most recent orders shown.");
+  assert.equal(N.parseInput("2024 tax forms are now available").items[0].ref, "");
+});
+
+test("a bare number from an id column is still the ref", () => {
+  assert.equal(N.parseInput("ID\tTitle\n2024\tTax forms").items[0].ref, "2024");
+  assert.equal(N.parseInput("12345\tFix login\n12346\tAdd tracking").items[1].ref, "12346");
 });
 
 test("extractRef takes ticket ids off the end", () => {
@@ -56,9 +69,15 @@ test("type column decides first", () => {
   assert.equal(cat("Anything", "Task"), "internal");
 });
 
-test("an unknown type such as User Story falls back to the words", () => {
-  assert.equal(cat("Fix the export", "User Story"), "fixed");
-  assert.equal(cat("Improve the export", "User Story"), "improved");
+test("user stories, backlog items and requirements are New; sub-tasks are internal", () => {
+  for (const t of ["User Story", "Story", "Product Backlog Item", "Requirement", "PBI", "user_story"]) assert.equal(N.typeCategory(t), "new", t);
+  for (const t of ["Sub-task", "Subtask", "sub_task"]) assert.equal(N.typeCategory(t), "internal", t);
+  assert.equal(cat("Improve the export", "User Story"), "new");
+});
+
+test("an unknown type falls back to the words", () => {
+  assert.equal(cat("Fix the export", "Widget"), "fixed");
+  assert.equal(cat("Improve the export", ""), "improved");
 });
 
 test("words sort items without a type", () => {
@@ -110,6 +129,31 @@ test("rewrite puts the first verb in the past tense", () => {
   assert.equal(N.rewrite("Speed up the list", "improved"), "Sped up the list.");
 });
 
+test("Title Case titles are put in sentence case, keeping known capitals", () => {
+  assert.equal(N.rewrite("Add Order Tracking Page", "new"), "Added order tracking page.");
+  assert.equal(N.rewrite("Export Order History To Excel As PDF", "new"), "Export order history to Excel as PDF.");
+  assert.equal(N.sentenceCase("Improved Search Results Ranking"), "Improved search results ranking");
+  assert.equal(N.isTitleCase("Fix password reset email not arriving"), false);
+  assert.equal(N.isTitleCase("Allow customers to download invoices as PDF"), false);
+  assert.equal(N.isTitleCase("Add Order Tracking Page"), true);
+});
+
+test("show, hide, support, allow, let and display say what it does now", () => {
+  assert.equal(N.rewrite("Show the next free slot", "improved"), "Now shows the next free slot.");
+  assert.equal(N.rewrite("Hide archived orders", "improved"), "Now hides archived orders.");
+  assert.equal(N.rewrite("Support Android tablets", "new"), "Now supports Android tablets.");
+  assert.equal(N.rewrite("Allow customers to download invoices", "new"), "Now allows customers to download invoices.");
+  assert.equal(N.rewrite("Shows totals on invoices", "improved"), "Now shows totals on invoices.");
+  for (const t of ["Show totals", "Hide totals", "Support totals"]) assert.doesNotMatch(N.rewrite(t, "new"), /Showed|Hid|Supported/);
+});
+
+test("a second verb after and takes the same tense", () => {
+  assert.equal(N.rewrite("Fix login and update the reset flow", "fixed"), "Fixed login and updated the reset flow.");
+  assert.equal(N.rewrite("Show totals and add a print button", "improved"), "Now shows totals and adds a print button.");
+  assert.equal(N.rewrite("Fix login and change requests", "fixed"), "Fixed login and change requests.");
+  assert.equal(N.rewrite("Adds order tracking", "new"), "Added order tracking.");
+});
+
 test("rewrite keeps an existing end mark and drops trailing punctuation", () => {
   assert.equal(N.rewrite("Search is faster!", "improved"), "Search is faster!");
   assert.equal(N.rewrite("Faster search;", "improved"), "Faster search.");
@@ -152,6 +196,32 @@ test("jargonIn ignores plain lines and partial words", () => {
   assert.deepEqual(N.jargonIn("Works on iOS"), []);
 });
 
+test("jargonIn leaves everyday words alone and flags them only in technical phrases", () => {
+  for (const line of ["Merge duplicate contacts", "Find your nearest branch", "Raise a query", "Show orders over 500", "See the index of topics",
+    "Reply in the same thread", "Replace a broken component", "Use a gift token", "See the sales pipeline", "Show the last 404 visits"]) {
+    assert.deepEqual(N.jargonIn(line), [], line);
+  }
+  assert.ok(N.jargonIn("Fixed a 500 error at checkout").includes("500 error"));
+  assert.ok(N.jargonIn("Fixed HTTP 404 on old links").includes("404 error"));
+  assert.ok(N.jargonIn("Fixed a merge conflict in the build").includes("merge conflict"));
+  assert.ok(N.jargonIn("Rebuilt the search index").includes("search index"));
+  assert.ok(N.jargonIn("Refresh the access token sooner").includes("access token"));
+  assert.ok(N.jargonIn("Speed up the SQL query").includes("sql query"));
+});
+
+test("Not technical stops the flag for the words flagged now, not new ones", () => {
+  let w = work([item("improved", "Faster cache for the dashboard.")]);
+  assert.deepEqual(N.technicalFlags(w.items[0], "customers"), ["cache"]);
+  w = N.markNotTechnical(w, 0);
+  assert.deepEqual(w.items[0].notTechnical, ["cache"]);
+  assert.deepEqual(N.technicalFlags(w.items[0], "customers"), []);
+  assert.equal(N.counts(w).technical, 0);
+  w = N.setText(w, 0, "Faster cache and API for the dashboard.");
+  assert.deepEqual(N.technicalFlags(w.items[0], "customers"), ["api"]);
+  assert.deepEqual(N.normalize(JSON.parse(JSON.stringify(w))).items[0].notTechnical, ["cache"]);
+  assert.deepEqual(N.markNotTechnical(w, 9), w);
+});
+
 test("technical flags only for customers and not for internal lines", () => {
   const it = { category: "fixed", text: "Fixed the API timeout." };
   assert.ok(N.technicalFlags(it, "customers").length >= 2);
@@ -180,6 +250,41 @@ test("parseInput reads CSV with quotes and other header names", () => {
   assert.equal(out.items[0].original, "Fix total, with discount");
   assert.equal(out.items[0].category, "fixed");
   assert.equal(out.items[1].original, 'Say "hello"');
+});
+
+test("parseInput keeps a multi-line quoted cell in its row (Jira CSV)", () => {
+  const csv = [
+    "Summary,Issue key,Issue id,Issue Type,Description",
+    'Fix login loop,AB-1,10001,Bug,"Steps:',
+    "1. Sign in",
+    '2. Press ""Back"", then sign in again"',
+    'Add order tracking,AB-2,10002,Story,"Show where an order is,',
+    'with dates"',
+    "Tidy logging,AB-3,10003,Sub-task,",
+  ].join("\r\n");
+  const out = N.parseInput(csv);
+  assert.deepEqual(out.items.map((i) => [i.ref, i.original, i.category]), [["AB-1", "Fix login loop", "fixed"], ["AB-2", "Add order tracking", "new"], ["AB-3", "Tidy logging", "internal"]]);
+  assert.match(out.notes[0], /Read 3 rows using the columns “Issue key”, “Summary” and “Issue Type”/);
+});
+
+test("a multi-line title cell becomes one line", () => {
+  const out = N.parseInput('Key\tSummary\nAB-1\t"Fix login\non phones"\nAB-2\tAdd tracking');
+  assert.equal(out.items.length, 2);
+  assert.equal(out.items[0].original, "Fix login on phones");
+});
+
+test("rows keep the line they start on, and an unclosed quote falls back to lines", () => {
+  const out = N.parseInput('ID,Title\n1,"Two\nlines"\n2,\n3,Add tracking');
+  assert.ok(out.notes.some((n) => /Skipped line 4/.test(n)));
+  const loose = N.parseInput('ID\tTitle\n1\t"Unclosed title\n2\tAdd tracking');
+  assert.equal(loose.items.length, 2);
+  assert.equal(loose.items[1].original, "Add tracking");
+});
+
+test("parseRows and findColumns", () => {
+  assert.deepEqual(N.parseRows('a,"b\nc",d\n\ne', ",").map((r) => [r.cells, r.line]), [[["a", "b\nc", "d"], 1], [["e"], 4]]);
+  assert.deepEqual(N.findColumns(["Description", "Summary", "Issue id", "Issue key"]), { ref: 3, title: 1, type: -1 });
+  assert.equal(N.findColumns(["Owner", "Status"]), null);
 });
 
 test("parseInput reads semicolon exports and a byte order mark", () => {
@@ -253,15 +358,51 @@ test("resetText brings back the rewritten original", () => {
 
 test("add, move and remove lines", () => {
   let w = N.addItem(N.blankWork(), "fixed");
+  w = N.addItem(w, "fixed");
   w = N.addItem(w);
-  assert.equal(w.items.length, 2);
+  assert.equal(w.items.length, 3);
   assert.equal(w.items[0].category, "fixed");
+  assert.equal(w.items[2].category, "new");
   w.items[0].text = "First";
   w = N.moveItem(w, 0, 1);
   assert.equal(w.items[1].text, "First");
   assert.deepEqual(N.moveItem(w, 1, 1), w);
   w = N.removeItem(w, 1);
-  assert.equal(w.items.length, 1);
+  assert.equal(w.items.length, 2);
+});
+
+test("lines move within their group, past lines of other groups, so the notes change", () => {
+  const w = work([item("new", "A."), item("fixed", "B."), item("fixed", "C."), item("new", "D.")]);
+  assert.equal(N.moveTarget(w, 0, 1), 3);
+  assert.equal(N.moveTarget(w, 0, -1), -1);
+  assert.equal(N.moveTarget(w, 1, -1), -1);
+  const moved = N.moveItem(w, 0, 1);
+  assert.deepEqual(moved.items.map((i) => i.text), ["D.", "B.", "C.", "A."]);
+  assert.deepEqual(N.sections(moved)[0].lines, ["D.", "A."]);
+  assert.notDeepEqual(N.sections(moved), N.sections(w));
+  assert.deepEqual(N.moveItem(w, 1, -1), w);
+});
+
+test("addNewItems keeps the lines and skips items already there", () => {
+  let w = N.normalize({ items: N.parseInput("ID\tTitle\tType\nAB-1\tFix login\tBug\nAB-2\tAdd tracking\tFeature").items });
+  w = N.setText(w, 1, "Track your orders.");
+  const more = N.parseInput("ID\tTitle\tType\nab-1\tFix the login loop\tBug\nAB-3\tAdd tracking!\tFeature\nAB-4\tFaster search\tImprovement").items;
+  const res = N.addNewItems(w, more);
+  assert.equal(res.added, 1);
+  assert.equal(res.duplicates, 2);
+  assert.equal(res.work.items.length, 3);
+  assert.equal(res.work.items[1].text, "Track your orders.");
+  assert.equal(res.work.items[2].ref, "AB-4");
+  const again = N.addNewItems(res.work, N.parseInput("Faster search\nFaster search").items);
+  assert.equal(again.added, 0);
+  assert.equal(again.duplicates, 2);
+});
+
+test("addNewItems stops at the limit", () => {
+  const full = N.normalize({ items: Array.from({ length: N.MAX_ITEMS }, (_, i) => item("new", `Line ${i}.`)) });
+  const res = N.addNewItems(full, [N.makeItem("Something new", "", "")]);
+  assert.equal(res.added, 0);
+  assert.equal(res.over, 1);
 });
 
 test("normalize fixes bad values", () => {
@@ -320,6 +461,35 @@ test("toHTML escapes text", () => {
   assert.match(html, /<h2>What&#39;s new in Portal 2\.0<\/h2>/);
   assert.match(html, /<li>Use &lt;b&gt; &amp; &quot;quotes&quot;\.<\/li>/);
   assert.doesNotMatch(html, /<b>/);
+});
+
+test("the HTML download is a whole web page", () => {
+  const doc = N.toHTMLDocument(work([item("new", "Use <b> & co.")]));
+  assert.match(doc, /^<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<title>What&#39;s new in Portal 2\.0<\/title>/);
+  assert.match(doc, /<li>Use &lt;b&gt; &amp; co\.<\/li>\n<\/ul>\n<\/body>\n<\/html>\n$/);
+  const f = N.exportFile(work([]), "html");
+  assert.equal(f.name, "portal-2-0.html");
+  assert.equal(f.type, "text/html;charset=utf-8");
+  assert.match(f.text, /^<!doctype html>/);
+});
+
+test("the CSV download starts with a byte order mark for Excel; the box and copy don't", () => {
+  const w = work([item("fixed", "Fixed café totals.")]);
+  const f = N.exportFile(w, "csv");
+  assert.equal(f.text, `\uFEFF${N.toCSV(w)}`);
+  assert.equal(f.type, "text/csv;charset=utf-8");
+  assert.equal(f.name, "portal-2-0.csv");
+  assert.equal(N.toCSV(w).charCodeAt(0), "G".charCodeAt(0));
+  assert.equal(N.exportFile(N.blankWork(), "md").name, "release-notes.md");
+});
+
+test("Copy formatted: HTML with headings and bullets, escaped; plain text that reads well", () => {
+  const w = work([item("new", "Use <script> & more."), item("fixed", "Fixed login."), item("internal", "Tidied.")]);
+  const html = N.toClipboardHTML(w);
+  assert.match(html, /^<h2>What&#39;s new in Portal 2\.0<\/h2>\n<p>Released 12 March 2026\.<\/p>\n<h3>New<\/h3>\n<ul>\n {2}<li>Use &lt;script&gt; &amp; more\.<\/li>\n<\/ul>\n<h3>Fixed<\/h3>/);
+  assert.doesNotMatch(html, /<script>|Tidied/);
+  assert.equal(N.toClipboardText(w), "What's new in Portal 2.0\n\nReleased 12 March 2026.\n\nNew\n- Use <script> & more.\n\nFixed\n- Fixed login.\n");
+  assert.match(N.toClipboardText(N.blankWork()), /Nothing to announce yet/);
 });
 
 test("toCSV lists every item, quotes cells and guards formulas", () => {

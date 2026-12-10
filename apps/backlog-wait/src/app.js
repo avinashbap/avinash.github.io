@@ -26,7 +26,14 @@
   const sliders = Object.fromEntries(LEVERS.map((f) => [f, $(`${f}-range`)]));
   const NOTES = {
     example: "This is an example, so you can see how it works. Start over to clear it and use your own.",
+    link: "These numbers come from a link. Your own saved numbers are kept until you change these.",
     restored: "Your work from last time is back. It's saved only in this browser, on this computer.",
+  };
+  // Field names for the "Go to" buttons, as the labels say them.
+  const FIELD_NAMES = { waiting: "Items waiting now", finished: "Items finished", days: "Days in a period", arrivals: "New items arriving" };
+  const ADOPT = {
+    example: "This example is now your work. Your earlier work is kept: Undo brings it back.",
+    link: "These numbers are now your work. Your earlier work is kept: Undo brings it back.",
   };
   const storage = getStorage();
 
@@ -36,6 +43,13 @@
   let saveTimer = null;
   let charts = [];
   let current = null; // the last good result, for "Copy summary"
+  let periodNow = "week"; // the period the rates are in, so a change can convert them
+  // An untouched sample, or numbers from someone else's link, is on screen.
+  // It isn't saved until it's changed. sampleKind picks the note: "example" or "link".
+  let showingSample = false;
+  let sampleKind = "example";
+  let holdStatus = false; // keeps the "This example is now your work" message for the rest of this event
+  const undoStack = []; // { label, json, sample }; json holds { raw, hash, kind }
 
   // ---------------------------------------------------------------------------
   // Setup
@@ -43,12 +57,28 @@
   for (const s of B.SAMPLES) $("sample").append(h("option", { value: s.id }, s.label));
 
   for (const f of FIELDS) {
+    if (f === "period") continue; // a new period converts the rates; see below
     inputs[f].addEventListener("input", () => {
       edited();
       schedule();
     });
   }
-  inputs.period.addEventListener("change", () => update(true));
+
+  // The rates are per period, so a new period would change their meaning:
+  // 10 finished a week isn't 10 finished a sprint. They're converted to keep
+  // it, and Undo brings back the numbers as they were.
+  inputs.period.addEventListener("change", () => {
+    const before = { ...readRaw(), period: periodNow };
+    const change = B.convertPeriod(before, inputs.period.value);
+    pushUndo("changing the period", snapshot(before), showingSample);
+    writeRaw(change.raw);
+    const adopted = edited();
+    update(true);
+    const sentence = B.periodChangeSentence(change);
+    if (!sentence) return;
+    holdStatus = false;
+    say(`${sentence} ${adopted ? ADOPT[sampleKind] : "Undo brings back the old numbers."}`, 10000);
+  });
 
   for (const f of LEVERS) {
     // Sliders update straight away so dragging feels connected to the numbers.
@@ -59,38 +89,104 @@
     });
   }
 
+  // A sample is named in the address (#sample=<id>) and isn't saved, so the
+  // numbers saved in this browser stay as they were until the sample is changed.
   $("sample").addEventListener("change", (e) => {
     const s = B.SAMPLES.find((x) => x.id === e.target.value);
-    if (s) {
-      writeRaw(s.raw);
-      update(false);
-      setHash(`#sample=${s.id}`);
-      edited();
-      say(`Loaded the sample: ${s.label}.`);
-    }
     e.target.value = "";
+    if (!s) return;
+    if (saveTimer !== null) saveNow();
+    const had = hasWork();
+    if (had) record("loading a sample");
+    writeRaw(s.raw);
+    update(false);
+    setHash(`#sample=${s.id}`);
+    showSample("example");
+    say(`Loaded the sample: ${s.label}. It's made up.${had ? " Undo brings back what you had." : ""}`);
   });
 
   $("reset").addEventListener("click", startOver);
   $("state-note-reset").addEventListener("click", startOver);
+
+  // Leaves the sample and opens the numbers saved in this browser.
+  $("state-note-back").addEventListener("click", () => {
+    const saved = storage ? B.loadSaved(storage) : null;
+    if (!saved) return;
+    showingSample = false;
+    writeRaw(saved);
+    update(false);
+    setHash(location.pathname + location.search);
+    hideNote();
+    say("Back to your work.");
+    inputs.waiting.focus();
+  });
+
+  $("undo").addEventListener("click", () => {
+    const last = undoStack.pop();
+    $("undo").disabled = !undoStack.length;
+    if (!last) return;
+    const snap = JSON.parse(last.json);
+    showingSample = false;
+    writeRaw(snap.raw);
+    if (last.sample) {
+      // Back to an untouched sample or link: shown, not saved.
+      clearTimeout(saveTimer);
+      saveTimer = null;
+      update(false);
+      setHash(snap.hash || location.pathname + location.search);
+      showSample(snap.kind);
+    } else {
+      edited();
+      update(true);
+    }
+    say(`Undid ${last.label}.`);
+  });
 
   // A change made just before the page closes is saved straight away.
   window.addEventListener("pagehide", () => {
     if (saveTimer !== null) saveNow();
   });
 
-  $("copy-link").addEventListener("click", () => {
+  $("copy-link").addEventListener("click", (e) => {
     setHash(B.toHash(readRaw()));
-    copyText(location.href, "Link copied. It holds these numbers and nothing else.");
+    copyText(location.href, "Link copied. It holds these numbers and nothing else.", e.currentTarget);
   });
 
-  $("copy-summary").addEventListener("click", () => {
-    if (!current) {
-      say("Fix the highlighted fields first.");
-      return;
-    }
+  $("copy-summary").addEventListener("click", (e) => {
+    if (!current) return say(notReady());
     setHash(B.toHash(readRaw()));
-    copyText(B.summaryText({ ...current, link: location.href }), "Summary copied.");
+    copyText(B.summaryText({ ...current, link: location.href }), "Summary copied.", e.currentTarget);
+  });
+
+  // For Word, Outlook, Confluence, Jira and Teams: the summary and the
+  // projection table as formatted HTML, and the table as tab-separated text.
+  $("copy-formatted").addEventListener("click", (e) => {
+    if (!current) return say(notReady());
+    setHash(B.toHash(readRaw()));
+    const details = { ...current, link: location.href };
+    const text = current.cmp.assumed ? B.summaryText(details) : B.projectionTSV(current.cmp, current.p);
+    copyFormatted(e.currentTarget, B.summaryHTML(details), text);
+  });
+
+  $("download-csv").addEventListener("click", () => {
+    if (!current || current.cmp.assumed) return;
+    // The byte-order mark tells Excel the file is UTF-8.
+    const blob = new Blob([`﻿${B.projectionCSV(current.cmp, current.p)}`], { type: "text/csv;charset=utf-8" });
+    const a = h("a", { href: URL.createObjectURL(blob), download: `${slug(current.name) || "backlog-wait"}-projection.csv` });
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    say("Downloaded the table as CSV.");
+  });
+
+  // "Go to" buttons in the answer move to the field the message is about.
+  document.addEventListener("click", (e) => {
+    const go = e.target.closest ? e.target.closest("button[data-goto]") : null;
+    if (!go) return;
+    const field = inputs[go.dataset.goto];
+    field.scrollIntoView({ block: "center" });
+    field.focus();
   });
 
   $("table-toggle").addEventListener("click", (e) => {
@@ -113,12 +209,21 @@
     target.focus({ preventScroll: true });
   });
 
-  // Someone may paste a new link into the same tab.
-  window.addEventListener("hashchange", () => {
-    if (loadFromHash()) {
-      update(false);
+  // Someone may paste a new link into the same tab. What was on screen is
+  // saved first if it was waiting to be, and Undo brings it back.
+  window.addEventListener("hashchange", (e) => {
+    const link = B.fromHash(location.hash);
+    if (!link || (link.sample !== undefined && !B.SAMPLES.some((s) => s.id === link.sample))) return;
+    if (saveTimer !== null) saveNow();
+    const before = readRaw();
+    if (hasWork()) pushUndo("opening the link", snapshot(before, hashOf(e.oldURL)), showingSample);
+    loadFromHash();
+    update(false);
+    if (link.sample !== undefined) showSample("example");
+    else if (isSaved(readRaw())) {
+      showingSample = false;
       hideNote();
-    }
+    } else showSample("link");
   });
 
   if (typeof ResizeObserver === "function") {
@@ -143,10 +248,31 @@
   // Saved work and the note above the form. Only changes people make are
   // saved, so the untouched example never is.
 
+  // Every change people make goes through here. Returns true when it made a
+  // sample their work, which also keeps their earlier work (see adoptSample).
   function edited() {
+    const adopted = adoptSample();
     hideNote();
+    // A sample link no longer describes what's on screen, and it would win
+    // over the saved numbers on reload.
+    if (/(^#|&)sample=/.test(location.hash)) setHash(B.toHash(readRaw()));
     clearTimeout(saveTimer);
     saveTimer = setTimeout(saveNow, 400);
+    return adopted;
+  }
+
+  // The first change to a sample makes it the user's work. Numbers saved
+  // before are copied to a backup key and put on the Undo list, on top.
+  function adoptSample() {
+    if (!showingSample) return false;
+    showingSample = false;
+    const earlier = storage ? B.backupWork(storage) : null;
+    if (!earlier) return false;
+    pushUndo(sampleKind === "link" ? "your changes to the linked numbers" : "your changes to the example", snapshot(earlier, ""), false);
+    say(ADOPT[sampleKind], 10000);
+    holdStatus = true;
+    setTimeout(() => (holdStatus = false), 0);
+    return true;
   }
 
   function saveNow() {
@@ -156,8 +282,11 @@
   }
 
   // Back to a blank form. The blank form is saved too, so a refresh doesn't
-  // bring the example back.
+  // bring the example back. Undo brings back what was there.
   function startOver() {
+    const had = hasWork();
+    if (had) record("starting over");
+    adoptSample();
     clearTimeout(saveTimer);
     saveTimer = null;
     writeRaw(B.EMPTY);
@@ -165,13 +294,58 @@
     setHash(location.pathname + location.search);
     if (storage) B.save(storage, B.EMPTY);
     hideNote();
-    say("Cleared. Enter your own numbers.");
+    say(`Cleared. Enter your own numbers.${had ? " Undo brings back the old ones." : ""}`);
     inputs.waiting.focus();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Undo. Each step is the form (and the address) as it was before a change
+  // made with a button, a sample or a new period. Typing isn't a step; the
+  // browser's own Ctrl+Z still works inside a field.
+
+  function snapshot(raw, hash) {
+    return JSON.stringify({ raw: raw || readRaw(), hash: hash === undefined ? location.hash : hash, kind: sampleKind });
+  }
+
+  function pushUndo(label, json, sample) {
+    undoStack.push({ label, json, sample: Boolean(sample) });
+    if (undoStack.length > 100) undoStack.shift();
+    $("undo").disabled = false;
+  }
+
+  // Called just before a change made with a button.
+  function record(label) {
+    pushUndo(label, snapshot(), showingSample);
+  }
+
+  // Something on screen worth bringing back: numbers, or a sample.
+  function hasWork() {
+    return showingSample || !B.isBlank(readRaw());
+  }
+
+  // The numbers are the ones saved in this browser.
+  function isSaved(raw) {
+    const saved = storage ? B.loadSaved(storage) : null;
+    return Boolean(saved) && B.toHash(saved) === B.toHash(raw);
+  }
+
+  // Marks what's on screen as a sample (or someone's link) and shows the
+  // note, with "Back to my work" when there are saved numbers to go back to.
+  // A link with no saved numbers behind it needs no note.
+  function showSample(kind) {
+    showingSample = true;
+    sampleKind = kind === "link" ? "link" : "example";
+    const saved = storage ? B.loadSaved(storage) : null;
+    const mine = Boolean(saved) && !B.isBlank(saved);
+    if (sampleKind === "link" && !mine) return hideNote();
+    showNote(sampleKind);
+    $("state-note-back").hidden = !mine;
   }
 
   function showNote(kind) {
     if (!NOTES[kind]) return;
     $("state-note-text").textContent = NOTES[kind];
+    $("state-note-back").hidden = true;
     $("state-note").hidden = false;
   }
 
@@ -195,6 +369,7 @@
   function writeRaw(raw) {
     for (const f of FIELDS) inputs[f].value = raw[f] === undefined || raw[f] === null ? "" : String(raw[f]);
     if (!inputs.period.value) inputs.period.value = "week";
+    periodNow = inputs.period.value;
   }
 
   function loadFromHash() {
@@ -218,6 +393,7 @@
     for (const el of document.querySelectorAll(".js-each")) el.textContent = v.period.each;
     showErrors(v);
     syncSliders(v);
+    $("print-inputs").textContent = B.inputsSummary(v);
     if (fromUser) setHash(B.toHash(raw));
     if (v.queue) render(v);
     else showProblem(v);
@@ -251,10 +427,12 @@
   function showProblem(v) {
     current = null;
     $("queue-name").textContent = kicker(v.values.name);
-    const first = MAIN.map((f) => v.errors[f]).find(Boolean);
+    const field = v.empty ? "waiting" : MAIN.find((f) => v.errors[f]);
+    const first = field ? v.errors[field] : "";
     $("headline").textContent = v.empty
       ? "Enter how many items are waiting and how many are finished to see the wait."
       : "Check the highlighted field to see the wait.";
+    showGoTo($("headline-goto"), field);
     $("answer-body").hidden = true;
     $("projection").hidden = true;
     $("whatif-results").hidden = true;
@@ -273,6 +451,7 @@
     const name = kicker(v.values.name);
     $("queue-name").textContent = name;
     $("headline").textContent = B.headline(queue, p);
+    showGoTo($("headline-goto"), null);
     $("answer-body").hidden = false;
     $("formula").textContent = `${B.formula(queue, p)} It's an average, not a promise for any single item.`;
     renderStats(queue, p, cmp);
@@ -294,7 +473,7 @@
       stats.replaceChildren();
       stats.hidden = true;
       note.hidden = false;
-      note.textContent = `Add how many new items arrive ${p.each} to see whether the queue is growing or shrinking, when it would clear, and a chart of the next ${B.span(B.HORIZON, p)}.`;
+      note.replaceChildren(`Add how many new items arrive ${p.each} to see whether the queue is growing or shrinking, when it would clear, and a chart of the next ${B.span(B.HORIZON, p)}. `, goTo("arrivals"));
       return;
     }
     note.hidden = true;
@@ -380,26 +559,17 @@
     $("charts").replaceChildren(...charts.map((c) => c.el));
     charts.forEach((c) => c.draw());
 
-    $("projection-table").replaceChildren(projectionTable(series, p, xLabels, xTitle));
+    $("projection-table").replaceChildren(projectionTable(cmp, p));
   }
 
-  function projectionTable(series, p, xLabels, xTitle) {
-    const two = series.length > 1;
-    const head = [xTitle, "Items waiting", "Wait for a new item"];
-    if (two) head.push("Items waiting, with your changes", "Wait, with your changes");
-    // "about" on every row is noise; the caption says these are averages.
-    const wait = (periods) => (periods > 0 ? cap(B.formatDuration(periods * p.days, { about: false })) : "No wait");
-    const rows = xLabels.map((label, i) => {
-      const cells = [];
-      for (const s of series) {
-        const pt = s.outlook.points[i];
-        cells.push(h("td", { class: "num" }, B.formatItems(pt.waiting)), h("td", { class: "nowrap" }, wait(pt.wait)));
-      }
-      return h("tr", null, h("th", { scope: "row" }, label), ...cells);
-    });
+  // The same rows as the CSV download and "Copy formatted".
+  function projectionTable(cmp, p) {
+    const t = B.projectionRows(cmp, p);
+    const rows = t.rows.map(([label, ...cells]) => h("tr", null, h("th", { scope: "row" }, label),
+      ...cells.map((text, i) => h("td", { class: i % 2 === 0 ? "num" : "nowrap" }, text))));
     return h("table", null,
-      h("caption", null, `Projection for the next ${B.span(B.HORIZON, p)}. Waits are averages.`),
-      h("thead", null, h("tr", null, ...head.map((text, i) => h("th", { scope: "col", class: i % 2 === 1 ? "num" : null }, text)))),
+      h("caption", null, t.caption),
+      h("thead", null, h("tr", null, ...t.head.map((text, i) => h("th", { scope: "col", class: i % 2 === 1 ? "num" : null }, text)))),
       h("tbody", null, ...rows));
   }
 
@@ -534,9 +704,8 @@
 
     const assumption = $("assumption");
     assumption.hidden = !cmp.assumed;
-    assumption.textContent = cmp.assumed
-      ? `You haven't said how many new items arrive, so these figures assume as many arrive as are finished: ${B.formatRate(v.queue.finished)} ${p.every}.`
-      : "";
+    if (cmp.assumed) assumption.replaceChildren(`You haven't said how many new items arrive, so these figures assume as many arrive as are finished: ${B.formatRate(v.queue.finished)} ${p.every}. `, goTo("arrivals"));
+    else assumption.replaceChildren();
 
     const later = B.span(B.HORIZON, p);
     const wait = (periods) => cap(B.formatDuration(periods * p.days, { about: false }));
@@ -597,18 +766,70 @@
     }, 800);
   }
 
-  function say(text) {
+  // ms: how long the message stays. Messages that mention Undo stay longer.
+  function say(text, ms) {
+    if (holdStatus) return;
     clearTimeout(statusTimer);
     $("toolbar-status").textContent = text;
     statusTimer = setTimeout(() => {
       $("toolbar-status").textContent = "";
-    }, 5000);
+    }, ms || (/Undo/.test(text) ? 10000 : 5000));
   }
 
-  function copyText(text, message) {
-    const done = () => say(message);
+  // Why there's nothing to copy yet. A blank form isn't highlighted, so it
+  // gets its own message.
+  function notReady() {
+    return B.validate(readRaw()).empty ? "Enter the items waiting and the items finished first." : "Fix the highlighted fields first.";
+  }
+
+  // A "Go to" button for a field, used inside messages about that field.
+  function goTo(field) {
+    return h("button", { type: "button", class: "goto", "data-goto": field }, `Go to ${FIELD_NAMES[field]}`);
+  }
+
+  function showGoTo(button, field) {
+    button.hidden = !field;
+    if (!field) return;
+    button.dataset.goto = field;
+    button.textContent = `Go to ${FIELD_NAMES[field]}`;
+  }
+
+  function copyText(text, message, btn) {
+    const done = () => {
+      if (btn) flash(btn);
+      say(message);
+    };
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, () => fallbackCopy(text, done));
     else fallbackCopy(text, done);
+  }
+
+  // Puts HTML and plain text on the clipboard, so Word, Outlook, Confluence,
+  // Jira and Teams paste a formatted table and Excel pastes into columns.
+  function copyFormatted(btn, html, text) {
+    const plain = () => copyText(text, "Copied as plain text; your browser can't copy formatting.", btn);
+    if (!(window.ClipboardItem && navigator.clipboard && navigator.clipboard.write)) return plain();
+    const item = new ClipboardItem({ "text/html": new Blob([html], { type: "text/html" }), "text/plain": new Blob([text], { type: "text/plain" }) });
+    navigator.clipboard.write([item]).then(() => {
+      flash(btn);
+      say("Copied with formatting. Paste it into Word, Outlook, Confluence, Jira or Teams.");
+    }, plain);
+  }
+
+  // The button says "Copied" for 2 seconds.
+  function flash(btn) {
+    if (!btn.dataset.label) btn.dataset.label = btn.textContent;
+    btn.textContent = "Copied";
+    clearTimeout(Number(btn.dataset.timer));
+    btn.dataset.timer = String(setTimeout(() => (btn.textContent = btn.dataset.label), 2000));
+  }
+
+  function hashOf(url) {
+    const i = String(url || "").indexOf("#");
+    return i === -1 ? "" : String(url).slice(i);
+  }
+
+  function slug(text) {
+    return String(text).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60);
   }
 
   function fallbackCopy(text, done) {
@@ -670,9 +891,13 @@
   // The note starts visible in the page, so showing it doesn't push the tool
   // down after the first paint. Hide it first; the lines below show it again
   // when there is something to say. Nothing is painted in between.
+  // A sample, the example and someone else's link aren't saved until they're
+  // changed; then the numbers saved before are kept (see adoptSample).
   hideNote();
   const start = B.startState(location.hash, storage, B.SAMPLES);
   writeRaw(start.raw);
   update(false);
-  showNote(start.note);
+  if (start.source === "example" || start.source === "sample") showSample("example");
+  else if (start.source === "link" && !isSaved(start.raw)) showSample("link");
+  else showNote(start.note);
 })();

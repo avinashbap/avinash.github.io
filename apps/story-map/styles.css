@@ -466,6 +466,8 @@ tfoot th { font-weight: 700; color: var(--ink); border-bottom: none; }
   resize: vertical;
 }
 .card-tools { margin-top: 0.3rem; }
+/* Copies of the typed text that only show when printing (see @media print). */
+.print-text { display: none; }
 .story-rel { width: 100%; padding: 0.2rem 0.3rem; font-size: 0.8rem; }
 .add-story { padding: 0.15rem 0.5rem; font-size: 0.8rem; color: var(--link); }
 
@@ -473,11 +475,28 @@ tfoot th { font-weight: 700; color: var(--ink); border-bottom: none; }
   .bar { width: 4rem; }
 }
 
+/* Printing: a map is wider than it is tall, so the page turns sideways.
+   Fields print at their own size and cut long text off, so the map's
+   fields are swapped for plain copies of their text that wrap, and the
+   columns lose their screen widths so the map shrinks to fit the page. */
+@page { size: landscape; margin: 1cm; }
+
 @media print {
   .site-bar, .phone-note, .top-tools, .state-note, .status, .how-to, .privacy, .about, .feedback, .more-tools, .site-footer,
-  section[aria-labelledby="export-title"], .check-link, .toolbar, #export, .row-actions, .add-story, #map-hint, .skip-link, .story-rel { display: none !important; }
-  .map input, .map textarea { border: none; padding: 0; background: none; color: inherit; resize: none; }
-  .map-wrap { overflow: visible; border: none; }
-  .act-col { background: #FFFFFF; color: var(--ink); border: 2px solid var(--ink); }
+  section[aria-labelledby="export-title"], .check-link, .toolbar, #export, .row-actions, .add-story, #map-hint, .skip-link, .story-rel,
+  .issue__actions, .map input, .map textarea { display: none !important; }
   body { background: #fff; }
+  .wrap { width: 100%; }
+  .map-wrap { overflow: visible; border: none; }
+  .map { width: 100%; font-size: 9pt; }
+  .map th,
+  .map td { padding: 0.25rem; }
+  .corner,
+  .rel-col,
+  .step-col { min-width: 0; width: auto; }
+  .print-text { display: block; white-space: pre-wrap; overflow-wrap: anywhere; color: inherit; }
+  .act-col .print-text,
+  .rel-col .print-text { font-weight: 700; }
+  .card { padding: 0.2rem 0.3rem; break-inside: avoid; }
+  .act-col { background: #FFFFFF; color: var(--ink); border: 2px solid var(--ink); }
 }

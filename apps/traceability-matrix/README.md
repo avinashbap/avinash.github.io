@@ -10,7 +10,8 @@ A [requirements traceability matrix](https://avinashba.com/glossary/requirements
 - **Coverage**: the share of requirements with at least one story and at least one test, rounded down, plus the share with a story and the share with a test.
 - **Filters** to show only the requirements with a gap, no story, no test, or full coverage.
 - **Designs and releases** as optional extra columns. When they're on, the report also lists requirements with no design or no release.
-- **Exports** you can copy or download: CSV for Excel, a Markdown table, and a printable view of the grid and report.
+- **Exports** you can copy or download: CSV for Excel, a Markdown table, and a printable view of the grid and report. Copy formatted puts a table on the clipboard that pastes cleanly into Word, Outlook, Confluence, Jira, Teams or Excel.
+- **Undo** for every change made with a button, and for each field edit. Samples are never saved over your own work.
 
 ## Your data never leaves your computer
 
@@ -25,8 +26,8 @@ Traceability Matrix Builder is one static web page with no server behind it. You
 
 Use Paste rows, pick where they go (requirements, user stories, tests, designs or releases) and paste rows from a spreadsheet or CSV. Tabs, commas and semicolons all work.
 
-- Columns: the id, then the text. For anything but requirements, a third column can list the requirement ids it traces to, such as `REQ-1; REQ-2`, and those links are made for you.
-- A single column works too, as `REQ-1: text`, or just the text, which gets a new id.
+- Columns: the id, then the text. For anything but requirements, a third column can list the requirement ids it traces to, separated by semicolons or commas, such as `REQ-1; REQ-2`, and those links are made for you.
+- A single column works too, as `REQ-1: text`, or just the text, which gets the next free id, so it's added and never replaces one already there.
 - A header row is skipped. An id that's already there keeps its links and gets the new text.
 
 ## Use it

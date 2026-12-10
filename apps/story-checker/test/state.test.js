@@ -146,3 +146,34 @@ test("with no samples and nothing saved, the tool starts empty", () => {
   assert.deepEqual(startState({ hash: "", storage: null, samples: [] }), { from: "empty", text: "", note: null, sampleId: null });
   assert.deepEqual(startState(), { from: "empty", text: "", note: null, sampleId: null });
 });
+
+test("the backup key sits next to the main key", () => {
+  assert.equal(State.BACKUP_KEY, "avinashba.story-checker.v1.backup");
+});
+
+test("backupWork keeps a copy of earlier stories, and never a blank one", () => {
+  const storage = memoryStorage({ [STORAGE_KEY]: serialize("My stories") });
+  assert.equal(State.backupWork(storage, "My stories"), true);
+  assert.deepEqual(parse(storage.map.get(State.BACKUP_KEY)), { version: 1, text: "My stories" });
+  assert.deepEqual(loadWork(storage), { version: 1, text: "My stories" }, "the main save is untouched");
+  assert.equal(State.backupWork(storage, "  \n"), false);
+  assert.deepEqual(parse(storage.map.get(State.BACKUP_KEY)), { version: 1, text: "My stories" }, "a blank copy doesn't replace it");
+  assert.equal(State.backupWork(null, "x"), false);
+  assert.equal(State.backupWork(throwingStorage, "x"), false);
+});
+
+test("savedText gives saved stories only when they aren't blank", () => {
+  assert.equal(State.savedText(memoryStorage({ [STORAGE_KEY]: serialize("My stories") })), "My stories");
+  assert.equal(State.savedText(memoryStorage({ [STORAGE_KEY]: serialize("  \n") })), "");
+  assert.equal(State.savedText(memoryStorage()), "");
+  assert.equal(State.savedText(null), "");
+  assert.equal(State.savedText(throwingStorage), "");
+});
+
+test("opening a sample link leaves saved stories in place, so Back to my work can bring them back", () => {
+  const storage = memoryStorage({ [STORAGE_KEY]: serialize("My stories") });
+  const linked = start("#sample=leave-request", storage);
+  assert.equal(linked.sampleId, "leave-request");
+  assert.equal(State.savedText(storage), "My stories");
+  assert.equal(storage.map.has(State.BACKUP_KEY), false, "nothing is backed up until the sample is changed");
+});

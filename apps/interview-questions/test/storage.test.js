@@ -89,3 +89,35 @@ test("after Start over the blank agenda is saved and reopens empty", () => {
   assert.equal(Q.isBlankWork(Q.loadWork(s)), true);
   assert.equal(Q.startingPoint("", s, SAMPLES, DEFAULT).from, "empty");
 });
+
+test("saveBackup keeps a copy under the backup key and clearBackup removes it", () => {
+  const s = memoryStorage();
+  assert.equal(Q.BACKUP_KEY, `${KEY}.backup`);
+  assert.equal(Q.saveBackup(s, mine()), true);
+  assert.deepEqual(Q.parseWork(s.data.get(`${KEY}.backup`)), mine());
+  assert.equal(s.data.has(KEY), false, "the backup doesn't touch the saved work");
+  assert.equal(Q.clearBackup(s), true);
+  assert.equal(s.data.has(`${KEY}.backup`), false);
+  assert.equal(Q.saveBackup(blockedStorage(), mine()), false);
+  assert.equal(Q.saveBackup(null, mine()), false);
+  assert.equal(Q.clearBackup(blockedStorage()), false);
+});
+
+test("date, people there and reworded bank questions are saved with the work", () => {
+  const s = memoryStorage();
+  const work = Q.setText(Q.normalize({ title: "Mine", date: "2026-03-01", attendees: "Sam, Lee", items: [{ qid: "goals-1" }] }), 0, "Reworded?");
+  Q.saveWork(s, work);
+  const back = Q.loadWork(s);
+  assert.equal(back.date, "2026-03-01");
+  assert.equal(back.attendees, "Sam, Lee");
+  assert.equal(back.items[0].text, "Reworded?");
+  assert.equal(back.items[0].edited, true);
+});
+
+test("work saved before dates and people were added still loads", () => {
+  const raw = JSON.stringify({ version: 1, agenda: { title: "Old", meeting: "review", audience: "U", minutes: 30, topics: [], items: [{ qid: "goals-1", notes: "" }] } });
+  const a = Q.parseWork(raw);
+  assert.equal(a.title, "Old");
+  assert.equal(a.date, "");
+  assert.equal(a.attendees, "");
+});

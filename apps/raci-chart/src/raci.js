@@ -1,6 +1,8 @@
 /*
- * The RACI chart model, the checks, the per-role summary, the exports, the
- * paste import and saving in this browser. Pure functions with no DOM.
+ * The RACI chart model, the checks, the per-role summary, the exports
+ * (CSV, Markdown, and tab-separated text plus an HTML table for "Copy
+ * formatted"), the paste import and saving in this browser. Pure functions
+ * with no DOM.
  *
  * A chart is:
  *   { name: "", roles: ["Product owner", ...],
@@ -31,6 +33,7 @@
 
   const STORAGE_KEY = "avinashba.raci-chart.v1";
   const STORAGE_VERSION = 1;
+  const BACKUP_KEY = `${STORAGE_KEY}.backup`;
 
   // ---------------------------------------------------------------------------
   // Model
@@ -194,6 +197,25 @@
     return { issues, byTask, counted, ok: !issues.some((x) => x.level === "error") };
   }
 
+  // Where to go to fix an issue: the field at fault.
+  //   { field: "cell", task, role }  the cell to change: the first A for two
+  //                                  A's, the first C for too many C's, and
+  //                                  the task's first cell otherwise
+  //   { field: "task", task }        the task's name (no name, or no roles)
+  //   { field: "role", role }        the role's name, at the top of its column
+  //   null                           the issue isn't about one place
+  function issueTarget(chart, issue) {
+    const c = normalize(chart);
+    if (!issue) return null;
+    if (Number.isInteger(issue.role) && c.roles[issue.role] !== undefined) return { field: "role", role: issue.role };
+    const t = c.tasks[issue.task];
+    if (!Number.isInteger(issue.task) || !t) return null;
+    if (issue.kind === "no-name" || !c.roles.length) return { field: "task", task: issue.task };
+    const first = (L) => t.cells.indexOf(L);
+    const role = issue.kind === "many-a" ? first("A") : issue.kind === "many-c" ? first("C") : 0;
+    return { field: "cell", task: issue.task, role: Math.max(role, 0) };
+  }
+
   function roleSummary(chart) {
     const c = normalize(chart);
     return c.roles.map((name, ri) => {
@@ -239,6 +261,60 @@
     // A leading =, +, - or @ would run as a formula in a spreadsheet.
     if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
     return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  }
+
+  // Tab-separated rows for the clipboard, so a paste into Excel fills the
+  // columns. Tabs and line breaks inside a cell would start a new cell or
+  // row, so they become spaces.
+  function toTSV(chart) {
+    const c = normalize(chart);
+    const rows = [["Task", ...c.roles.map((_, i) => roleLabel(c, i))]];
+    for (const { t, i } of usedTasks(c)) rows.push([taskLabel(c, i), ...t.cells]);
+    return rows.map((r) => r.map(tsvCell).join("\t")).join("\n") + "\n";
+  }
+
+  function tsvCell(v) {
+    let s = String(v).replace(/[\t\r\n]+/g, " ");
+    // A leading =, +, - or @ would run as a formula when pasted into a spreadsheet.
+    if (/^[=+\-@]/.test(s)) s = "'" + s;
+    return s;
+  }
+
+  // The colours of the letters on screen, so the meaning survives a paste
+  // into Word, Outlook, Confluence, Jira or Teams.
+  const HTML_COLOURS = {
+    R: { bg: "#E3EEFB", fg: "#1B3F6E" },
+    A: { bg: "#FCE3E0", fg: "#9B2C24" },
+    C: { bg: "#FFF6DC", fg: "#7A5300" },
+    I: { bg: "#EAF5EE", fg: "#1F6E43" },
+  };
+
+  // A small HTML fragment of the chart for "Copy formatted". Every piece of
+  // text is escaped, and the styles are inline so they survive the paste.
+  function toHTML(chart) {
+    const c = normalize(chart);
+    const box = "border:1px solid #8A94A6;padding:4px 8px;";
+    const out = [];
+    if (c.name) out.push(`<h3>${escapeHTML(c.name)}</h3>`);
+    out.push('<table style="border-collapse:collapse;font-family:Arial,sans-serif;font-size:14px;">');
+    out.push(`<thead><tr><th style="${box}background:#F4F6F9;text-align:left;">Task</th>${c.roles.map((_, i) => `<th style="${box}background:#F4F6F9;text-align:center;">${escapeHTML(roleLabel(c, i))}</th>`).join("")}</tr></thead>`);
+    out.push("<tbody>");
+    for (const { t, i } of usedTasks(c)) {
+      const cells = t.cells.map((x) => {
+        const col = HTML_COLOURS[x];
+        return col
+          ? `<td style="${box}text-align:center;font-weight:bold;background:${col.bg};color:${col.fg};">${x}</td>`
+          : `<td style="${box}"></td>`;
+      });
+      out.push(`<tr><td style="${box}">${escapeHTML(taskLabel(c, i))}</td>${cells.join("")}</tr>`);
+    }
+    out.push("</tbody></table>");
+    out.push("<p>R = Responsible, A = Accountable, C = Consulted, I = Informed</p>");
+    return out.join("");
+  }
+
+  function escapeHTML(s) {
+    return String(s).replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]);
   }
 
   function toMarkdown(chart) {
@@ -378,6 +454,28 @@
     return JSON.stringify(normalize(chart)) === JSON.stringify(normalize(blankChart()));
   }
 
+  // Called just before a sample the user has changed is saved over their
+  // own chart: copies the saved chart, if it has anything in it, to
+  // BACKUP_KEY and returns it (so Undo can bring it back). Returns null
+  // when there's nothing worth keeping or storage can't be read.
+  function backupSavedWork(storage) {
+    if (!storage) return null;
+    let raw;
+    try {
+      raw = storage.getItem(STORAGE_KEY);
+    } catch (e) {
+      return null;
+    }
+    const chart = parseWork(raw);
+    if (!chart || isBlankWork(chart)) return null;
+    try {
+      storage.setItem(BACKUP_KEY, raw);
+    } catch (e) {
+      // The copy in this tab, kept for Undo, still works.
+    }
+    return chart;
+  }
+
   // A #sample=<id> link wins over saved work; then saved work; then the
   // default sample as a worked example.
   function startingPoint(hash, storage, samples, defaultId) {
@@ -416,12 +514,12 @@
   }
 
   return {
-    LETTERS, CYCLE, MEANING, DEFAULTS, MAX_ROLES, MAX_TASKS, STORAGE_KEY, STORAGE_VERSION,
+    LETTERS, CYCLE, MEANING, DEFAULTS, MAX_ROLES, MAX_TASKS, STORAGE_KEY, STORAGE_VERSION, BACKUP_KEY,
     blankChart, letter, readCell, cycle, normalize,
     addRole, removeRole, moveRole, addTask, removeTask, moveTask, setCell,
-    isUsed, taskLabel, roleLabel, check, roleSummary, summaryLine,
-    toCSV, toMarkdown, parseDelimited, importChart,
-    openStorage, serializeWork, parseWork, loadWork, saveWork, isBlankWork, startingPoint,
+    isUsed, taskLabel, roleLabel, check, issueTarget, roleSummary, summaryLine,
+    toCSV, toTSV, toHTML, escapeHTML, toMarkdown, parseDelimited, importChart,
+    openStorage, serializeWork, parseWork, loadWork, saveWork, isBlankWork, backupSavedWork, startingPoint,
     joinList,
   };
 });

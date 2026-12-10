@@ -32,7 +32,7 @@
     - Works offline
     - Open source (MIT)
   demo: /apps/story-checker/
-  updated: 2026-12-09
+  updated: 2026-12-10
   repo: >-
     https://github.com/avinashbap/avinash.github.io/tree/main/apps/story-checker
   image: /assets/images/tools/story-checker.png
@@ -68,7 +68,7 @@
     - Works offline
     - Open source (MIT)
   demo: /apps/decision-table-builder/
-  updated: 2026-12-09
+  updated: 2026-12-10
   repo: >-
     https://github.com/avinashbap/avinash.github.io/tree/main/apps/decision-table-builder
   image: /assets/images/tools/decision-table-builder.png
@@ -103,7 +103,7 @@
     - Works offline
     - Open source (MIT)
   demo: /apps/text-diagram/
-  updated: 2026-12-09
+  updated: 2026-12-10
   repo: >-
     https://github.com/avinashbap/avinash.github.io/tree/main/apps/text-diagram
   image: /assets/images/tools/text-diagram.png
@@ -136,7 +136,7 @@
     - Works offline
     - Open source (MIT)
   demo: /apps/backlog-wait/
-  updated: 2026-12-09
+  updated: 2026-12-10
   repo: >-
     https://github.com/avinashbap/avinash.github.io/tree/main/apps/backlog-wait
   image: /assets/images/tools/backlog-wait.png
@@ -168,7 +168,7 @@
     - Works offline
     - Open source (MIT)
   demo: /apps/ai-accuracy-explainer/
-  updated: 2026-12-09
+  updated: 2026-12-10
   repo: >-
     https://github.com/avinashbap/avinash.github.io/tree/main/apps/ai-accuracy-explainer
   image: /assets/images/tools/ai-accuracy-explainer.png
@@ -200,7 +200,7 @@
     - Works offline
     - Open source (MIT)
   demo: /apps/usage-review-sorter/
-  updated: 2026-12-09
+  updated: 2026-12-10
   repo: >-
     https://github.com/avinashbap/avinash.github.io/tree/main/apps/usage-review-sorter
   image: /assets/images/tools/usage-review-sorter.png
@@ -234,7 +234,7 @@
     - Works offline
     - Open source (MIT)
   demo: /apps/compare-exports/
-  updated: 2026-12-09
+  updated: 2026-12-10
   repo: >-
     https://github.com/avinashbap/avinash.github.io/tree/main/apps/compare-exports
   image: /assets/images/tools/compare-exports.png

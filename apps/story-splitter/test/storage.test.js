@@ -88,3 +88,64 @@ test("after Start over the blank work is saved and reopens empty", () => {
   assert.equal(R.isBlankWork(R.loadWork(s)), true);
   assert.equal(R.startingPoint("", s, SAMPLES, "online-checkout").from, "empty");
 });
+
+// ---------------------------------------------------------------------------
+// Samples never overwrite saved work
+
+test("the backup key sits next to the storage key", () => {
+  assert.equal(R.BACKUP_KEY, `${KEY}.backup`);
+});
+
+test("loadOwnWork returns saved work only when it has something in it", () => {
+  const s = memoryStorage();
+  assert.equal(R.loadOwnWork(s), null);
+  R.saveWork(s, R.blankWork());
+  assert.equal(R.loadOwnWork(s), null);
+  R.saveWork(s, mine());
+  assert.equal(R.loadOwnWork(s).input.title, "Mine");
+  assert.equal(R.loadOwnWork(null), null);
+});
+
+test("backupWork copies saved work to the backup key and leaves it in place", () => {
+  const s = memoryStorage();
+  R.saveWork(s, mine());
+  const copied = R.backupWork(s);
+  assert.equal(copied.input.title, "Mine");
+  assert.equal(s.data.get(`${KEY}.backup`), s.data.get(KEY));
+  assert.deepEqual(R.parseWork(s.data.get(`${KEY}.backup`)), mine());
+});
+
+test("backupWork keeps nothing when there's no saved work, or only blank work", () => {
+  const s = memoryStorage();
+  assert.equal(R.backupWork(s), null);
+  R.saveWork(s, R.blankWork());
+  assert.equal(R.backupWork(s), null);
+  assert.equal(s.data.has(`${KEY}.backup`), false);
+});
+
+test("backupWork never throws when storage is blocked or missing", () => {
+  assert.equal(R.backupWork(blockedStorage()), null);
+  assert.equal(R.backupWork(null), null);
+  const readOnly = memoryStorage();
+  R.saveWork(readOnly, mine());
+  readOnly.setItem = () => {
+    throw new Error("QuotaExceededError");
+  };
+  assert.equal(R.backupWork(readOnly).input.title, "Mine");
+});
+
+test("edited text with no story left still counts as work", () => {
+  const w = R.normalize({ input: {}, edits: { "workflow:1-x": { text: "As a user, I want this kept", pos: 1 } } });
+  assert.equal(R.isBlankWork(w), false);
+  assert.equal(R.isBlankWork(R.normalize({ input: {}, edits: { "crud:view": { keep: false } } })), true);
+});
+
+test("a sample link leaves saved work alone, and its starting point names the sample", () => {
+  const s = memoryStorage();
+  R.saveWork(s, mine());
+  const before = s.data.get(KEY);
+  const start = R.startingPoint("#sample=online-checkout", s, SAMPLES, "online-checkout");
+  assert.equal(start.from, "link");
+  assert.equal(s.data.get(KEY), before);
+  assert.equal(s.data.has(`${KEY}.backup`), false);
+});

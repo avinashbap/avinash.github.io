@@ -9,8 +9,11 @@
  * the grid, the report and the export.
  *
  * Every change is saved in this browser's own storage shortly after it's
- * made (src/storage.js). A first visit opens a sample as a worked example,
- * which isn't saved until it's changed.
+ * made (src/storage.js). A sample, whether picked, linked or opened as the
+ * example on a first visit, is never saved by itself. The first change to
+ * one makes it the user's work: what was saved before is copied to a backup
+ * key and kept on the Undo list. Undo covers every change made with a
+ * button, and each field edit as one step.
  */
 (function () {
   "use strict";
@@ -24,40 +27,108 @@
     example: "This is an example, so you can see how it works. Start over to clear it and use your own.",
     saved: "Your work from last time is back. It's saved only in this browser, on this computer.",
   };
+  const ADOPTED = "This example is now your work. Your earlier work is kept: Undo brings it back.";
 
   let matrix = T.blankMatrix();
   let analysis = T.analyze(matrix);
   let saveTimer = null;
   let statusTimer = null;
+  let sampleShowing = false;   // a sample is on screen and hasn't been saved
+  let editStart = null;        // { json, sample } when focus entered a field, for undoing typed edits
+  let pendingNote = "";        // said after the next message in this same action
   const storage = T.openStorage(window);
+  const undoStack = [];
 
   // ---------------------------------------------------------------------------
   // Toolbar
 
   for (const s of T.SAMPLES) $("sample").append(h("option", { value: s.id }, s.label));
 
+  // A sample is named in the address (#sample=<id>) and isn't saved, so the
+  // work saved in this browser stays as it was until the sample is changed.
   $("sample").addEventListener("change", (e) => {
     const s = T.SAMPLES.find((x) => x.id === e.target.value);
     e.target.value = "";
     if (!s) return;
+    const had = hasWork();
     flushSave();
-    hideNote();
+    if (had) record(`loading the ${s.label.toLowerCase()} sample`);
     load(s.matrix);
+    showSample();
     history.replaceState(null, "", `#sample=${s.id}`);
-    say(`Loaded the ${s.label.toLowerCase()} sample.`);
+    say(`Loaded the ${s.label.toLowerCase()} sample. It's made up.${had ? " Undo brings back what you had." : ""}`);
   });
 
   $("start-over").addEventListener("click", startOver);
   $("state-note-reset").addEventListener("click", startOver);
 
+  // Saved at once, so a reload shows the empty matrix and not the example.
+  // Undo brings the old matrix back while the tab is open.
   function startOver() {
-    if (hasWork() && !window.confirm("Clear the whole matrix and start over?")) return;
-    hideNote();
-    if (/^#sample=/.test(location.hash)) history.replaceState(null, "", location.pathname + location.search);
+    if (hasWork() && !sampleShowing && !window.confirm("Clear the whole matrix and start over?")) return;
+    const had = hasWork();
+    const wasSample = sampleShowing;
+    if (had) record("starting over");
     load(T.blankMatrix());
+    changed("Your earlier work is kept: Undo brings it back.");
     saveNow();
-    say("Cleared. Add your first requirement.");
+    const undoNote = wasSample ? " Undo brings the example back." : " Undo brings back the old matrix.";
+    say(`Cleared. Add your first requirement.${had && !pendingNote ? undoNote : ""}`);
     $("name").focus();
+  }
+
+  // The saved work, back in place of the sample on screen. Nothing is
+  // written: it's already saved.
+  $("state-note-back").addEventListener("click", () => {
+    const saved = savedWork();
+    if (!saved) return;
+    pushUndo("going back to your work", JSON.stringify(matrix), true);
+    load(saved);
+    sampleShowing = false;
+    hideNote();
+    dropSampleLink();
+    say("Back to your work. Undo shows the example again.", "ok");
+    $("name").focus();
+  });
+
+  $("undo").addEventListener("click", () => {
+    const last = undoStack.pop();
+    if (!last) return;
+    editStart = null;
+    load(JSON.parse(last.json));
+    if (last.sample) {
+      // It was an unsaved sample, so it's shown as one again, and the
+      // work saved in this browser stays as it is.
+      clearTimeout(saveTimer);
+      saveTimer = null;
+      showSample();
+    } else {
+      sampleShowing = false;
+      hideNote();
+      changed();
+    }
+    updateUndo();
+    say(`Undid ${last.label}.`);
+  });
+
+  // Typing shouldn't add an undo step per key. The matrix as it was when a
+  // field got focus becomes one step when the field's change is committed.
+  // Field handlers run first, because they sit deeper in the page.
+  const main = document.querySelector("main");
+  main.addEventListener("focusin", (e) => {
+    if (isMatrixField(e.target)) editStart = { json: JSON.stringify(matrix), sample: sampleShowing };
+  });
+  main.addEventListener("change", (e) => {
+    if (!isMatrixField(e.target) || !editStart) return;
+    const now = JSON.stringify(matrix);
+    if (now !== editStart.json) pushUndo("your last edit", editStart.json, editStart.sample);
+    editStart = { json: now, sample: sampleShowing };
+  });
+
+  // Fields that edit the matrix. The sample picker, paste, filter and export
+  // controls change it in other ways, or not at all.
+  function isMatrixField(el) {
+    return el.matches("input, select, textarea") && !el.closest(".top-tools, #paste-panel, .grid-tools, .export-tools, #export");
   }
 
   $("paste-toggle").addEventListener("click", () => setPasteOpen($("paste-panel").hidden));
@@ -72,11 +143,13 @@
 
   $("paste-import").addEventListener("click", () => {
     const kind = $("paste-kind").value;
-    const parsed = T.parseEntries($("paste").value, kind);
+    const list = kind === "requirement" ? matrix.requirements : matrix.items[kind];
+    const parsed = T.parseEntries($("paste").value, kind, list);
     if (!parsed.rows.length) {
       say("There were no rows to add. Paste some rows first.", "warn");
       return;
     }
+    record("adding the pasted rows");
     const result = T.importEntries(matrix, kind, parsed);
     matrix = result.matrix;
     if (T.OPTIONAL_KINDS.includes(kind)) matrix.extras[kind] = true;
@@ -86,7 +159,7 @@
     renderAll();
     changed();
     const label = kind === "requirement" ? "requirement" : T.KIND_INFO[kind].one;
-    say(`Added ${count(result.added, label)}${result.updated ? `, updated ${result.updated}` : ""}.`, "ok");
+    say(`Added ${count(result.added, label)}${result.updated ? `, updated ${result.updated}` : ""}. Undo puts the list back as it was.`, "ok");
   });
 
   // ---------------------------------------------------------------------------
@@ -100,6 +173,7 @@
 
   for (const kind of LIST_KINDS) {
     $(`add-${kind}`).addEventListener("click", () => {
+      record(`adding a ${kind === "requirement" ? "requirement" : T.KIND_INFO[kind].one}`);
       matrix = T.addEntry(matrix, kind, "");
       renderList(kind);
       changed();
@@ -155,6 +229,7 @@
   }
 
   function move(kind, id, step) {
+    record(`moving ${id} ${step < 0 ? "up" : "down"}`);
     matrix = T.moveEntry(matrix, kind, id, step);
     renderList(kind);
     changed();
@@ -165,11 +240,12 @@
 
   function remove(kind, id) {
     const links = matrix.links.filter((l) => (kind === "requirement" ? T.sameId(l.req, id) : l.kind === kind && T.sameId(l.item, id))).length;
+    record(`removing ${id}`);
     matrix = T.removeEntry(matrix, kind, id);
     renderList(kind);
     changed();
     refresh();
-    say(`Removed ${id}${links ? ` and its ${count(links, "link")}` : ""}.`);
+    say(`Removed ${id}${links ? ` and its ${count(links, "link")}` : ""}. Undo brings it back.`);
     $(`add-${kind}`).focus();
   }
 
@@ -197,6 +273,7 @@
     const b = e.target.closest(".link-cell");
     if (!b) return;
     const { req, kind, item } = b.dataset;
+    record(`${T.isLinked(matrix, req, kind, item) ? "unlinking" : "linking"} ${req} and ${item}`);
     matrix = T.toggleLink(matrix, req, kind, item);
     changed();
     refresh();
@@ -278,11 +355,11 @@
       stat(String(a.total), a.total === 1 ? "requirement" : "requirements")));
 
     const issues = h("ul", { class: "issues" });
-    finding(issues, a.noStory, "requirement", "with no user story", "Nothing says how these will be built", "error");
-    finding(issues, a.noTest, "requirement", "with no test", "Nothing checks these work", "error");
-    for (const k of T.OPTIONAL_KINDS) finding(issues, a.missing[k], "requirement", `with no ${T.KIND_INFO[k].one}`, "", "warning");
+    finding(issues, a.noStory, "requirement", "with no user story", "Nothing says how these will be built", "error", { req: "story" });
+    finding(issues, a.noTest, "requirement", "with no test", "Nothing checks these work", "error", { req: "test" });
+    for (const k of T.OPTIONAL_KINDS) finding(issues, a.missing[k], "requirement", `with no ${T.KIND_INFO[k].one}`, "", "warning", { req: k });
     for (const k of a.kinds) {
-      finding(issues, a.orphans[k], T.KIND_INFO[k].one, "that traces to no requirement", "Extra work, or a requirement missing from the list", "warning");
+      finding(issues, a.orphans[k], T.KIND_INFO[k].one, "that traces to no requirement", "Extra work, or a requirement missing from the list", "warning", { item: k });
     }
     if (!issues.children.length) box.append(h("p", { class: "check check--ok" }, h("span", { class: "check__mark", "aria-hidden": "true" }, "✓"), " Every requirement has a story and a test, and everything traces to a requirement."));
     else box.append(issues);
@@ -292,23 +369,96 @@
     return h("li", { class: "stat" }, h("span", { class: "stat__value" }, value), h("span", { class: "stat__label" }, label));
   }
 
-  function finding(list, ids, word, what, why, level) {
+  // Each id in a finding is a button that goes to where it's fixed: for a
+  // requirement, its row in the grid, on the first cell of the kind it's
+  // missing; for an item that traces to nothing, its column in the grid.
+  function finding(list, ids, word, what, why, level, target) {
     if (!ids.length) return;
     const noun = ids.length === 1 ? word : word === "user story" ? "user stories" : `${word}s`;
     const verb = what.startsWith("that") && ids.length > 1 ? what.replace("traces", "trace") : what;
+    const text = h("p", { class: "issue__text" });
+    ids.forEach((id, i) => {
+      if (i) text.append(", ");
+      const go = h("button", { type: "button", class: "link", "aria-label": `${id}: go to it in the grid` }, id);
+      go.addEventListener("click", () => goTo(target, id));
+      text.append(go);
+    });
+    text.append(why ? `. ${why}.` : ".");
     list.append(h("li", { class: `issue issue--${level}` },
-      h("p", { class: "issue__title" }, `${ids.length} ${noun} ${verb}`),
-      h("p", { class: "issue__text" }, [ids.join(", "), why].filter(Boolean).join(". ") + ".")));
+      h("p", { class: "issue__title" }, `${ids.length} ${noun} ${verb}`), text));
+  }
+
+  // target is { req: kind } for a requirement missing that kind, or
+  // { item: kind } for an item that traces to no requirement.
+  function goTo(target, id) {
+    const cells = () => [...$("grid").querySelectorAll(".link-cell")];
+    const match = (b) => (target.req ? b.dataset.kind === target.req && T.sameId(b.dataset.req, id) : b.dataset.kind === target.item && T.sameId(b.dataset.item, id));
+    let cell = cells().find(match);
+    if (!cell && $("filter").value !== "all") {
+      // The filter hides the row, so show every requirement.
+      $("filter").value = "all";
+      refresh();
+      cell = cells().find(match);
+    }
+    if (cell) return focusFlash(cell, cell.closest("tr"));
+    // Not in the grid, for example when there are no tests to link yet:
+    // the entry in its list instead.
+    const kind = target.req ? "requirement" : target.item;
+    const row = [...$(`list-${kind}`).children].find((r) => T.sameId(r.dataset.id, id));
+    if (row) focusFlash(row.querySelector(".entry-text") || row.querySelector("input"), row);
+  }
+
+  function focusFlash(el, row) {
+    el.scrollIntoView({ block: "center" });
+    el.focus({ preventScroll: true });
+    if (!row) return;
+    row.classList.remove("flash");
+    void row.offsetWidth;
+    row.classList.add("flash");
+    setTimeout(() => row.classList.remove("flash"), 1600);
   }
 
   // ---------------------------------------------------------------------------
   // Export
 
   $("format").addEventListener("change", renderExport);
-  $("copy").addEventListener("click", () => copyText($("export").value, () => say("Copied.", "ok")));
+  $("copy").addEventListener("click", () => copyText($("export").value, () => {
+    showCopied($("copy"));
+    say("Copied.", "ok");
+  }));
+
+  // HTML for Word, Outlook, Confluence, Jira and Teams, with tab-separated
+  // text alongside, which Excel and plain-text boxes use.
+  $("copy-formatted").addEventListener("click", (e) => {
+    const b = e.currentTarget;
+    const html = T.toHTML(matrix);
+    const plain = T.toTSV(matrix);
+    const asText = () => copyText(plain, () => {
+      showCopied(b);
+      say("Copied as plain text; your browser can't copy formatting.", "warn");
+    });
+    if (!window.ClipboardItem || !navigator.clipboard || !navigator.clipboard.write) return asText();
+    let item;
+    try {
+      item = new ClipboardItem({
+        "text/html": new Blob([html], { type: "text/html" }),
+        "text/plain": new Blob([plain], { type: "text/plain" }),
+      });
+    } catch (err) {
+      return asText();
+    }
+    navigator.clipboard.write([item]).then(() => {
+      showCopied(b);
+      say("Copied the matrix as a table. Paste it into Word, Outlook, Confluence, Jira or Teams, or into Excel to get columns.", "ok");
+    }, asText);
+  });
+
   $("download").addEventListener("click", () => {
     const md = $("format").value === "md";
-    const blob = new Blob([$("export").value], { type: md ? "text/markdown" : "text/csv" });
+    // A byte order mark tells Excel the CSV is UTF-8, so characters such as
+    // "é" or "€" open correctly.
+    const body = md ? $("export").value : `\uFEFF${$("export").value}`;
+    const blob = new Blob([body], { type: md ? "text/markdown;charset=utf-8" : "text/csv;charset=utf-8" });
     const a = h("a", { href: URL.createObjectURL(blob), download: `${slug(matrix.name) || "traceability-matrix"}.${md ? "md" : "csv"}` });
     document.body.append(a);
     a.click();
@@ -347,17 +497,71 @@
     markGaps();
   }
 
-  function changed() {
+  // The matrix has been changed by the user: hide the note, drop a sample
+  // link from the address (it would win over the saved matrix on reload)
+  // and save shortly. The first change to a sample makes it the user's work.
+  function changed(adoptNote) {
+    adopt(adoptNote);
     hideNote();
-    if (/^#sample=/.test(location.hash)) history.replaceState(null, "", location.pathname + location.search);
+    dropSampleLink();
     clearTimeout(saveTimer);
     saveTimer = setTimeout(saveNow, SAVE_DELAY);
   }
 
+  // Before a sample is saved over the user's own work, that work is copied
+  // to the backup key and put on the Undo list.
+  function adopt(note) {
+    if (!sampleShowing) return;
+    sampleShowing = false;
+    const earlier = T.backupSavedWork(storage);
+    if (!earlier) return;
+    // The first Undo now brings the earlier work back, so the field being
+    // typed in doesn't add a step of its own on top.
+    editStart = null;
+    pushUndo("making the example your work", JSON.stringify(earlier), false);
+    say(note || ADOPTED, "ok");
+    pendingNote = note || ADOPTED;
+    setTimeout(() => (pendingNote = ""), 0);
+  }
+
   function saveNow() {
+    adopt();
     clearTimeout(saveTimer);
     saveTimer = null;
     T.saveWork(storage, matrix);
+  }
+
+  function dropSampleLink() {
+    if (/^#sample=/.test(location.hash)) history.replaceState(null, "", location.pathname + location.search);
+  }
+
+  // Saved work that isn't blank, or null.
+  function savedWork() {
+    const saved = T.loadWork(storage);
+    return saved && !T.isBlankWork(saved) ? saved : null;
+  }
+
+  // The matrix on screen is a sample that isn't saved.
+  function showSample() {
+    sampleShowing = true;
+    showNote(NOTE.example);
+    $("state-note-back").hidden = !savedWork();
+  }
+
+  // Called just before a change made with a button, so Undo can go back to
+  // the matrix as it is now.
+  function record(label) {
+    pushUndo(label, JSON.stringify(matrix), sampleShowing);
+  }
+
+  function pushUndo(label, json, sample) {
+    undoStack.push({ label, json, sample: Boolean(sample) });
+    if (undoStack.length > 100) undoStack.shift();
+    updateUndo();
+  }
+
+  function updateUndo() {
+    $("undo").disabled = !undoStack.length;
   }
 
   function flushSave() {
@@ -370,6 +574,7 @@
 
   function showNote(text) {
     $("state-note-text").textContent = text;
+    $("state-note-back").hidden = true;
     $("state-note").hidden = false;
   }
 
@@ -385,12 +590,31 @@
     list.hidden = !notes.length;
   }
 
+  // A note from making the example the user's work stays in view when the
+  // same action then says something of its own.
   function say(message, tone) {
     const status = $("status");
+    if (pendingNote && message !== pendingNote) {
+      // The first Undo now brings the earlier work back, so the action's
+      // own "Undo …" sentence would point at the wrong thing.
+      message = `${message.replace(/\s*Undo [^.]*\.$/, "")} ${pendingNote}`;
+      pendingNote = "";
+    }
     status.className = `status${tone === "warn" ? " status--warn" : tone === "ok" ? " status--ok" : ""}`;
     status.textContent = message;
     clearTimeout(statusTimer);
     statusTimer = setTimeout(() => (status.textContent = ""), tone === "warn" ? 15000 : 8000);
+  }
+
+  // "Copied" on the button itself for two seconds, where the eye already is.
+  function showCopied(b) {
+    if (!b.dataset.label) b.dataset.label = b.textContent;
+    b.textContent = "Copied";
+    clearTimeout(Number(b.dataset.timer));
+    b.dataset.timer = String(setTimeout(() => {
+      b.textContent = b.dataset.label;
+      delete b.dataset.label;
+    }, 2000));
   }
 
   function copyText(text, done) {
@@ -441,6 +665,7 @@
   hideNote();
   const start = T.startingPoint(location.hash, storage, T.SAMPLES, DEFAULT_SAMPLE);
   load(start.matrix);
-  if (start.from === "example") showNote(NOTE.example);
+  if (start.from === "example" || start.from === "link") showSample();
   else if (start.from === "saved") showNote(NOTE.saved);
+  updateUndo();
 })();

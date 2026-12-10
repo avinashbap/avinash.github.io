@@ -4,9 +4,12 @@
  *
  * An agenda is:
  *   { title: "", meeting: "workshop", audience: "E", minutes: 60,
+ *     date: "2026-03-01" or "", attendees: "Who will be there",
  *     topics: ["rules", ...],            // the bank filter; [] means all
  *     items: [{ qid: "rules-1", topic: "rules", text: "...", notes: "" }] }
- * An item with qid "" is a question the person wrote themselves.
+ * An item with qid "" is a question the person wrote themselves. A bank
+ * question that has been reworded keeps its qid and topic and carries
+ * edited: true; without that flag its text always comes from the bank.
  *
  * Load src/questions.js first in the browser. Runs in Node (require) too.
  */
@@ -59,12 +62,13 @@
   const SUGGEST_MAX = 15;
   const STORAGE_KEY = "avinashba.interview-questions.v1";
   const STORAGE_VERSION = 1;
+  const BACKUP_KEY = `${STORAGE_KEY}.backup`;
 
   // ---------------------------------------------------------------------------
   // Model
 
   function blankAgenda() {
-    return { title: "", meeting: "kickoff", audience: "S", minutes: 60, topics: [], items: [] };
+    return { title: "", meeting: "kickoff", audience: "S", minutes: 60, date: "", attendees: "", topics: [], items: [] };
   }
 
   function topicLabel(id) {
@@ -91,7 +95,13 @@
     if (!isObject(item)) return null;
     const q = BY_ID.get(String(item.qid || ""));
     const notes = String(item.notes == null ? "" : item.notes).replace(/\r\n?/g, "\n").slice(0, MAX_NOTES);
-    if (q) return { qid: q.id, topic: q.topic, text: q.text, notes };
+    if (q) {
+      // A reworded bank question keeps your wording; otherwise the bank's.
+      const own = item.edited === true ? line(item.text, MAX_TEXT) : "";
+      return own && own !== q.text
+        ? { qid: q.id, topic: q.topic, text: own, notes, edited: true }
+        : { qid: q.id, topic: q.topic, text: q.text, notes };
+    }
     const text = line(item.text, MAX_TEXT);
     const topic = TOPIC_IDS.includes(item.topic) ? item.topic : "";
     return { qid: "", topic, text, notes };
@@ -105,6 +115,8 @@
       meeting: MEETING_IDS.includes(a.meeting) ? a.meeting : "kickoff",
       audience: AUDIENCE_IDS.includes(a.audience) || a.audience === "" ? a.audience : "S",
       minutes: Number.isFinite(minutes) && minutes >= 5 && minutes <= 480 ? minutes : 60,
+      date: normalizeDate(a.date),
+      attendees: line(a.attendees, MAX_TEXT),
       topics: Array.isArray(a.topics) ? TOPIC_IDS.filter((t) => a.topics.includes(t)) : [],
       items: (Array.isArray(a.items) ? a.items : []).map(normalizeItem).filter(Boolean).slice(0, MAX_ITEMS),
     };
@@ -160,12 +172,70 @@
     return next;
   }
 
-  // Only questions you wrote can be reworded; bank questions stay as they are.
+  // Rewords a question. Your own questions take the text as it is. A bank
+  // question keeps its topic and is marked edited; clearing it, or typing the
+  // bank's wording again, brings back the bank's wording.
   function setText(agenda, i, text) {
     const next = clone(agenda);
     const item = next.items[i];
-    if (item && !item.qid) item.text = line(text, MAX_TEXT);
+    if (!item) return next;
+    const t = line(text, MAX_TEXT);
+    if (!item.qid) {
+      item.text = t;
+      return next;
+    }
+    const q = BY_ID.get(item.qid);
+    if (t && t !== q.text) {
+      item.text = t;
+      item.edited = true;
+    } else {
+      item.text = q.text;
+      delete item.edited;
+    }
     return next;
+  }
+
+  function isEdited(item) {
+    return Boolean(item && item.qid && item.edited);
+  }
+
+  // The short label under a question: its topic, and where it came from.
+  function itemTag(item) {
+    if (item.qid) return `${topicLabel(item.topic)}${item.edited ? " (edited)" : ""}`;
+    return `Your own question${item.topic ? `, ${topicLabel(item.topic)}` : ""}`;
+  }
+
+  function itemSource(item) {
+    if (!item.qid) return "Your own";
+    return item.edited ? "Question bank (edited)" : "Question bank";
+  }
+
+  // "2026-03-01" or "" from whatever was stored. Anything else is dropped.
+  function normalizeDate(v) {
+    const s = String(v == null ? "" : v).trim();
+    const m = s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!m) return "";
+    const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+    return d.getUTCFullYear() === Number(m[1]) && d.getUTCMonth() === Number(m[2]) - 1 && d.getUTCDate() === Number(m[3]) ? s : "";
+  }
+
+  const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+  // "1 March 2026", the same in every browser and in Node.
+  function formatDate(v) {
+    const s = normalizeDate(v);
+    if (!s) return "";
+    const [y, m, d] = s.split("-").map(Number);
+    return `${d} ${MONTHS[m - 1]} ${y}`;
+  }
+
+  // The line above the agenda on the printed copy.
+  function printMeta(agenda) {
+    const a = normalize(agenda);
+    const parts = [a.title || "Untitled meeting", meetingLabel(a.meeting), audienceText(a), `${a.minutes} minutes`];
+    if (a.date) parts.push(formatDate(a.date));
+    if (a.attendees) parts.push(`People there: ${a.attendees}`);
+    return parts.join(" · ");
   }
 
   function clearNotes(agenda) {
@@ -248,8 +318,8 @@
     out.push(`- **Meeting:** ${meetingLabel(a.meeting)}`);
     out.push(`- **Audience:** ${audienceText(a)}`);
     out.push(`- **Length:** ${a.minutes} minutes`);
-    out.push(`- **Date:** `);
-    out.push(`- **People there:** `);
+    out.push(`- **Date:** ${formatDate(a.date)}`);
+    out.push(`- **People there:** ${mdText(a.attendees)}`);
     out.push("");
     if (!a.items.length) {
       out.push("_No questions yet._", "");
@@ -260,7 +330,7 @@
     out.push(`${plural(s.count, "question")}, about ${plural(s.perQuestion, "minute")} each, leaving 10 minutes to open and close.`, "");
     a.items.forEach((x, i) => {
       out.push(`### ${i + 1}. ${mdText(x.text)}`, "");
-      out.push(`_${x.qid ? topicLabel(x.topic) : `Your own question${x.topic ? `, ${topicLabel(x.topic)}` : ""}`}_`, "");
+      out.push(`_${itemTag(x)}_`, "");
       if (x.notes.trim()) {
         out.push("**Answer:**", "");
         for (const l of x.notes.trim().split("\n")) out.push(`> ${l}`);
@@ -276,8 +346,107 @@
   function toCSV(agenda) {
     const a = normalize(agenda);
     const rows = [["No", "Topic", "Question", "Source", "Notes or answer"]];
-    a.items.forEach((x, i) => rows.push([String(i + 1), x.topic ? topicLabel(x.topic) : "", x.text, x.qid ? "Question bank" : "Your own", x.notes]));
+    a.items.forEach((x, i) => rows.push([String(i + 1), x.topic ? topicLabel(x.topic) : "", x.text, itemSource(x), x.notes]));
     return rows.map((r) => r.map(csvCell).join(",")).join("\r\n") + "\r\n";
+  }
+
+  // ---------------------------------------------------------------------------
+  // Copy formatted: HTML for Word, Outlook, Confluence, Jira and Teams, with
+  // plain text alongside. Every piece of text goes through escapeHTML, so
+  // nothing typed into the page can become markup.
+
+  function escapeHTML(v) {
+    return String(v == null ? "" : v)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function detailRows(a) {
+    return [
+      ["Meeting", meetingLabel(a.meeting)],
+      ["Audience", audienceText(a)],
+      ["Length", `${a.minutes} minutes`],
+      ["Date", formatDate(a.date)],
+      ["People there", a.attendees],
+    ];
+  }
+
+  function timingLine(a) {
+    const s = stats(a);
+    return `${plural(s.count, "question")}, about ${plural(s.perQuestion, "minute")} each, leaving 10 minutes to open and close.`;
+  }
+
+  function linesHTML(text) {
+    return text.trim().split("\n").map(escapeHTML).join("<br>");
+  }
+
+  // The agenda as a document: heading, meeting details, numbered questions
+  // with their answers, and space for actions and open questions.
+  function toHTML(agenda) {
+    const a = normalize(agenda);
+    const out = [`<h2>${escapeHTML(heading(a))}</h2>`];
+    out.push(`<p>${detailRows(a).map(([k, v]) => `<strong>${escapeHTML(k)}:</strong> ${escapeHTML(v)}`).join("<br>")}</p>`);
+    if (!a.items.length) {
+      out.push("<p><em>No questions yet.</em></p>");
+      return out.join("\n");
+    }
+    out.push("<h3>Questions</h3>", `<p>${escapeHTML(timingLine(a))}</p>`, "<ol>");
+    for (const x of a.items) {
+      const answer = x.notes.trim() ? `<br><strong>Answer:</strong> ${linesHTML(x.notes)}` : "<br><strong>Answer:</strong> ";
+      out.push(`<li><strong>${escapeHTML(x.text)}</strong><br><em>${escapeHTML(itemTag(x))}</em>${answer}</li>`);
+    }
+    out.push("</ol>", "<h3>Actions and follow-ups</h3>", "<ul><li></li></ul>", "<h3>Open questions</h3>", "<ul><li></li></ul>");
+    return out.join("\n");
+  }
+
+  // The same agenda as readable plain text.
+  function toPlainText(agenda) {
+    const a = normalize(agenda);
+    const out = [heading(a), ...detailRows(a).map(([k, v]) => `${k}: ${v}`.trimEnd()), ""];
+    if (!a.items.length) {
+      out.push("No questions yet.", "");
+      return out.join("\n");
+    }
+    out.push("Questions", timingLine(a), "");
+    a.items.forEach((x, i) => {
+      out.push(`${i + 1}. ${x.text}`, `   ${itemTag(x)}`);
+      const notes = x.notes.trim().split("\n");
+      out.push(`   Answer: ${notes[0]}`.trimEnd(), ...notes.slice(1).map((l) => `   ${l}`.trimEnd()), "");
+    });
+    out.push("Actions and follow-ups", "- ", "", "Open questions", "- ", "");
+    return out.join("\n");
+  }
+
+  const TABLE_HEAD = ["No", "Topic", "Question", "Source", "Notes or answer"];
+
+  function tableRows(a) {
+    return a.items.map((x, i) => [String(i + 1), x.topic ? topicLabel(x.topic) : "", x.text, itemSource(x), x.notes.trim()]);
+  }
+
+  // One row per question, as a table with borders and a header row.
+  function toTableHTML(agenda) {
+    const a = normalize(agenda);
+    const cell = "border:1px solid #8C93A1;padding:4px 8px;text-align:left;vertical-align:top";
+    const head = TABLE_HEAD.map((t) => `<th style="${cell};background:#F4F6F9">${escapeHTML(t)}</th>`).join("");
+    const body = tableRows(a).map((r) => `<tr>${r.map((v) => `<td style="${cell}">${v.split("\n").map(escapeHTML).join("<br>")}</td>`).join("")}</tr>`);
+    return [`<table style="border-collapse:collapse">`, `<thead><tr>${head}</tr></thead>`, `<tbody>`, ...body, `</tbody>`, `</table>`].join("\n");
+  }
+
+  // Tab-separated rows, so a paste into Excel fills the columns. Tabs and line
+  // breaks inside a cell become spaces, and a leading =, +, - or @ is made
+  // plain text, as in the CSV.
+  function tsvCell(v) {
+    let s = String(v).replace(/[\t\r\n]+/g, " ").trim();
+    if (/^[=+\-@]/.test(s)) s = "'" + s;
+    return s;
+  }
+
+  function toTSV(agenda) {
+    const a = normalize(agenda);
+    return [TABLE_HEAD, ...tableRows(a)].map((r) => r.map(tsvCell).join("\t")).join("\r\n") + "\r\n";
   }
 
   function csvCell(v) {
@@ -350,6 +519,28 @@
     }
   }
 
+  // Keeps a copy of your saved work before an example is saved over it.
+  function saveBackup(storage, agenda) {
+    if (!storage) return false;
+    try {
+      storage.setItem(BACKUP_KEY, serializeWork(agenda));
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  // Start over removes the backup too, so nothing is left behind.
+  function clearBackup(storage) {
+    if (!storage) return false;
+    try {
+      storage.removeItem(BACKUP_KEY);
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
   function isBlankWork(agenda) {
     return JSON.stringify(normalize(agenda)) === JSON.stringify(normalize(blankAgenda()));
   }
@@ -384,11 +575,13 @@
   }
 
   return {
-    QUESTIONS, TOPICS, TOPIC_IDS, AUDIENCES, MEETINGS, MAX_ITEMS, STORAGE_KEY, STORAGE_VERSION,
+    QUESTIONS, TOPICS, TOPIC_IDS, AUDIENCES, MEETINGS, MAX_ITEMS, STORAGE_KEY, STORAGE_VERSION, BACKUP_KEY,
     blankAgenda, topicLabel, audienceLabel, meetingLabel, meetingTopics, normalize,
     hasQuestion, addQuestion, addCustom, addMany, removeItem, moveItem, setNotes, setText, clearNotes,
+    isEdited, itemTag, itemSource, normalizeDate, formatDate, printMeta,
     filterQuestions, groupByTopic, suggested, stats, summaryLine,
     toMarkdown, toCSV, csvCell, mdText,
-    openStorage, serializeWork, parseWork, loadWork, saveWork, isBlankWork, startingPoint,
+    escapeHTML, toHTML, toPlainText, toTableHTML, toTSV, tsvCell,
+    openStorage, serializeWork, parseWork, loadWork, saveWork, saveBackup, clearBackup, isBlankWork, startingPoint,
   };
 });

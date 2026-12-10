@@ -71,6 +71,7 @@
 <main class="wrap">
   <div class="state-note" id="state-note" role="status">
     <p id="state-note-text">This is an example, so you can see how it works. Start over to clear it and use your own.</p>
+    <button type="button" id="state-note-back" hidden>Back to my work</button>
     <button type="button" id="state-note-reset">Start over</button>
   </div>
 
@@ -80,16 +81,18 @@
       <option value="">Try a sample…</option>
     </select>
     <button type="button" id="start-over">Start over</button>
+    <button type="button" id="undo" disabled>Undo</button>
     <button type="button" id="paste-toggle" aria-expanded="false" aria-controls="paste-panel">Paste from a spreadsheet</button>
   </div>
 
   <div id="paste-panel" class="panel" hidden>
     <label for="paste">Rows copied from a spreadsheet</label>
-    <p class="hint" id="paste-hint">Put a header row first with any of: Task, Group, Start, Working days, End, Depends on, Milestone and % done. Then one task per row. Tabs, commas and semicolons all work. Dates can be 2027-01-04, 4 Jan 2027 or 1/4/2027 (month first).</p>
+    <p class="hint" id="paste-hint">Put a header row first with any of: Task, Group, Start, Working days, End, Depends on, Milestone and % done. Then one task per row. Tabs, commas and semicolons all work. Dates can be 2027-01-04, 4 Jan 2027 or 1/4/2027 (month first). If a row has both working days and an end date that disagree, the end date is used and the checks say so.</p>
     <textarea id="paste" spellcheck="false" autocomplete="off" autocapitalize="off" aria-describedby="paste-hint"
       placeholder="Task&#9;Start&#9;Working days&#9;Depends on"></textarea>
     <div class="toolbar">
-      <button type="button" id="paste-import" class="primary">Import these rows</button>
+      <button type="button" id="paste-import" class="primary">Replace the plan</button>
+      <button type="button" id="paste-add">Add to the plan</button>
       <button type="button" id="paste-cancel">Cancel</button>
     </div>
   </div>
@@ -107,7 +110,7 @@
       <label for="name">What is this plan for?</label>
       <input type="text" id="name" autocomplete="off" placeholder="For example: relaunching the website">
     </div>
-    <p class="hint" id="task-hint">Give each task a start date, or a task it waits for in <strong>Depends on</strong> (its name or row number, like #3; separate several with commas). Give it a length in <strong>working days</strong>, or leave that empty and give an end date. A milestone is a single day with no length. Saturdays and Sundays are skipped.</p>
+    <p class="hint" id="task-hint">Give each task a start date, or a task it waits for in <strong>Depends on</strong> (its name or row number, like #3; separate several with commas). Give it a length in <strong>working days</strong> or an end date: typing one clears the other. A milestone is a single day with no length. Saturdays and Sundays are skipped. Row numbers in Depends on follow their task when you move, insert (+) or remove a row. Press Enter in the last task's name to add another.</p>
     <div class="table-wrap">
       <table id="tasks" class="tasks">
         <caption class="visually-hidden">Tasks: one per row</caption>
@@ -147,9 +150,11 @@
         <option value="md">Markdown table</option>
       </select>
       <button type="button" id="copy">Copy</button>
+      <button type="button" id="copy-formatted">Copy formatted</button>
       <button type="button" id="download">Download</button>
       <button type="button" id="print">Print</button>
     </div>
+    <p class="hint">Copy formatted keeps the table, with its borders and header row, when you paste into Word, Outlook, Confluence, Jira, Teams or Excel.</p>
     <label for="export" class="visually-hidden">Export preview</label>
     <textarea id="export" class="export" readonly spellcheck="false"></textarea>
   </section>
@@ -161,7 +166,8 @@
     </p>
     <ul>
       <li><strong>Working days.</strong> A task of 5 working days that starts on a Thursday ends on the next Wednesday. A start date on a weekend moves to the Monday. Public holidays aren't skipped, so add a day where you need one.</li>
-      <li><strong>Dependencies.</strong> A task that depends on another starts the working day after that one ends. If you gave it an earlier start date, it's moved and the checks tell you. A task can wait for a milestone on the same day.</li>
+      <li><strong>Working days or an end date.</strong> A task's length comes from one or the other. If a task has both, for example from a pasted spreadsheet, the end date is used, because it's the date someone chose, and the checks point out that they disagree.</li>
+      <li><strong>Dependencies.</strong> A task that depends on another starts the working day after that one ends. If you gave it an earlier start date, it's moved and the checks tell you. A task can wait for a milestone on the same day. Links by row number, like #3, are renumbered when rows move; a link to a removed row is taken out, and the message says which task lost it.</li>
       <li><strong>The critical path.</strong> Starting from the task that ends last, it follows back through the task that set each start date. Those tasks have no slack: any delay on one moves the end date. Other tasks can slip a little without changing it.</li>
       <li><strong>Loops.</strong> If tasks wait for each other in a circle, none of them could ever start. The links in the loop are ignored so the rest of the plan still draws, and the checks name the tasks.</li>
     </ul>
@@ -185,7 +191,7 @@
       You can see the policy at the top of the page source, check the Network tab in your browser's developer tools,
       or download the code and open it with your Wi-Fi switched off.
     </p>
-    <p class="small">The samples are made up. Their tasks and dates only illustrate how a Gantt chart works.</p>
+    <p class="small">The samples are made up. Their tasks and dates only illustrate how a Gantt chart works. Their dates are set from today's date, so a sample is always under way.</p>
   </section>
 </main>
 

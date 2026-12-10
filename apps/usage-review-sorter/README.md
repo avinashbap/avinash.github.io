@@ -54,6 +54,8 @@ Every point and phrase is in [`src/rules.js`](src/rules.js), and the page's Rule
 - **Copy rows for the Inventory sheet**: tab-separated rows in the template's column order, with Group filled in. Click the cell you copied from in Excel and paste. Type, How often and Evidence are written with the template's exact list values when the sorter recognizes them, so the Summary sheet can count them. Optionally, the reasons are added to Notes after "Sorter:", and replaced rather than repeated on the next export.
 - **Download CSV**: every column, plus Suggested group, Confidence, Why and Checks.
 - **Copy meeting summary**: a short Markdown summary for a steering meeting, with counts, the items in each group and what's left to discuss.
+- **Copy formatted**: the same summary with headings and real tables, for pasting into Word, Outlook, Confluence, Jira or Teams. Plain-text boxes get the tables as tab-separated rows.
+- **Print the board**: the headline and the board on paper, landscape, without the input or the buttons. Printing from the browser does the same.
 
 Cells that start with `=`, `+`, `-` or `@` get a leading apostrophe in exports, so a spreadsheet can't run them as formulas.
 
@@ -61,8 +63,10 @@ Cells that start with `=`, `+`, `-` or `@` get a leading apostrophe in exports, 
 
 - Online: https://avinashba.com/apps/usage-review-sorter/
 - Offline: download the repository (Code, then Download ZIP) and open `apps/usage-review-sorter/index.html`.
-- The first visit shows the made-up order system as a worked example. **Start over** clears it so you can use your own.
-- Link straight to a sample with `#sample=<id>`, for example `index.html#sample=order-system`. The ids are in [`src/samples.js`](src/samples.js).
+- The first visit shows the made-up order system as a worked example. **Start over** clears it so you can use your own. Start over keeps your rules; **Reset the rules** in the Rules view puts them back to the defaults.
+- Link straight to a sample with `#sample=<id>`, for example `index.html#sample=order-system`. The ids are in [`src/samples.js`](src/samples.js). A sample, from the link or from Try a sample, isn't saved until you change it. While it shows, **Back to my work** brings your rows back. Your first change makes it your work; what was saved before is copied to `avinashba.usage-review-sorter.v1.backup`, and Undo brings it back.
+- **Undo** takes back Start over, loading a sample, opening a file, Remove, Reset the rules, a group change and each field edited in Edit rows or Rules. In the box at the top, Ctrl+Z is the browser's own undo, as usual.
+- In the List, sort by any column heading, and tick **Only items not confirmed yet** to see what still needs the business owner. Each check on a card or in the List has a **Go to** button that opens Edit rows at the field to fix.
 
 Learn more about the method in [Before AI rewrites your legacy app, find out how people actually use it](https://avinashba.com/legacy-modernization-usage-review/) and the glossary entry for [usage review](https://avinashba.com/glossary/usage-review/).
 

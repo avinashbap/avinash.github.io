@@ -12,6 +12,10 @@
  *   { show: "empty" }             the user pressed Start over last time
  *   { show: "example", sample }   a first visit: the default sample, with a note
  *
+ * replacesExample(text, exampleText) says whether the user has put their own
+ * data in a box that held the example, so the page can clear the example
+ * from the other box rather than compare the user's file with it.
+ *
  * storage is window.localStorage or anything with getItem, setItem and
  * removeItem. It may be null, or throw on every call (private windows, some
  * pages opened from disk): the tool then works exactly as it would without it.
@@ -100,9 +104,22 @@
     return example ? { show: "example", sample: example } : { show: "empty" };
   }
 
+  // Editing a value or a column name in the example doesn't count; pasting or
+  // typing over it does. It counts once fewer than half of the example's
+  // lines are still there. An empty box doesn't count yet.
+  function replacesExample(text, exampleText) {
+    const own = String(text || "");
+    if (!own.trim()) return false;
+    const lines = String(exampleText || "").split(/\r\n|\n|\r/).map((l) => l.trim()).filter(Boolean);
+    if (!lines.length) return true;
+    const present = new Set(own.split(/\r\n|\n|\r/).map((l) => l.trim()));
+    const kept = lines.filter((l) => present.has(l)).length;
+    return kept * 2 < lines.length;
+  }
+
   return {
     STORAGE_KEY, DEFAULT_SAMPLE,
     serializeFlag, parseFlag, readCleared, rememberCleared, forgetCleared,
-    linkedSampleId, startupChoice,
+    linkedSampleId, startupChoice, replacesExample,
   };
 });

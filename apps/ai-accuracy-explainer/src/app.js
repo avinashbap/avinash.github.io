@@ -26,9 +26,20 @@
 
   const output = $("output");
   const status = $("status");
+  const COPIED_FOR = 2000; // how long a copy button says "Copied"
+  const MESSAGE_FOR = 8000; // how long an action's message stays in the status line
   let timer = null;
   let saveTimer = null;
-  let copyText = "";
+  let report = null; // what the copy buttons copy: see reportText in src/metrics.js
+  // What the page shows when it isn't the user's own saved work yet: an
+  // example ("example") or results from a link ("link"). Nothing is saved
+  // until the first change, which makes it their work.
+  let showing = null;
+  // Undo steps for changes made with buttons: { label, state, showing, done }.
+  // Typing has the browser's own undo (Ctrl+Z) inside each box.
+  const undoStack = [];
+  let messageUntil = 0;
+  const copiedTimers = new Map();
 
   // The explorer starts matched to the test results. It is only re-matched
   // when the counts change, so moving a slider and then editing a cost
@@ -40,19 +51,32 @@
 
   for (const s of A.SAMPLES) $("sample").append(h("option", { value: s.id }, s.label));
 
+  // A sample is for looking at: it isn't saved until it's changed, so the
+  // work saved in this browser stays as it was.
   $("sample").addEventListener("change", (e) => {
     const s = A.SAMPLES.find((x) => x.id === e.target.value);
-    if (s) {
-      loadSample(s);
-      history.replaceState(null, "", `#sample=${s.id}`);
-      hideNote();
-      saveSoon();
-    }
     e.target.value = "";
+    if (!s) return;
+    flushSave();
+    const had = record(`loading the sample “${s.label}”`);
+    loadSample(s);
+    history.replaceState(null, "", `#sample=${s.id}`);
+    showing = "example";
+    showNote("example");
+    notice(`Loaded the sample “${s.label}”. It's made up, and it isn't saved until you change something.${had ? " Undo brings back what you had." : ""}`, "ok");
   });
 
   $("start-over").addEventListener("click", startOver);
   $("state-note-reset").addEventListener("click", startOver);
+  $("state-note-back").addEventListener("click", backToWork);
+  $("undo").addEventListener("click", undo);
+
+  // The results travel in the link, after the #, which browsers never send
+  // to a server. The address bar itself is left alone.
+  $("copy-link").addEventListener("click", (e) => {
+    const url = `${location.href.split("#")[0]}#${A.linkHash(readState())}`;
+    copy(url, e.currentTarget, "Link copied. The words, counts, costs and targets are inside the link, after the #, so they're never sent to a server. Anyone you send it to can open it.");
+  });
 
   // Typing anywhere in the form recalculates, after a short pause so a
   // screen reader isn't told about every keystroke.
@@ -92,8 +116,12 @@
     if (saveTimer) saveNow();
   });
 
-  $("copy-all").addEventListener("click", (e) => copy(copyText, e.target));
-  $("copy-criterion").addEventListener("click", (e) => copy($("criterion").textContent, e.target));
+  $("copy-all").addEventListener("click", (e) => copy(report ? A.reportText(report) : "", e.currentTarget, "Copied the explanation as text."));
+  $("copy-formatted").addEventListener("click", (e) => {
+    if (!report) return;
+    copyRich(A.reportHtml(report), A.reportText(report), e.currentTarget, "Copied with its headings and tables. Paste it into Word, Outlook, Confluence, Jira or Teams.");
+  });
+  $("copy-criterion").addEventListener("click", (e) => copy($("criterion").textContent, e.currentTarget, "Copied the criterion."));
 
   // ---------------------------------------------------------------------------
 
@@ -131,11 +159,28 @@
 
   // Called after every change the user makes.
   function edited() {
+    if (showing) adopt();
     hideNote();
-    // A #sample= link no longer describes what's on the page, and reloading
-    // it would throw the user's changes away.
-    if (/^#sample=/.test(location.hash)) history.replaceState(null, "", location.pathname + location.search);
+    // A #sample= or #data= link no longer describes what's on the page, and
+    // reloading it would throw the user's changes away.
+    if (/^#(sample|data)=/.test(location.hash)) history.replaceState(null, "", location.pathname + location.search);
     saveSoon();
+  }
+
+  // The first change to an example or to results from a link makes them the
+  // user's work, saved in place of what was saved before. That earlier work
+  // is copied aside first (src/state.js), and Undo brings it back.
+  function adopt() {
+    const kind = showing;
+    showing = null;
+    const earlier = A.backupSaved(storage());
+    if (!earlier) return;
+    pushUndo("your change", earlier, null, "Your earlier work is back.");
+    notice(`${kind === "link" ? "These results are" : "This example is"} now your work. Your earlier work is kept: Undo brings it back.`, "ok");
+  }
+
+  function flushSave() {
+    if (saveTimer) saveNow();
   }
 
   function saveSoon() {
@@ -184,18 +229,86 @@
     }
   }
 
+  // Back to the empty tool, with the words blank too, so nothing from an
+  // example carries over into someone's own model. Saved straight away, so a
+  // reload shows the empty tool, not the example. Undo brings back what was
+  // there: the saved work, when an example was showing over it.
   function startOver() {
+    let had = false;
+    if (showing) {
+      const earlier = A.backupSaved(storage());
+      if (earlier) {
+        pushUndo("starting over", earlier, null, "Your earlier work is back.");
+        had = true;
+      } else {
+        had = record("starting over");
+      }
+    } else {
+      flushSave();
+      had = record("starting over");
+    }
+    showing = null;
     applyState(A.emptyState());
     document.querySelector(".paste").open = false;
     history.replaceState(null, "", location.pathname + location.search);
     hideNote();
-    // Saved straight away, so a reload shows the empty tool, not the example.
     saveNow();
-    $("tp").focus();
+    $("flags").focus();
+    notice(`Started over with an empty page.${had ? " Undo brings back what you had." : ""}`, "ok");
+  }
+
+  // Shown on an example or a link when work is saved in this browser.
+  function backToWork() {
+    const saved = A.readSaved(storage());
+    if (!saved) return hideNote();
+    const kind = showing;
+    const had = record("going back to your work");
+    applyState(saved);
+    showing = null;
+    history.replaceState(null, "", location.pathname + location.search);
+    hideNote();
+    $("flags").focus();
+    notice(`Your work is back.${had ? ` Undo shows the ${kind === "link" ? "results from the link" : "example"} again.` : ""}`, "ok");
+  }
+
+  // Keeps the page as it is now as an Undo step, unless it's the empty tool.
+  function record(label) {
+    const state = readState();
+    if (!A.hasWork(state)) return false;
+    pushUndo(label, state, showing);
+    return true;
+  }
+
+  function pushUndo(label, state, shown, done) {
+    undoStack.push({ label, state, showing: shown || null, done: done || "" });
+    if (undoStack.length > 50) undoStack.shift();
+    $("undo").disabled = false;
+  }
+
+  // An example or a link comes back as it was, shown but not saved; the
+  // user's own work comes back and is saved again.
+  function undo() {
+    const last = undoStack.pop();
+    $("undo").disabled = !undoStack.length;
+    if (!last) return;
+    clearTimeout(saveTimer);
+    saveTimer = null;
+    applyState(last.state);
+    document.querySelector(".paste").open = Boolean(last.state.pairs.trim());
+    showing = last.showing;
+    history.replaceState(null, "", location.pathname + location.search);
+    if (showing) showNote(showing);
+    else {
+      hideNote();
+      saveNow();
+    }
+    notice(last.done || `Undid ${last.label}.`, "ok");
   }
 
   function showNote(kind) {
     $("state-note-text").textContent = A.NOTE_TEXT[kind];
+    // "Back to my work" only when there is saved work to go back to.
+    $("state-note-back").hidden = kind === "restored" || !A.hasWork(A.readSaved(storage()));
     $("state-note").hidden = false;
   }
 
@@ -213,14 +326,17 @@
     const counts = {};
     let bad = 0;
     let blank = 0;
+    let first = null;
     for (const k of KEYS) {
       const r = A.readCount($(k).value);
       showError(k, r.error);
-      if (r.error) bad++;
-      else counts[k] = r.value;
+      if (r.error) {
+        bad++;
+        first = first || k;
+      } else counts[k] = r.value;
       if (!$(k).value.trim()) blank++;
     }
-    return { counts: bad ? null : counts, bad, blank };
+    return { counts: bad ? null : counts, bad, blank, first };
   }
 
   function showError(id, message) {
@@ -229,23 +345,41 @@
     else $(id).removeAttribute("aria-invalid");
   }
 
-  function setStatus(text, kind) {
+  // The status line says what the results show. After a button is pressed,
+  // its message stays for a while instead, so it can be read. A count that
+  // needs fixing always shows, with a button that goes to it.
+  function setStatus(text, kind, fix) {
+    if (kind !== "warn" && Date.now() < messageUntil) return;
+    if (kind === "warn") messageUntil = 0;
+    showStatus(text, kind, fix);
+  }
+
+  function notice(text, kind) {
+    messageUntil = Date.now() + MESSAGE_FOR;
+    showStatus(text, kind);
+  }
+
+  function showStatus(text, kind, fix) {
     status.className = `status status--main${kind ? ` status--${kind}` : ""}`;
-    status.textContent = text;
+    status.replaceChildren(text, fix ? " " : "", fix || "");
   }
 
   function update() {
     const w = readWords();
     relabel(w);
-    const { counts, bad, blank } = readCounts();
+    $("print-title").textContent = `What the AI flags: ${w.flags}. What a flag leads to: ${w.action}.`;
+    const { counts, bad, blank, first } = readCounts();
     if (bad) {
       output.hidden = true;
-      setStatus(bad === 1 ? "One count needs fixing. The message is under the box." : `${bad} counts need fixing. The messages are under the boxes.`, "warn");
+      report = null;
+      setStatus(bad === 1 ? "One count needs fixing. The message is under the box." : `${bad} counts need fixing. The messages are under the boxes.`, "warn",
+        goTo(bad === 1 ? "Go to the count" : "Go to the first one", first));
       return;
     }
     const m = A.metrics(counts);
     if (!m.total) {
       output.hidden = true;
+      report = null;
       setStatus(blank === 4 ? "Enter the four counts from your test, or try a sample." : `All four counts are 0. Enter how many ${w.many} fell into each box.`);
       return;
     }
@@ -260,10 +394,21 @@
     renderDots(counts, w);
     renderMatrix(counts, w);
     const trap = renderTrap(counts, w);
-    const costLines = renderCosts(counts, w);
+    const costs = renderCosts(counts, w);
     renderExplorer(counts, w, m);
     const crit = renderCriterion(counts, w);
-    copyText = asText(w, e, trap, costLines, crit);
+    report = { counts, words: w, explained: e, trap, costs, criterion: crit };
+  }
+
+  // A button that takes the user to the box a message is about.
+  function goTo(label, id) {
+    const b = h("button", { type: "button", class: "go-to" }, label);
+    b.addEventListener("click", () => {
+      const el = $(id);
+      el.focus();
+      if (el.select) el.select();
+    });
+    return b;
   }
 
   // The words appear in labels as well as in results, so labels follow them.
@@ -396,12 +541,13 @@
     showError("cost-miss", miss.error);
     const box = $("cost-result");
     if (fa.error || miss.error) {
-      box.replaceChildren(h("p", { class: "empty" }, "Fix the cost above to see the comparison."));
-      return [];
+      box.replaceChildren(h("p", { class: "empty" }, "Fix the cost above to see the comparison. ", goTo("Go to the cost", fa.error ? "cost-fa" : "cost-miss")));
+      return null;
     }
     if (fa.value === null || miss.value === null) {
-      box.replaceChildren(h("p", { class: "empty" }, `Enter both costs to compare the AI with two simple rules: flag every ${w.one}, or flag none.`));
-      return [];
+      box.replaceChildren(h("p", { class: "empty" }, `Enter both costs to compare the AI with two simple rules: flag every ${w.one}, or flag none. `,
+        goTo("Go to the costs", fa.value === null ? "cost-fa" : "cost-miss")));
+      return null;
     }
     const r = A.explainCosts(c, w, fa.value, miss.value, $("unit").value);
     const most = Math.max(...r.rows.map((x) => x.total), 0);
@@ -415,7 +561,7 @@
           h("div", { class: "bar" }, h("span", { class: "bar__track" }, fill), h("span", { class: "bar__value" }, row.shown)));
       })),
       ...r.sentences.map((x, i) => h("p", i === 0 ? { class: "verdict" } : null, x)));
-    return r.sentences;
+    return r;
   }
 
   // ---------------------------------------------------------------------------
@@ -553,11 +699,12 @@
     $("copy-criterion").hidden = !result.text;
     $("criterion-checks").replaceChildren(...result.sentences.map((text, i) => {
       const check = result.checks[i];
-      if (!check) return h("li", { class: "check check--info" }, text);
+      if (!check) return h("li", { class: "check check--info" }, text, " ", goTo("Go to the targets", "target-precision"));
       // Met but not certain gets its own amber style; the sentence says why.
       const kind = !check.met ? "bad" : check.sure ? "ok" : "warn";
       return h("li", { class: `check check--${kind}` },
-        h("span", { class: "check__mark", "aria-hidden": "true" }, check.met ? "✓" : "!"), " ", text);
+        h("span", { class: "check__mark", "aria-hidden": "true" }, check.met ? "✓" : "!"), " ", text, " ",
+        goTo(`Go to the ${check.name} target`, `target-${check.name}`));
     }));
     return result;
   }
@@ -570,48 +717,80 @@
     const box = $("pairs-status");
     if (!r.rows) {
       box.className = "status status--warn";
-      box.textContent = r.problems.length
-        ? `No rows could be counted. Line ${r.problems[0].line} ${r.problems[0].message}`
-        : "Paste some rows first: two yes/no values on each line.";
+      if (r.problems.length) {
+        const p = r.problems[0];
+        box.replaceChildren(`No rows could be counted. Line ${p.line} ${p.message} `, goToPairsLine(p.line));
+      } else box.textContent = "Paste some rows first: two yes/no values on each line.";
       return;
     }
+    // The counts are replaced, so the ones there before are an Undo step.
+    const had = record("counting the pasted rows");
     for (const k of KEYS) $(k).value = String(r.counts[k]);
-    const lines = [`Counted ${plural(r.rows, "row", "rows")}${r.header ? ", skipping the header row" : ""}. The four boxes above are filled in.`];
+    const lines = [`Counted ${plural(r.rows, "row", "rows")}${r.header ? ", skipping the header row" : ""}. The four boxes above are filled in.${had ? " Undo brings back the counts you had." : ""}`];
     if (r.problems.length) {
       const shown = r.problems.slice(0, 3).map((p) => `line ${p.line} ${p.message}`).join(" ");
       lines.push(`${plural(r.problems.length, "row was", "rows were")} skipped: ${shown}${r.problems.length > 3 ? ` And ${r.problems.length - 3} more.` : ""}`);
     }
     box.className = r.problems.length ? "status status--warn" : "status status--ok";
-    box.textContent = lines.join(" ");
+    box.replaceChildren(lines.join(" "), ...(r.problems.length ? [" ", goToPairsLine(r.problems[0].line)] : []));
     explorer.key = "";
     update();
     edited();
   }
 
-  // ---------------------------------------------------------------------------
-  // Copying
-
-  function asText(w, e, trap, costLines, crit) {
-    const lines = [`AI Accuracy Explainer: ${w.flags}`, "", e.facts, "", ...e.headline, ""];
-    for (const i of e.items) {
-      lines.push(`${i.title} ${i.shown}`, i.sentence);
-      for (const extra of [i.detail, i.range, i.note]) if (extra) lines.push(extra);
-      lines.push("");
-    }
-    lines.push("The accuracy trap", ...trap, "");
-    if (costLines.length) lines.push("The cost of mistakes", ...costLines, "");
-    if (crit.text) lines.push("Draft acceptance criterion", crit.text, ...crit.sentences);
-    return lines.join("\n").trim();
+  // Puts the cursor on a line of the pasted rows, for a row that was skipped.
+  function goToPairsLine(n) {
+    const b = h("button", { type: "button", class: "go-to" }, `Go to line ${n}`);
+    b.addEventListener("click", () => {
+      const box = $("pairs");
+      const lines = box.value.split("\n");
+      const start = lines.slice(0, n - 1).reduce((sum, l) => sum + l.length + 1, 0);
+      box.focus();
+      box.setSelectionRange(start, start + (lines[n - 1] || "").length);
+      const lineHeight = parseFloat(getComputedStyle(box).lineHeight) || 20;
+      box.scrollTop = Math.max(0, (n - 3) * lineHeight);
+    });
+    return b;
   }
 
-  function copy(text, button) {
-    const label = button.textContent;
+  // ---------------------------------------------------------------------------
+  // Copying. The text and the formatted copy are built in src/metrics.js.
+
+  function copy(text, button, message) {
     const done = () => {
-      button.textContent = "Copied";
-      setTimeout(() => (button.textContent = label), 1500);
+      copied(button);
+      notice(message, "ok");
     };
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, () => fallbackCopy(text, done));
     else fallbackCopy(text, done);
+  }
+
+  // HTML and plain text together, so Word, Outlook, Confluence, Jira and
+  // Teams paste headings and tables, and plain-text boxes get plain text.
+  function copyRich(html, text, button, message) {
+    const plain = () => copy(text, button, "Copied as plain text; your browser can't copy formatting.");
+    if (typeof ClipboardItem !== "function" || !navigator.clipboard || !navigator.clipboard.write) return plain();
+    let item;
+    try {
+      item = new ClipboardItem({ "text/html": new Blob([html], { type: "text/html" }), "text/plain": new Blob([text], { type: "text/plain" }) });
+    } catch (e) {
+      return plain();
+    }
+    navigator.clipboard.write([item]).then(() => {
+      copied(button);
+      notice(message, "ok");
+    }, plain);
+  }
+
+  // The button itself says "Copied" for a moment, where the eye already is.
+  function copied(button) {
+    if (!copiedTimers.has(button)) button.dataset.label = button.textContent;
+    clearTimeout(copiedTimers.get(button));
+    button.textContent = "Copied";
+    copiedTimers.set(button, setTimeout(() => {
+      button.textContent = button.dataset.label;
+      copiedTimers.delete(button);
+    }, COPIED_FOR));
   }
 
   // Pages opened straight from disk can't always use the clipboard API.
@@ -669,12 +848,22 @@
   // when there is something to say. Nothing is painted in between.
   hideNote();
   const start = A.decideStart({ hash: location.hash, storage: storage(), sampleIds: A.SAMPLES.map((x) => x.id) });
-  if (start.kind === "restored") {
+  if (start.kind === "link") {
+    // Results from a link win, but only when the page opens. The saved work
+    // stays saved: Back to my work, or Undo, brings it back.
+    const saved = A.readSaved(storage());
+    applyState(start.state);
+    showing = "link";
+    if (A.hasWork(saved)) pushUndo("opening the link", saved, null, "Your work is back.");
+    showNote("link");
+  } else if (start.kind === "restored") {
     applyState(start.state);
     // Saved work that is just the empty tool comes back without a note.
     if (A.hasWork(start.state)) showNote("restored");
   } else {
     loadSample(A.SAMPLES.find((x) => x.id === start.id));
-    if (start.kind === "example") showNote("example");
+    showing = "example";
+    showNote("example");
   }
+  if (start.linkError) notice(start.linkError, "warn");
 })();

@@ -10,7 +10,9 @@ const plan = (tasks) => ({ name: "", tasks });
 const T = (name, extra) => Object.assign({ name, start: "", days: 1, after: "" }, extra || {});
 const kinds = (r) => r.issues.map((x) => x.kind);
 const row = (r, name) => r.rows.find((x) => x.name === name);
-const sample = (id) => SAMPLES.find((s) => s.id === id).plan;
+// Samples are dated from today; this "today" puts their first Monday on 4 Jan 2027.
+const TODAY = G.parseDate("2027-01-25");
+const sample = (id) => G.samplePlan(SAMPLES.find((s) => s.id === id), TODAY);
 
 // --- Dates ------------------------------------------------------------------
 
@@ -332,7 +334,7 @@ test("every sample schedules every task and has a unique id", () => {
   const ids = new Set();
   for (const s of SAMPLES) {
     ids.add(s.id);
-    const r = G.schedule(s.plan);
+    const r = G.schedule(G.samplePlan(s, TODAY));
     assert.equal(r.counted, s.plan.tasks.length, s.id);
     assert.ok(r.criticalPath.length > 0, s.id);
   }
@@ -440,4 +442,184 @@ test("the CSV export imports back to the same schedule", () => {
 test("importPlan with nothing usable", () => {
   assert.equal(G.importPlan("").plan, null);
   assert.equal(G.importPlan("Task,Start\n").plan, null);
+});
+
+// --- End date or working days -------------------------------------------------
+
+test("a typed end date wins over working days, with a check that they disagree", () => {
+  const r = G.schedule(plan([T("A", { start: "2027-01-04", days: 5, end: "2027-01-29" })]));
+  assert.equal(iso(row(r, "A").end), "2027-01-29");
+  assert.equal(row(r, "A").days, 20);
+  const x = r.issues.find((i) => i.kind === "end-days-disagree");
+  assert.equal(x.level, "warning");
+  assert.equal(x.title, "A: the end date and working days disagree");
+  assert.match(x.text, /5 working days, but Mon 4 Jan 2027 to Fri 29 Jan 2027 is 20 working days\. The end date was used/);
+  assert.equal(G.fixField(x), "days");
+});
+
+test("an end date and working days that agree raise no check", () => {
+  const r = G.schedule(plan([T("A", { start: "2027-01-04", days: 5, end: "2027-01-08" })]));
+  assert.deepEqual(kinds(r), []);
+  assert.equal(iso(row(r, "A").end), "2027-01-08");
+});
+
+test("importPlan keeps working days when they agree with the end date, and both when they don't", () => {
+  const out = G.importPlan("Task,Start,Working days,End\nA,2027-01-04,5,2027-01-08\nB,2027-01-04,5,2027-01-29\nC,,3,2027-01-15");
+  assert.deepEqual(out.plan.tasks.map((t) => [t.days, t.end]), [[5, ""], [5, "2027-01-29"], [3, "2027-01-15"]]);
+  assert.ok(out.notes.some((n) => /^Row 2: the end date and working days disagree \(5 working days, but the dates span 20 working days\)\. The end date was used\.$/.test(n)));
+  assert.ok(out.notes.some((n) => /^Row 3 has an end date and working days but no start/.test(n)));
+  const r = G.schedule(out.plan);
+  assert.equal(iso(row(r, "B").end), "2027-01-29");
+  assert.ok(r.issues.some((x) => x.kind === "end-days-disagree" && x.task === 1));
+});
+
+// --- Row-number links follow their task -----------------------------------------
+
+const links = (p) => G.normalize(p).tasks.map((t) => t.after);
+
+test("moving a task rewrites #n links in every task", () => {
+  const p = plan([T("A"), T("B", { after: "#1" }), T("C", { after: "#2; A, row 1, task 2, 99" })]);
+  const moved = G.moveTask(p, 0, 1);
+  assert.deepEqual(moved.tasks.map((t) => t.name), ["B", "A", "C"]);
+  assert.deepEqual(links(moved), ["#2", "", "#1, A, row 2, task 1, 99"]);
+  const r = G.schedule(moved);
+  assert.deepEqual(r.rows[0].deps, [1]);
+  assert.deepEqual(G.resolveAfter(G.normalize(moved), 2).deps, [0, 1]);
+});
+
+test("removing a task drops #n links to it, says so, and renumbers the rest", () => {
+  const p = plan([T("A"), T("B", { after: "#1" }), T("C", { after: "#1, #2, A" }), T("D", { after: "#3" })]);
+  const res = G.removeTaskReport(p, 0);
+  assert.deepEqual(res.plan.tasks.map((t) => t.name), ["B", "C", "D"]);
+  assert.deepEqual(links(res.plan), ["", "#1, A", "#2"]);
+  assert.deepEqual(res.dropped, [{ task: 0, token: "#1" }, { task: 1, token: "#1" }]);
+  assert.deepEqual(G.removeTask(p, 0), res.plan);
+  assert.deepEqual(G.removeTaskReport(p, 9).dropped, []);
+});
+
+test("a link to a later row survives the removal of an earlier one", () => {
+  const p = plan([T("A"), T("B"), T("C", { after: "#2" })]);
+  const out = G.removeTask(p, 0);
+  assert.equal(G.resolveAfter(out, 1).deps[0], 0);
+  assert.equal(out.tasks[G.resolveAfter(out, 1).deps[0]].name, "B");
+});
+
+test("Insert below adds a task under a row, waiting for it, and renumbers links", () => {
+  const p = plan([T("A", { group: "Plan" }), T("B", { group: "Build", after: "#1" }), T("C", { after: "#2" })]);
+  const out = G.addTask(p, 1);
+  assert.deepEqual(out.tasks.map((t) => t.name), ["A", "", "B", "C"]);
+  assert.equal(out.tasks[1].group, "Plan");
+  assert.equal(out.tasks[1].after, "A");
+  assert.deepEqual(links(out).slice(2), ["#1", "#3"]);
+  assert.equal(G.addTask(p).tasks[3].after, "C");
+  assert.equal(G.addTask(p, 0).tasks[0].after, "");
+});
+
+test("relink leaves names and numbers that aren't rows alone", () => {
+  const p = plan([T("A", { after: "Design; 2027 plan, 42" }), T("B")]);
+  const out = G.relink(p, (k) => (k === 0 ? 1 : 0));
+  assert.equal(out.plan.tasks[0].after, "Design; 2027 plan, 42");
+  assert.deepEqual(out.dropped, []);
+});
+
+// --- Add to the plan --------------------------------------------------------------
+
+test("appendPlan adds imported tasks after the plan and moves their #n links", () => {
+  const p = plan([T("A", { start: "2027-01-04" }), T("B", { after: "#1" })]);
+  const extra = G.importPlan("Task,Depends on\nX,\nY,#1").plan;
+  const res = G.appendPlan(p, extra);
+  assert.equal(res.added, 2);
+  assert.deepEqual(res.plan.tasks.map((t) => [t.name, t.after]), [["A", ""], ["B", "#1"], ["X", ""], ["Y", "#3"]]);
+});
+
+test("appendPlan replaces a plan with nothing in it and stops at the limit", () => {
+  const empty = G.appendPlan({ name: "Mine", tasks: [G.blankTask()] }, plan([T("X", { after: "#1" })]));
+  assert.equal(empty.plan.name, "Mine");
+  assert.deepEqual(empty.plan.tasks.map((t) => t.name), ["X"]);
+  const full = { tasks: Array.from({ length: G.MAX_TASKS - 1 }, (_, i) => T(`T${i}`)) };
+  const res = G.appendPlan(full, plan([T("X"), T("Y")]));
+  assert.equal(res.added, 1);
+  assert.equal(res.over, 1);
+  assert.equal(res.plan.tasks.length, G.MAX_TASKS);
+});
+
+// --- Checks link to the field -----------------------------------------------------
+
+test("fixField picks the field that fixes each check", () => {
+  const r = G.schedule(plan([
+    T("A", { start: "2027-01-04", after: "B" }), T("B", { start: "2027-01-04", after: "A" }),
+    T("C", { start: "2027-01-04", after: "Ghost" }), T("D", { start: "2027-01-04", days: null }),
+    T("", { start: "2027-01-04" }), T("E", { start: "2027-01-08", days: null, end: "2027-01-04" }),
+  ]));
+  const map = Object.fromEntries(r.issues.map((x) => [x.kind, G.fixField(x)]));
+  assert.deepEqual(map, { loop: "after", "end-before-start": "end", "unknown-dep": "after", "no-length": "days", "no-name": "name" });
+  assert.equal(G.fixField({ kind: "no-start" }), "start");
+  assert.equal(G.fixField({ kind: "self" }), "after");
+  assert.equal(G.fixField({ kind: "early-start" }), "start");
+  assert.equal(G.fixField({ kind: "nope" }), "name");
+  assert.equal(G.FIELD_NAME.after, "Depends on");
+});
+
+// --- Copy formatted and downloads -------------------------------------------------
+
+test("Copy formatted HTML: a bordered table with a header row, escaped, critical tasks in bold", () => {
+  const r = G.schedule({ name: "R&D <plan>", tasks: [T('Say "hi" <b>', { start: "2027-01-04", days: 2 }), T("Next", { days: 1, after: "#1" })] });
+  const html = G.toHTMLTable(r);
+  assert.match(html, /^<h2>R&amp;D &lt;plan&gt;<\/h2>\n<p>Starts Mon 4 Jan 2027 and ends Wed 6 Jan 2027: 3 working days\.<\/p>\n<table style="border-collapse:collapse">/);
+  assert.ok(!html.includes("<b>"));
+  assert.ok(html.includes("Say &quot;hi&quot; &lt;b&gt;"));
+  assert.equal((html.match(/<th /g) || []).length, G.COLUMNS.length);
+  assert.equal((html.match(/<tr>/g) || []).length, 3);
+  assert.equal((html.match(/<td /g) || []).length, G.COLUMNS.length * 2);
+  assert.match(html, /background:#eef2f7">Task<\/th>/);
+  assert.match(html, /font-weight:bold">Next<\/td>/);
+  assert.match(html, /<p><strong>Critical path:<\/strong> Say &quot;hi&quot; &lt;b&gt; → Next<\/p>\n$/);
+  assert.doesNotMatch(G.toHTMLTable(G.schedule(plan([]))), /<h2>|<p>/);
+});
+
+test("Copy formatted text: tab-separated rows for Excel, formulas guarded, no byte order mark", () => {
+  const tsv = G.toTSV(G.schedule(plan([T("=SUM(A1)", { start: "2027-01-04", days: 2, group: "a\tb" })])));
+  const lines = tsv.trim().split("\r\n");
+  assert.equal(lines[0], G.COLUMNS.join("\t"));
+  assert.deepEqual(lines[1].split("\t"), ["'=SUM(A1)", "a b", "2027-01-04", "2", "2027-01-05", "", "", "0", "Yes"]);
+  assert.ok(!tsv.startsWith("\uFEFF"));
+});
+
+test("the CSV download starts with a byte order mark; the box doesn't", () => {
+  const r = G.schedule({ name: "Café move", tasks: [T("A", { start: "2027-01-04" })] });
+  const f = G.exportFile(r, "csv");
+  assert.equal(f.text, `\uFEFF${G.toCSV(r)}`);
+  assert.equal(f.type, "text/csv;charset=utf-8");
+  assert.equal(f.name, "caf-move.csv");
+  assert.equal(G.toCSV(r).charCodeAt(0), "T".charCodeAt(0));
+  const md = G.exportFile(G.schedule(plan([])), "md");
+  assert.equal(md.name, "gantt-chart.md");
+  assert.equal(md.type, "text/markdown;charset=utf-8");
+});
+
+// --- Samples dated from today -----------------------------------------------------
+
+test("samples start on the Monday three weeks before today, so the today line shows", () => {
+  for (const day of ["2027-01-25", "2027-01-31", "2026-12-10", "2030-06-12"]) {
+    const today = G.parseDate(day);
+    const start = G.sampleStart(today);
+    assert.equal(G.weekday(start), 1, day);
+    assert.ok(today - start >= 21 && today - start < 28, day);
+    for (const s of SAMPLES) {
+      const r = G.schedule(G.samplePlan(s, today));
+      assert.equal(r.projectStart, start, `${s.id} ${day}`);
+      assert.ok(G.layout(r, { today }).items.some((x) => x.text === "Today"), `${s.id} ${day}`);
+      assert.equal(r.counted, s.plan.tasks.length);
+    }
+  }
+  assert.equal(G.weekday(G.sampleStart()), 1);
+  assert.ok(SAMPLES.every((s) => s.plan.tasks.every((t) => !t.start)));
+});
+
+test("a sample's weekend start and pushed task don't depend on the day it's opened", () => {
+  for (const day of ["2027-01-25", "2026-12-10", "2028-02-29"]) {
+    const r = G.schedule(G.samplePlan(SAMPLES[0], G.parseDate(day)));
+    assert.deepEqual(kinds(r).sort(), ["early-start", "weekend-start"], day);
+    assert.equal(r.totalDays, 42, day);
+  }
 });

@@ -70,6 +70,7 @@
 <main class="wrap">
   <div class="state-note" id="state-note" role="status">
     <p id="state-note-text">This is an example, so you can see how it works. Start over to clear it and use your own.</p>
+    <button type="button" id="state-note-back" hidden>Back to my work</button>
     <button type="button" id="state-note-reset">Start over</button>
   </div>
 
@@ -79,6 +80,7 @@
       <option value="">Try a sample…</option>
     </select>
     <button type="button" id="start-over">Start over</button>
+    <button type="button" id="undo" disabled>Undo</button>
   </div>
 
   <p id="status" class="status" aria-live="polite"></p>
@@ -111,7 +113,7 @@
       </select>
       <p id="band-line" class="band-line"></p>
     </div>
-    <p class="hint">Each square shows how many risks have that likelihood and impact. The filter also applies to the ranked list and the exports.</p>
+    <p class="hint">Each square shows how many risks have that likelihood and impact. The filter also applies to the ranked list. The export has its own choice of risks.</p>
     <div class="map-layout">
       <div id="heatmap" class="heatmap"></div>
       <div class="table-wrap">
@@ -122,7 +124,7 @@
 
   <section class="block" aria-labelledby="ranked-title">
     <h2 id="ranked-title"><span class="step">3</span> Ranked list</h2>
-    <p class="hint">Highest score first. Ties go to the bigger impact, then the earlier due date.</p>
+    <p class="hint">Highest score first. Ties go to the bigger impact, then the earlier due date. A printout also shows each risk's cause.</p>
     <div id="ranked"></div>
   </section>
 
@@ -140,10 +142,19 @@
         <option value="csv">CSV for Excel</option>
         <option value="md">Markdown</option>
       </select>
+      <label for="include">Include</label>
+      <select id="include" aria-describedby="include-note">
+        <option value="all">All risks</option>
+        <option value="open">Open risks</option>
+        <option value="closed">Closed risks</option>
+      </select>
       <button type="button" id="copy">Copy</button>
+      <button type="button" id="copy-formatted">Copy formatted</button>
       <button type="button" id="download">Download</button>
       <button type="button" id="print">Print</button>
     </div>
+    <p class="hint" id="include-note" aria-live="polite"></p>
+    <p class="hint">Copy formatted keeps the table, with its borders and band colours, when you paste into Word, Outlook, Confluence, Jira, Teams or Excel.</p>
     <label for="export" class="visually-hidden">Export preview</label>
     <textarea id="export" class="export" readonly spellcheck="false"></textarea>
   </section>
@@ -155,7 +166,7 @@
       <li><strong>Likelihood and impact:</strong> each rated 1 to 5. Their product is the score, from 1 to 25.</li>
       <li><strong>Bands:</strong> 1–4 low, 5–9 medium, 10–16 high, 20–25 critical. No product of two numbers from 1 to 5 falls between 16 and 20.</li>
       <li><strong>Responses:</strong> avoid (change the plan so it can't happen), reduce (make it less likely or less harmful), transfer (pass it to someone else, such as an insurer or supplier), or accept (live with it).</li>
-      <li><strong>Overdue</strong> means an open risk's action is past its due date, compared with today's date on this computer.</li>
+      <li><strong>Overdue</strong> means an open risk's action is past its due date, compared with today's date on this computer. The samples' due dates are set from today's date, so they always show a mix of overdue and upcoming actions.</li>
     </ul>
     <p>
       A register pairs well with a <a href="https://avinashba.com/glossary/gap-analysis/">gap analysis</a>, which finds what's missing, and with

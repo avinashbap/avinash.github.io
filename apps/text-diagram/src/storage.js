@@ -13,6 +13,9 @@
  *   Removes saved data it can't use. Never throws.
  * writeWork(storage, text) -> boolean
  *   false when storage is missing, full or blocked. Never throws.
+ * backupWork(storage) -> the saved text that was copied, or null
+ *   Copies saved work that isn't blank to BACKUP_KEY, just before an example
+ *   or a shared diagram becomes the saved work. Never throws.
  * addressHasState(hash, sampleIds) -> boolean
  *   true for a known #sample=<id> or a share link (#t=... or #z=...).
  * startPlan(hash, storage, sampleIds) -> what to show when the page opens:
@@ -32,6 +35,7 @@
   "use strict";
 
   const STORAGE_KEY = "avinashba.text-diagram.v1";
+  const BACKUP_KEY = `${STORAGE_KEY}.backup`;
   const VERSION = 1;
   const DEFAULT_SAMPLE = "online-order";
 
@@ -75,6 +79,20 @@
     }
   }
 
+  // The first edit to an example replaces the saved work, so the work saved
+  // before is copied aside first. Undo brings it back while the tab is open;
+  // the copy is there for anything beyond that.
+  function backupWork(storage) {
+    const work = readWork(storage);
+    if (!work || !work.text.trim()) return null;
+    try {
+      storage.setItem(BACKUP_KEY, serializeWork(work.text));
+    } catch (e) {
+      // Full or blocked: Undo still has the text while the tab is open.
+    }
+    return work.text;
+  }
+
   function forgetWork(storage) {
     try {
       if (storage) storage.removeItem(STORAGE_KEY);
@@ -108,5 +126,5 @@
     return { from: "example", sample: DEFAULT_SAMPLE, note: "example" };
   }
 
-  return { STORAGE_KEY, DEFAULT_SAMPLE, serializeWork, parseWork, readWork, writeWork, addressHasState, startPlan };
+  return { STORAGE_KEY, BACKUP_KEY, DEFAULT_SAMPLE, serializeWork, parseWork, readWork, writeWork, backupWork, addressHasState, startPlan };
 });

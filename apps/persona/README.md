@@ -6,11 +6,13 @@ A persona is a short, made-up profile of a kind of user, built from research. An
 
 - **A name**, and no two personas with the same name.
 - **Based on**: the research the persona comes from. Without it, it's a guess.
-- **Goals that are outcomes.** “Wants a dashboard” or “an app to rebook” names a thing to build, not what the person wants to achieve.
+- **Goals that are outcomes.** “Wants a dashboard” or “an app to rebook” names a thing to build, not what the person wants to achieve. Only feature-shaped wording counts, so ordinary goals such as “Send the board report on time” pass.
 - **Frustrations with no matching goal**: a frustration that shares no word with any goal or gain.
 - **Empty quadrants** in the empathy map, and missing pains, gains or quote.
 - **Persona cards** with initials instead of photos, and a four-quadrant empathy map for each.
-- **Exports** you can copy or download: Markdown and CSV (one row per item). Print gives one persona per page.
+- **Exports** you can copy or download: Markdown and CSV (one row per item, UTF-8 for Excel). **Copy formatted** puts headings, lists and a table on the clipboard for Word, Outlook, Confluence, Jira or Teams. Print gives one persona per page.
+- **Go to** on each check takes you to the field at fault, and selects the line for a goal or frustration.
+- **Undo** brings back anything a button threw away: Start over, removing a persona, loading a sample.
 
 ## Your data never leaves your computer
 
@@ -27,7 +29,7 @@ Persona and Empathy Map Maker is one static web page with no server behind it. Y
 - Offline: download the repository (Code, then Download ZIP) and open `apps/persona/index.html`.
 - The first time you open it, it shows the `shopper-and-manager` sample as a worked example. Press Start over to clear it and make your own.
 - After that, it opens with the personas you were working on, saved in this browser under the key `avinashba.persona.v1`.
-- Link straight to a sample with `#sample=<id>`, for example `index.html#sample=clinic-receptionist`. A sample link wins over saved work and leaves it alone until you change the sample. The ids are `shopper-and-manager` and `clinic-receptionist`, defined in [`src/samples.js`](src/samples.js).
+- Link straight to a sample with `#sample=<id>`, for example `index.html#sample=clinic-receptionist`. A sample link wins over saved work and leaves it alone: Back to my work returns to it, and when you change the sample your earlier work is kept in a backup (`avinashba.persona.v1.backup`) and on the Undo list. The ids are `shopper-and-manager` and `clinic-receptionist`, defined in [`src/samples.js`](src/samples.js).
 
 ## Develop
 

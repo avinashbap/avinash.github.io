@@ -57,7 +57,7 @@
     <ol class="how-to" aria-label="How to use it">
       <li><strong>Load two exports.</strong> Paste or open the old system's export under Before and the new one under After.</li>
       <li><strong>Match rows and columns.</strong> Check the key under Columns and key, and choose what counts as the same.</li>
-      <li><strong>Read the results.</strong> Filter the differences by kind or column, and export them as CSV.</li>
+      <li><strong>Read the results.</strong> Filter the differences by kind or column, export them as CSV, or copy a summary for your report.</li>
     </ol>
     <p class="privacy" id="privacy">
       <strong>Your data stays on your computer.</strong>
@@ -83,6 +83,7 @@
         </select>
         <button type="button" id="swap">Swap Before and After</button>
         <button type="button" id="start-over">Start over</button>
+        <button type="button" id="undo" disabled>Undo</button>
       </div>
     </div>
 
@@ -94,7 +95,9 @@
           <label class="button" for="file-before">Open a file</label>
           <label for="delimiter-before" class="field-label">Delimiter</label>
           <select id="delimiter-before"></select>
+          <button type="button" id="clear-before" aria-label="Clear Before">Clear</button>
         </div>
+        <p class="side__tip">Excel file? Save it as CSV, or select the cells in Excel and paste them here.</p>
         <textarea id="text-before" spellcheck="false" autocomplete="off" autocapitalize="off" aria-describedby="status-before"
           placeholder="Paste CSV here, or drop a file. Text copied from a spreadsheet works too."></textarea>
         <div class="file-badge" id="badge-before" hidden>
@@ -112,7 +115,9 @@
           <label class="button" for="file-after">Open a file</label>
           <label for="delimiter-after" class="field-label">Delimiter</label>
           <select id="delimiter-after"></select>
+          <button type="button" id="clear-after" aria-label="Clear After">Clear</button>
         </div>
+        <p class="side__tip">Excel file? Save it as CSV, or select the cells in Excel and paste them here.</p>
         <textarea id="text-after" spellcheck="false" autocomplete="off" autocapitalize="off" aria-describedby="status-after"
           placeholder="Paste CSV here, or drop a file. Text copied from a spreadsheet works too."></textarea>
         <div class="file-badge" id="badge-after" hidden>
@@ -180,11 +185,16 @@
   </div>
   <p id="status" class="status status--main" aria-live="polite"></p>
   <p id="announce" class="visually-hidden" aria-live="polite"></p>
+  <p id="notice" class="notice" aria-live="polite"></p>
 
   <section id="results" class="results" aria-labelledby="results-title" tabindex="-1" hidden>
     <h2 id="results-title" class="step-title">3. Results</h2>
     <p id="verdict" class="verdict"></p>
     <dl id="counts" class="counts"></dl>
+    <div class="toolbar results-tools">
+      <button type="button" id="copy-summary">Copy summary</button>
+      <p class="small">For a sign-off or cutover report: the files, row counts, these totals, changes per column, the key and the rules. It pastes as tables into Word, Outlook, Confluence, Jira or Teams, and into columns in Excel.</p>
+    </div>
     <div id="notes"></div>
 
     <h3 class="section-title">Changes per column</h3>

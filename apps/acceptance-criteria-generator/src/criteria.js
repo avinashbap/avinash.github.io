@@ -17,10 +17,16 @@
  *   generate(story, rulesText)     the scenarios for a story and its rules
  *   boundaryValues(limit)          the values to test around a limit
  *   findVague(text)                vague words, with a suggestion for each
- *   vagueReport(work)              vague words in the story, rules and scenarios
+ *   vagueReport(work)              vague words in the story, rules and scenarios,
+ *                                  each with the field to fix
  *   checkSteps(steps)              problems with one scenario's steps
  *   featureName(story)             a title for the feature
+ *   article(word)                  "a" or "an" for how the word sounds
+ *   parseStoryText(text)           a pasted "As a …, I want … so that …" story, or null
+ *   ruleLineRanges(text), wordRange(text, word, from, to), badStepRange(steps)
+ *                                  offsets, for selecting what a check is about
  *   toMarkdown(work), toGherkin(work), toCSV(work)
+ *   toHTML(work), toPlainText(work) the two halves of "Copy formatted"
  *
  * Runs in the browser (window.AcGen) and in Node (require).
  */
@@ -104,7 +110,37 @@
   const TIME_UNITS = /^(days?|hours?|minutes?|seconds?|weeks?|months?|years?)$/i;
   const OUTCOME_START = /^(?:,\s*)?(?:then\s+)?(needs?|requires?|require|must|should|shall|gets?|get|are|is|will|can|cannot|can't|may|go|goes|trigger|triggers|show|shows|send|sends|be|become|becomes|qualif(?:y|ies)|have|has|need)\b/i;
   const HAPPENS = /\b(expires?|times? out|locks?|is locked|closes?|ends?|is cancelled|is canceled|is archived|is deleted)$/i;
-  const MODAL_TAIL = /\s+(must be|should be|has to be|have to be|needs to be|need to be|can be|cannot be|can't be|is|are|of|must have|should have|must contain|should contain|has|have|with|is limited to|are limited to|limited to|allows?|allowed)$/i;
+  // Words after the number that say when, not what happens: "2 days in advance".
+  const TAIL_START = /^(per|each|a|an|in|of|for|on|at|from|to|ahead|before|after|beforehand|early|earlier|prior|since|ago|later)\b/i;
+  // Words at the end of the subject that only join it to the number:
+  // "Refunds are allowed", "The new password must be", "Orders of".
+  const JOINING = new Set(["must", "should", "shall", "will", "would", "could", "can", "cannot", "can't", "may", "might",
+    "is", "are", "be", "been", "being", "has", "have", "had", "to", "need", "needs", "of", "with", "only", "still",
+    "also", "limited", "contain", "contains", "allow", "allows", "who", "that", "which"]);
+  const ALLOWED = /^(allowed|permitted)$/i;
+  const AUX = /\b(is|are|was|were|be|been|must|should|shall|can|cannot|can't|will|may|could|would)\b/i;
+  // Verbs a rule or story often starts with, and the word for "done":
+  // "Attach up to 5 files" -> "6 files are attached".
+  const VERBS = {
+    accept: "accepted", add: "added", apply: "applied", approve: "approved", assign: "assigned", attach: "attached",
+    audit: "audited", authorise: "authorised", authorize: "authorized", book: "booked", borrow: "borrowed",
+    buy: "bought", cancel: "cancelled", change: "changed", check: "checked", choose: "chosen", claim: "claimed",
+    collect: "collected", complete: "completed", confirm: "confirmed", create: "created", decline: "declined",
+    delete: "deleted", deliver: "delivered", download: "downloaded", edit: "edited", enrol: "enrolled",
+    enroll: "enrolled", enter: "entered", export: "exported", extend: "extended", import: "imported",
+    inspect: "inspected", invite: "invited", issue: "issued", join: "joined", make: "made", order: "ordered",
+    pay: "paid", pick: "picked", place: "placed", post: "posted", print: "printed", publish: "published",
+    raise: "raised", redeem: "redeemed", refund: "refunded", register: "registered", reject: "rejected",
+    remove: "removed", renew: "renewed", rent: "rented", request: "requested", reserve: "reserved", reset: "reset",
+    return: "returned", review: "reviewed", save: "saved", schedule: "scheduled", select: "selected", sell: "sold",
+    send: "sent", share: "shared", ship: "shipped", sign: "signed", spend: "spent", store: "stored",
+    submit: "submitted", transfer: "transferred", update: "updated", upload: "uploaded", validate: "validated",
+    verify: "verified", withdraw: "withdrawn",
+  };
+  const DONE = new Set(Object.values(VERBS));
+  // Verbs that make "Managers approve requests over 5 days" a rule about who
+  // has to act, not a limit on what can be entered.
+  const ACTOR_VERBS = /^(approve|review|check|verify|confirm|authori[sz]e|sign|inspect|audit|validate)$/i;
   const NUMBER_RE = new RegExp(
     `^(.*?)(${COMP_WORDS})\\s*([$£€])?\\s*(\\d[\\d,]*(?:\\.\\d+)?)\\s*(%|[A-Za-z]+)?(.*)$`,
     "i"
@@ -145,17 +181,96 @@
     let subject = clean(before).replace(/^(if|when|for|all|any|every)\s+/i, "").replace(/[,:]$/, "");
     let outcome = "";
     let happens = "";
+    let tail = "";
     rest = clean(rest).replace(/^,\s*/, "");
     if (OUTCOME_START.test(rest)) outcome = rest.replace(/^then\s+/i, "");
-    else if (rest && !/^(per|each|a|an|in|of|for|on|at|from|to)\b/i.test(rest) && /^\w/.test(rest)) outcome = rest;
-    const tail = outcome ? "" : rest;
+    else if (rest && !TAIL_START.test(rest) && /^\w/.test(rest)) outcome = rest;
+    else tail = rest;
     const h = subject.match(HAPPENS);
     if (h) {
       happens = h[1];
       subject = clean(subject.slice(0, h.index));
     }
-    subject = subject.replace(MODAL_TAIL, "");
-    return { subject, op, value, step, currency: currency || "", unit, outcome, happens, tail };
+    const read = readSubject(subject, outcome, happens);
+    if (read.allowedTail !== undefined) {
+      outcome = "";
+      tail = read.allowedTail;
+    }
+    return {
+      subject: read.subject, op, value, step, currency: currency || "", unit, outcome: read.outcome !== undefined ? read.outcome : outcome,
+      happens, tail, verb: read.verb || "", modal: read.modal || "", imperative: Boolean(read.imperative),
+      relative: read.relative || "", vague: Boolean(read.vague),
+    };
+  }
+
+  // Works out what a rule's subject is about. Strips the words that only join
+  // it to the number, one at a time ("Leave requests must be submitted" ->
+  // "Leave requests", submitted, must), and spots subjects that are really a
+  // sentence of their own ("Managers approve requests", "Attach").
+  function readSubject(text, outcome, happens) {
+    const out = {};
+    let subject = text;
+
+    // "Customers who spend" -> the customer spends $500.01
+    const rel = subject.match(/^(.+?)\s+(?:who|that|which)\s+([a-z]+)(?:\s+(.*))?$/i);
+    if (rel && !AUX.test(rel[2])) {
+      out.subject = rel[1];
+      out.relative = clean(`${rel[2]} ${rel[3] || ""}`);
+      return out;
+    }
+
+    for (;;) {
+      const m = subject.match(/^(.*\S)\s+(\S+)$|^(\S+)$/);
+      if (!m) break;
+      const word = (m[2] || m[3]).toLowerCase();
+      const before = m[1] || "";
+      if (ALLOWED.test(word) && !out.modal) {
+        out.modal = "allowed";
+      } else if (JOINING.has(word)) {
+        if (!out.modal && /^(can|may)$/.test(word)) out.modal = "can";
+        if (!out.modal && /^(cannot|can't)$/.test(word)) out.modal = "cannot";
+        if (!out.modal && /^(must|should|shall|has|have|need|needs|will)$/.test(word)) out.modal = "must";
+      } else if (!out.verb && !out.modal && before && /\b(be|been|is|are|get|gets)$/i.test(before) && (DONE.has(word) || /[a-z]{2,}ed$/.test(word))) {
+        out.verb = word;
+      } else break;
+      subject = before;
+    }
+    if (out.modal === "must" && !out.verb) delete out.modal;
+    out.subject = clean(subject);
+
+    // "Up to 5 files can be attached", "Up to 3 guests are allowed per room"
+    if (!out.subject && outcome) {
+      const can = outcome.match(/^can be ([a-z]+)$/i);
+      if (can) return Object.assign(out, { modal: "can", verb: can[1].toLowerCase(), outcome: "" });
+      const allowed = outcome.match(/^(?:is|are)\s+(?:allowed|permitted)\b\s*(.*)$/i);
+      if (allowed) return Object.assign(out, { modal: "allowed", allowedTail: clean(allowed[1]) });
+    }
+    if (happens || outcome || out.modal || out.verb) return out;
+
+    const words = out.subject.split(" ").filter(Boolean);
+    // "Attach up to 5 files": an instruction, not a thing to measure.
+    if (words.length === 1 && VERBS[words[0].toLowerCase()] && text === words[0]) {
+      return Object.assign(out, { subject: "", verb: VERBS[words[0].toLowerCase()], imperative: true });
+    }
+    // "Managers approve requests over 5 days": who has to act on what.
+    const w = words[0] && /^(the|a|an)$/i.test(words[0]) ? words.slice(1) : words;
+    if (w.length >= 3) {
+      const verb = w[1].toLowerCase();
+      const base = verb.replace(/s$/, "");
+      const plural = /s$/i.test(w[0]);
+      const agrees = plural ? Boolean(VERBS[verb]) : verb !== base && Boolean(VERBS[base]);
+      if (agrees) {
+        const object = w.slice(2).join(" ");
+        const actor = singular(w[0].toLowerCase());
+        const v = plural ? verb : base;
+        if (ACTOR_VERBS.test(v) && w.length <= 5 && !/\b(on|in|for|to|from|with|by|of|at)\b/i.test(object)) {
+          return Object.assign(out, { subject: object, outcome: `need ${article(actor)} ${actor} to ${v} it` });
+        }
+        return Object.assign(out, { subject: "", outcome: lowerFirst(out.subject), vague: true });
+      }
+    }
+    if (AUX.test(out.subject)) return Object.assign(out, { subject: "", outcome: lowerFirst(out.subject), vague: true });
+    return out;
   }
 
   // The values just inside and just outside a limit, and whether the rule
@@ -205,15 +320,60 @@
   function givenFor(limit, v) {
     const shown = formatValue(limit, v);
     const thing = thingName(limit.subject);
-    if (limit.happens && TIME_UNITS.test(limit.unit)) return `${shown} ${v === 1 ? "has" : "have"} passed`;
+    const time = TIME_UNITS.test(limit.unit);
+    const tail = limit.tail ? ` ${limit.tail}` : "";
+    const passed = () => {
+      const since = limit.tail.match(/^(?:of|from|after)\s+(.+)$/i);
+      return `${shown} ${v === 1 ? "has" : "have"} passed${since ? ` since ${since[1]}` : tail}`;
+    };
+    if (limit.happens && time) return `${shown} ${v === 1 ? "has" : "have"} passed`;
+    if (limit.vague) return limit.currency ? `the amount is ${shown}` : time ? passed() : `the value is ${shown}`;
+    if (limit.imperative) {
+      if (time) return `it is ${limit.verb} ${shown}${tail}`;
+      return `${shown} ${v === 1 || limit.currency || !limit.unit ? "is" : "are"} ${limit.verb}${tail}`;
+    }
+    if (limit.relative) return `${thing} ${thirdPerson(limit.relative)} ${shown}${tail}`;
+    if (time && (limit.verb || limit.modal)) {
+      // "the leave request is submitted 1 day in advance", or else
+      // "29 days have passed since delivery"
+      if (limit.verb && thing && limit.tail && !/^(of|from)\b/i.test(limit.tail) && !/^(can|cannot|allowed)$/.test(limit.modal)) {
+        return `${thing} is ${limit.verb} ${shown}${tail}`;
+      }
+      return passed();
+    }
     if (thing) {
       if (limit.currency) return `${thing} amount is ${shown}`;
-      if (limit.unit && !TIME_UNITS.test(limit.unit) && /^(characters?|chars?|letters?|digits?|words?)$/i.test(limit.unit)) return `${thing} is ${shown} long`;
-      if (limit.unit && !TIME_UNITS.test(limit.unit)) return `${thing} has ${shown}`;
-      if (limit.unit && TIME_UNITS.test(limit.unit)) return `${thing} is ${shown}`;
+      if (limit.unit && !time && /^(characters?|chars?|letters?|digits?|words?)$/i.test(limit.unit)) return `${thing} is ${shown} long`;
+      if (limit.unit && !time) return `${thing} has ${shown}${tail}`;
+      if (time) return `${thing} is ${shown} long`;
       return `${thing} is ${shown}`;
     }
-    return `there ${v === 1 ? "is" : "are"} ${shown}${limit.tail ? ` ${limit.tail}` : ""}`;
+    return `there ${v === 1 ? "is" : "are"} ${shown}${tail}`;
+  }
+
+  // "spend" -> "spends", "have 3 children" -> "has 3 children"
+  function thirdPerson(phrase) {
+    const [first, ...more] = phrase.split(" ");
+    let v = first.toLowerCase();
+    if (v === "have") v = "has";
+    else if (/[^s]s$/.test(v)) {
+      // already "spends", after a singular "A customer who spends"
+    } else if (/[^aeiou]y$/.test(v)) v = v.replace(/y$/, "ies");
+    else if (/(s|sh|ch|x|z|o)$/.test(v)) v = `${v}es`;
+    else v = `${v}s`;
+    return [v, ...more].join(" ");
+  }
+
+  // "a" or "an" for the sound of the word: "a user", "a unit", "a one-off",
+  // "a European", "an hour", "an HR manager", "an admin".
+  function article(word) {
+    const w = String(word || "").trim();
+    const acronym = w.match(/^([A-Z])[A-Z0-9]+\b/);
+    if (acronym) return /[AEFHILMNORSX]/.test(acronym[1]) ? "an" : "a";
+    const lower = w.toLowerCase();
+    if (/^(one\b|one-|once\b|uni|eu|ewe|u[bcdfgjklmnpqrstvwxz][aeiou])/.test(lower) && !/^un[aeiou]/.test(lower) || /^uni/.test(lower)) return "a";
+    if (/^(hour|honest|honou?r|heir)/.test(lower)) return "an";
+    return /^[aeiou]/.test(lower) ? "an" : "a";
   }
 
   // ---------------------------------------------------------------------------
@@ -268,12 +428,15 @@
     const action = actionOf(story);
     const benefit = benefitOf(story);
     const who = `the ${role}`;
-    const a = /^[aeiou]/i.test(role) ? "an" : "a";
+    const a = article(role);
     const rules = parseRules(rulesText);
     const out = [];
     const add = (title, kind, given, when, then) => out.push({ title, kind, steps: lines(given, when, then) });
+    const accepted = (noun) => `${noun && noun !== "the value" ? noun : "it"} is accepted and no error message is shown`;
 
-    const happyThen = [`${who} can ${action}`];
+    // "place an order" -> "the order is placed", something anyone can check.
+    const done = doneLine(action);
+    const happyThen = done ? [done, "a confirmation is shown"] : [`${who} can ${action}`];
     if (benefit) happyThen.push(`the goal is met: ${benefit}`);
     add(`${cap(action)} with valid details`, "happy", [`${a} ${role}`, "every rule below is met"], [`${who} tries to ${action}`], happyThen);
 
@@ -290,23 +453,34 @@
         const good = r.past ? "tomorrow" : "yesterday";
         const result = r.isError ? "an error message explains the date isn't allowed" : cap(r.outcome || "the rule applies");
         add(`${cap(r.field)} is ${r.past ? "in the past" : "in the future"}`, r.isError ? "negative" : "rule", [`${a} ${role}`, `${r.field} is ${bad}`], [`${who} tries to ${action}`], r.isError ? [result, "nothing is saved"] : [result]);
-        add(`${cap(r.field)} is ${good}`, "rule", [`${a} ${role}`, `${r.field} is ${good}`], [`${who} tries to ${action}`], [r.isError ? "it is accepted" : "the rule does not apply"]);
+        add(`${cap(r.field)} is ${good}`, "rule", [`${a} ${role}`, `${r.field} is ${good}`], [`${who} tries to ${action}`], [r.isError ? accepted(r.field) : "the rule does not apply"]);
         add(`${cap(r.field)} is today`, "question", [`${a} ${role}`, `${r.field} is today`], [`${who} tries to ${action}`], ["confirm with the team whether today is allowed"]);
       } else if (r.type === "limit") {
         const l = r.limit;
         const noun = thingName(l.subject) || "the value";
+        // What the Then lines talk about: "the refund", "the files", or "it"
+        const thing = thingName(l.subject);
+        const counted = l.unit && !l.currency && !TIME_UNITS.test(l.unit) && !/^(%|percent)$/i.test(l.unit);
         for (const b of boundaryValues(l)) {
           const shown = formatValue(l, b.value);
+          const [named, is] = thing ? [thing, "is"] : !counted ? ["it", "is"] : b.value === 1 ? [`the ${singular(l.unit)}`, "is"] : [`the ${plural(l.unit)}`, "are"];
           let then;
-          if (l.happens) then = b.applies ? [`${noun} ${l.happens.replace(/^(expire|lock|close|end)$/i, "$1s")}`] : [`${noun} still works`];
-          else if (l.outcome) then = b.applies ? (r.isError ? [lowerFirst(l.outcome), "nothing is saved"] : [resultLine(noun, l.outcome)]) : [r.isError ? "it is accepted" : `this rule does not apply (no “${l.outcome}”)`];
-          else then = b.applies ? ["it is accepted"] : ["an error message explains the limit", "nothing is saved"];
-          const kind = b.atLimit ? "boundary" : b.applies ? "rule" : (l.outcome || l.happens) && !r.isError ? "rule" : "negative";
-          add(`${thingName(l.subject) ? `${cap(noun.replace(/^the /, ""))} at ${shown}` : `${shown}${l.tail ? ` ${l.tail}` : ""}`}${b.atLimit ? " (the limit)" : b.value < l.value ? " (just under)" : " (just over)"}`, kind, [givenFor(l, b.value)], [`${who} tries to ${action}`], then);
+          if (l.happens) then = b.applies ? [`${noun} ${l.happens.replace(/^(expire|lock|close|end)$/i, "$1s")}`] : [`${noun} can still be used`];
+          else if (l.outcome) then = b.applies ? (r.isError ? [lowerFirst(l.outcome), "nothing is saved"] : [resultLine(noun, l.outcome)]) : [r.isError ? accepted(noun) : notResultLine(noun, l.outcome)];
+          else if (l.modal === "allowed") then = [`${named} ${is} ${b.applies ? "" : "not "}allowed`];
+          else if (l.modal === "can" && l.verb) then = [`${named} ${b.applies ? "can" : "cannot"} be ${l.verb}`];
+          else if (l.modal === "cannot" && l.verb) then = [`${named} ${b.applies ? "cannot" : "can"} be ${l.verb}`];
+          else if (l.verb) then = b.applies ? [`${named} ${is} ${l.verb} and no error message is shown`] : ["an error message explains the limit", `${named} ${is} not ${l.verb}`];
+          else then = b.applies ? [accepted(noun)] : ["an error message explains the limit", "nothing is saved"];
+          // For "cannot be returned after 30 days" the side where the rule
+          // applies is the one that's refused.
+          const refused = l.modal === "cannot" ? b.applies : !b.applies;
+          const kind = b.atLimit ? "boundary" : !refused ? "rule" : (l.outcome || l.happens) && !r.isError ? "rule" : "negative";
+          add(`${limitTitle(l, shown)}${b.atLimit ? " (the limit)" : b.value < l.value ? " (just under)" : " (just over)"}`, kind, [givenFor(l, b.value)], [`${who} tries to ${action}`], then);
         }
       } else if (r.type === "condition") {
         add(cap(r.text), r.isError ? "negative" : "rule", [`${a} ${role}`, lowerFirst(r.condition)], [`${who} tries to ${action}`], r.isError ? [lowerFirst(r.outcome), "nothing is saved"] : [lowerFirst(r.outcome)]);
-        add(`Not: ${lowerFirst(r.condition)}`, "rule", [`${a} ${role}`, `it is not true that ${lowerFirst(r.condition)}`], [`${who} tries to ${action}`], [r.isError ? "it is accepted" : `this rule does not apply (no “${lowerFirst(r.outcome)}”)`]);
+        add(`Not: ${lowerFirst(r.condition)}`, "rule", [`${a} ${role}`, `it is not true that ${lowerFirst(r.condition)}`], [`${who} tries to ${action}`], [r.isError ? accepted("") : notOutcome(r.outcome)]);
       } else {
         add(cap(r.text), r.isError ? "negative" : "rule", [`${a} ${role}`, "a case this rule covers"], [`${who} tries to ${action}`], [`the result follows the rule: ${lowerFirst(r.text)}`]);
       }
@@ -314,8 +488,38 @@
 
     if (!hasRequired) add("Required details are missing", "edge", [`${a} ${role}`, "a required detail is left empty"], [`${who} tries to ${action}`], ["an error message says what is missing", "nothing is saved"]);
     add("Details are not valid", "edge", [`${a} ${role}`, "a detail has the wrong format, such as letters in a number field"], [`${who} tries to ${action}`], ["an error message says what to fix", "what was entered is kept, so it can be corrected"]);
-    add("Sent twice by mistake", "edge", [`${a} ${role}`, `${who} has just tried to ${action}`], [`${who} tries again straight away, for example with a double click`], ["it happens only once"]);
+    add("Sent twice by mistake", "edge", [`${a} ${role}`, `${who} has just tried to ${action}`], [`${who} tries again straight away, for example with a double click`], ["it is saved only once and no duplicate is created"]);
     return out;
+  }
+
+  // "place an order" -> "the order is placed"; "" when the verb isn't one
+  // that leaves something to check, such as "see their orders".
+  function doneLine(action) {
+    const m = String(action || "").match(/^([a-z]+)\s+(.+)$/i);
+    if (!m || !VERBS[m[1].toLowerCase()]) return "";
+    let object = m[2].trim();
+    if (/\d|\b(and|or)\b/i.test(object) || /^(for|to|in|on|at|with|from|up|out|off|back|down|into|onto|by|about|over)\b/i.test(object) || object.split(" ").length > 6) return "";
+    object = /^(their|his|her|its|our|your)\b/i.test(object) ? object : `the ${object.replace(/^(an?|the|some)\s+/i, "")}`;
+    const head = object.split(" ").pop();
+    const plural = /[^su]s$/i.test(head) && !/(ss|us|is)$/i.test(head);
+    return `${object} ${plural ? "are" : "is"} ${VERBS[m[1].toLowerCase()]}`;
+  }
+
+  // A title for one limit test, without the "(just under)" part.
+  function limitTitle(l, shown) {
+    const thing = thingName(l.subject);
+    const time = TIME_UNITS.test(l.unit);
+    const tail = l.tail ? ` ${l.tail}` : "";
+    if (l.vague) return shown;
+    if (l.imperative) {
+      const verb = Object.keys(VERBS).find((k) => VERBS[k] === l.verb) || "";
+      return cap(`${verb} ${shown}${tail}`.trim());
+    }
+    if (!thing) return `${shown}${tail}`;
+    const name = cap(thing.replace(/^the /, ""));
+    if (time && (l.verb || l.modal)) return l.verb && l.tail && !/^(of|from)\b/i.test(l.tail) ? `${name} ${l.verb} ${shown}${tail}` : `${name} after ${shown}`;
+    if (time && !l.happens) return `${name} of ${shown}`;
+    return `${name} at ${shown}`;
   }
 
   // "the order" + "need approval" -> "the order needs approval"
@@ -325,6 +529,47 @@
     if (!m) return /^(is|are|will|can|must|should|may|cannot|can't|needs|requires|gets|qualifies|goes|triggers|becomes|has)\b/i.test(o) ? `${noun} ${o}` : o;
     const verb = { qualify: "qualifies", go: "goes", have: "has" }[m[1].toLowerCase()] || `${m[1].toLowerCase()}s`;
     return `${noun} ${verb}${m[2]}`;
+  }
+
+  // The other side of a rule: "the order" + "need approval" -> "the order
+  // does not need approval". Falls back to naming the rule when the outcome
+  // doesn't start with a verb we can turn round.
+  function notResultLine(noun, outcome) {
+    const o = lowerFirst(outcome);
+    const turned = negateVerb(o);
+    return turned ? `${noun} ${turned}` : `this rule does not apply (no “${o}”)`;
+  }
+
+  // The same for a whole outcome: "they get free shipping" -> "they do not
+  // get free shipping", "a fee is charged" -> "a fee is not charged".
+  function notOutcome(outcome) {
+    const o = lowerFirst(outcome);
+    const words = o.split(" ");
+    // The subject is a pronoun, or "the"/"a" and one or two more words.
+    const sizes = /^(they|we|you|it|he|she|i)$/i.test(words[0]) ? [1] : /^(the|a|an|their|his|her|its|our|your)$/i.test(words[0]) ? [2, 3] : [];
+    for (const n of sizes) {
+      const subject = words.slice(0, n).join(" ");
+      const head = words[n - 1];
+      const plural = /^(they|we|you|i)$/i.test(head) || (/[^s]s$/i.test(head) && !/(ss|us|is)$/i.test(head));
+      const turned = words.length > n && negateVerb(words.slice(n).join(" "), plural);
+      if (turned) return `${subject} ${turned}`;
+    }
+    return `this rule does not apply (no “${o}”)`;
+  }
+
+  // "needs approval" or "need approval" -> "does not need approval";
+  // "is charged" -> "is not charged"; "" when the verb isn't one of these.
+  function negateVerb(text, plural) {
+    const BASE = { needs: "need", requires: "require", gets: "get", qualifies: "qualify", goes: "go", triggers: "trigger", becomes: "become", has: "have", receives: "receive", pays: "pay" };
+    let m = text.match(/^(needs?|requires?|gets?|qualif(?:y|ies)|go(?:es)?|triggers?|becomes?|has|have|receives?|pays?)\b(.*)$/i);
+    if (m) {
+      const verb = m[1].toLowerCase();
+      return `${plural ? "do" : "does"} not ${BASE[verb] || verb}${m[2]}`;
+    }
+    m = text.match(/^(is|are|will|should|may|must)\s+(?!not\b)(.+)$/i);
+    if (m) return `${m[1].toLowerCase()} not ${m[2]}`;
+    m = text.match(/^can\s+(?!not\b)(.+)$/i);
+    return m ? `cannot ${m[1]}` : "";
   }
 
   function lines(given, when, then) {
@@ -394,16 +639,84 @@
     return found;
   }
 
+  // Each entry has a target, the field to fix:
+  //   { story: "asA" | "iWant" | "soThat" }, { rule: index }, or
+  //   { scenario: index, part: "title" | "steps" }
   function vagueReport(work) {
     const w = normalize(work);
     const report = [];
-    const push = (where, text) => {
-      for (const v of findVague(text)) report.push({ where, word: v.word, suggestion: v.suggestion });
+    const push = (where, parts) => {
+      const seen = new Set();
+      for (const [text, target] of parts) {
+        for (const v of findVague(text)) {
+          if (seen.has(v.word)) continue;
+          seen.add(v.word);
+          report.push({ where, word: v.word, suggestion: v.suggestion, target });
+        }
+      }
     };
-    push("the story", [w.story.asA, w.story.iWant, w.story.soThat].join(" \n "));
-    parseRules(w.rules).forEach((r, i) => push(`rule ${i + 1}`, r));
-    w.scenarios.forEach((s, i) => push(`scenario ${i + 1}`, `${s.title}\n${s.steps}`));
+    push("the story", ["asA", "iWant", "soThat"].map((k) => [w.story[k], { story: k }]));
+    parseRules(w.rules).forEach((r, i) => push(`rule ${i + 1}`, [[r, { rule: i }]]));
+    w.scenarios.forEach((s, i) => push(`scenario ${i + 1}`, [[s.title, { scenario: i, part: "title" }], [s.steps, { scenario: i, part: "steps" }]]));
     return report;
+  }
+
+  // Where each rule's line is in the rules box, as { start, end } offsets, in
+  // the same order as parseRules, so "rule 3" can be selected.
+  function ruleLineRanges(text) {
+    const s = String(text || "");
+    const out = [];
+    let start = 0;
+    for (const line of s.split("\n")) {
+      if (parseRules(line).length) out.push({ start, end: start + line.replace(/\r$/, "").length });
+      start += line.length + 1;
+    }
+    return out;
+  }
+
+  // Where a vague word is in some text, between from and to, or null.
+  function wordRange(text, word, from, to) {
+    const s = String(text || "");
+    const a = from || 0;
+    const part = s.slice(a, to === undefined ? s.length : to);
+    const re = new RegExp(`(^|[^A-Za-z-])(${String(word).replace(/[-]/g, "\\-").replace(/ /g, "\\s+")})(?![A-Za-z-])`, "i");
+    const m = part.match(re);
+    return m ? { start: a + m.index + m[1].length, end: a + m.index + m[1].length + m[2].length } : null;
+  }
+
+  // The first line of a scenario's steps that doesn't start with Given, When,
+  // Then, And or But, as { start, end } offsets, or null.
+  function badStepRange(steps) {
+    const s = String(steps || "");
+    let start = 0;
+    for (const line of s.split("\n")) {
+      const t = line.trim();
+      const first = (t.match(/^(\w+)/) || [, ""])[1].toLowerCase();
+      if (t && !KEYWORDS.some((k) => k.toLowerCase() === first)) return { start: start + line.indexOf(t), end: start + line.indexOf(t) + t.length };
+      start += line.length + 1;
+    }
+    return null;
+  }
+
+  // ---------------------------------------------------------------------------
+  // A whole story pasted into one field
+
+  const STORY_RE = /^(?:[A-Z][A-Z0-9]+-\d+\s*[:.\-–—]?\s*)?(?:(?:user\s+)?story\s*[:.\-–—]\s*)?as\s+(?:an?\s+|the\s+)?(.+?),?\s+I\s+(?:want|need|would like|wish)\s+(.+?)(?:,?\s+so\s+(?:that\s+)?(.+?))?\s*[.!]?$/i;
+
+  // "As a customer, I want to … so that …" -> { asA, iWant, soThat, rest },
+  // or null when the text isn't shaped like a story. The story is the first
+  // paragraph; any lines after it (criteria, notes) come back in rest.
+  function parseStoryText(text) {
+    const lines = String(text || "").replace(/\r\n?/g, "\n").trim().split("\n");
+    let end = 1;
+    while (end < lines.length && lines[end].trim() && !/^\s*(?:[-*•]|\d+[.)]|given\b|acceptance criteria\b|rules\b|notes\b)/i.test(lines[end])) end++;
+    const m = clean(lines.slice(0, end).join(" ")).match(STORY_RE);
+    if (!m) return null;
+    const want = clean(m[2]).replace(/[,.;]+$/, "");
+    const rest = lines.slice(end).map((l) => l.trim())
+      .filter((l) => l && !/^(?:acceptance criteria|business rules|rules|notes)\s*:?$/i.test(l))
+      .join("\n");
+    return { asA: clean(m[1]), iWant: want, soThat: clean(m[3] || "").replace(/[.!]+$/, ""), rest };
   }
 
   // ---------------------------------------------------------------------------
@@ -438,7 +751,7 @@
   }
 
   function withArticle(role) {
-    return /^(an?|the)\s/i.test(role) ? role : `${/^[aeiou]/i.test(role) ? "an" : "a"} ${role}`;
+    return /^(an?|the)\s/i.test(role) ? role : `${article(role)} ${role}`;
   }
 
   function stepLines(steps) {
@@ -496,6 +809,45 @@
     return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   }
 
+  // For "Copy formatted": a small HTML fragment that pastes into Word,
+  // Outlook, Confluence, Jira or Teams as headings and lists with bold
+  // Given/When/Then. Every piece of text is escaped, so nothing typed can
+  // become markup.
+  function toHTML(work) {
+    const w = normalize(work);
+    const out = [`<h2>${escapeHtml(featureName(w.story))}</h2>`];
+    const sl = storyLines(w.story);
+    if (sl.length) out.push(`<p>${sl.map(escapeHtml).join("<br>")}</p>`);
+    out.push("<h3>Acceptance criteria</h3>");
+    w.scenarios.forEach((s, i) => {
+      out.push(`<h4>AC-${i + 1}: ${escapeHtml(s.title || "Untitled scenario")}</h4>`, "<ul>");
+      for (const l of stepLines(s.steps)) {
+        const m = l.match(/^(\w+)\s+(.*)$/);
+        const kw = m && cap(m[1].toLowerCase());
+        out.push(m && KEYWORDS.includes(kw) ? `<li><strong>${kw}</strong> ${escapeHtml(m[2])}</li>` : `<li>${escapeHtml(l)}</li>`);
+      }
+      out.push("</ul>");
+    });
+    return out.join("\n");
+  }
+
+  // The plain text that goes with it, for places that can't take formatting.
+  function toPlainText(work) {
+    const w = normalize(work);
+    const out = [featureName(w.story)];
+    const sl = storyLines(w.story);
+    if (sl.length) out.push("", ...sl);
+    out.push("", "Acceptance criteria");
+    w.scenarios.forEach((s, i) => {
+      out.push("", `AC-${i + 1}: ${s.title || "Untitled scenario"}`, ...stepLines(s.steps));
+    });
+    return `${out.join("\n")}\n`;
+  }
+
+  function escapeHtml(s) {
+    return String(s === null || s === undefined ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  }
+
   // ---------------------------------------------------------------------------
 
   function cap(s) {
@@ -517,5 +869,6 @@
     blankWork, normalize, parseRules, roleOf, actionOf, featureName,
     readNumberRule, readRule, boundaryValues, formatValue, generate,
     findVague, vagueReport, checkSteps, toMarkdown, toGherkin, toCSV, csvCell,
+    article, parseStoryText, ruleLineRanges, wordRange, badStepRange, toHTML, toPlainText, escapeHtml,
   };
 });

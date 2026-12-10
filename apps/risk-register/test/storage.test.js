@@ -88,3 +88,31 @@ test("after Start over the blank chart is saved and reopens empty", () => {
   assert.equal(R.isBlankWork(R.loadWork(s)), true);
   assert.equal(R.startingPoint("", s, SAMPLES, "system-migration").from, "empty");
 });
+
+test("a sample never writes to storage by itself", () => {
+  const s = memoryStorage();
+  R.saveWork(s, mine());
+  const before = new Map(s.data);
+  assert.equal(R.startingPoint("#sample=office-move", s, SAMPLES, "system-migration", "2026-12-10").from, "link");
+  R.sampleRegister(SAMPLES[0], "2026-12-10");
+  assert.deepEqual(s.data, before);
+});
+
+test("startingPoint gives samples due dates from today", () => {
+  const start = R.startingPoint("", memoryStorage(), SAMPLES, "system-migration", "2027-06-01");
+  assert.equal(start.register.risks[0].due, "2027-05-07");
+});
+
+test("savedWork and backupWork keep only non-blank saved work", () => {
+  const s = memoryStorage();
+  assert.equal(R.BACKUP_KEY, "avinashba.risk-register.v1.backup");
+  assert.equal(R.savedWork(s), null);
+  assert.equal(R.backupWork(s), null);
+  R.saveWork(s, R.blankRegister());
+  assert.equal(R.backupWork(s), null);
+  assert.equal(s.data.has(R.BACKUP_KEY), false);
+  R.saveWork(s, mine());
+  assert.deepEqual(R.backupWork(s), mine());
+  assert.deepEqual(R.parseWork(s.data.get(R.BACKUP_KEY)), mine());
+  assert.equal(R.backupWork(blockedStorage()), null);
+});

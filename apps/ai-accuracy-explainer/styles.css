@@ -459,6 +459,21 @@ tfoot th { border-bottom: none; font-weight: 700; }
 
 .explorer-text p { margin: 0.25rem 0; }
 
+/* Copy buttons sit side by side. */
+.copy-tools { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+
+/* "Go to the count" and the like: small buttons inside a message that take
+   you to the box it is about. */
+.go-to {
+  padding: 0.1rem 0.5rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--link);
+  vertical-align: baseline;
+}
+
+.print-only { display: none; }
+
 /* Acceptance criterion */
 
 .criterion {
@@ -513,6 +528,26 @@ tfoot th { border-bottom: none; font-weight: 700; }
   .bar { grid-template-columns: 1fr 4.5rem; }
   .bar__label { grid-column: 1 / -1; }
   .slider__row output { min-width: 5.5rem; }
+}
+
+/* Printing gives a clean handout: the results only, without the boxes,
+   the sliders, the buttons or the site around them. */
+@media print {
+  .site-bar, .skip-link, .lede, .how-to, .privacy, .top-tools, .state-note, .steps, .status--main,
+  .copy-tools, #copy-criterion, .output .field-row, .output .field-row--3, .choice, .sliders, .go-to,
+  .about, .feedback, .more-tools, .site-footer { display: none !important; }
+  body { background: #FFFFFF; }
+  .site-header { border: 0; padding: 0 0 0.5rem; background: none; }
+  .site-header h1 { font-size: 1.4rem; }
+  .print-only { display: block; margin: 0 0 1rem; font-weight: 600; }
+  .output > .step__title { margin-top: 0.5rem; }
+  .card { break-inside: avoid; box-shadow: none; }
+  .pair, .charts { display: block; }
+  .glyph, .swatch, .bar__fill, .bar__track, .check, .step__num, .badge, .tag, .criterion, .flag-line__mark, .dots, .chart svg {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  a { color: inherit; text-decoration: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {

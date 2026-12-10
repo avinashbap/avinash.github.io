@@ -440,6 +440,121 @@ test("acceptance criteria: Any rows, missing outcomes, Yes/No and custom wording
   assert.equal(T.defaultPhrase({ name: "Approved", values: ["no", "YES"] }), "Approved: {value}");
 });
 
+test("acceptance criteria, first match wins: each scenario adds what earlier rules take away", () => {
+  // Rule 1 rejects every request without enough leave left, so rule 4 (Sick,
+  // Any, Any) only decides sick leave when there is enough left. Written from
+  // rule 4 alone, the scenario would promise automatic approval for a case
+  // rule 1 rejects.
+  const t = sample("leave-requests");
+  const g = T.toAcceptanceCriteria(t);
+  assert.ok(g.includes([
+    "  Scenario: Rule 4: Approve automatically",
+    "    # Ask for a doctor's note after 5 days",
+    "    Given the leave type is Sick",
+    "    And the employee has enough leave left: Yes",
+    "    When the decision is made",
+    "    Then approve automatically",
+  ].join("\n")), g);
+  assert.ok(g.includes("    Given the leave type is Unpaid\n    And the employee has enough leave left: Yes\n"), "rule 5 too");
+  assert.ok(g.includes("  Scenario: Rule 1: Reject and explain the balance\n    Given the employee has enough leave left: No\n"), "rule 1 decides all its cases");
+  assert.ok(g.includes("Earlier rules win, so a scenario lists only the cases its rule decides."));
+  const s = T.toAcceptanceCriteria(t, "sentences");
+  assert.ok(s.includes("Rule 4. Given the leave type is Sick, and the employee has enough leave left: Yes, then approve automatically."));
+
+  // Only one rule may match: the rules are taken as written, with no note.
+  const unique = T.toAcceptanceCriteria({ ...t, hitPolicy: "unique" });
+  assert.ok(unique.includes("    Given the leave type is Sick\n    When the decision is made\n"));
+  assert.doesNotMatch(unique, /Earlier rules win/);
+  assert.doesNotMatch(T.toAcceptanceCriteria(sample("free-shipping")), /Earlier rules win/, "no rule overlaps, so nothing changes");
+});
+
+test("acceptance criteria, first match wins: split cases, rules that never apply, unknown values", () => {
+  // Rule 1 takes one corner of rule 2, which leaves two blocks.
+  const t = make({ A: ["x", "y"], B: ["p", "q"] }, [["x", "p", "First"], [ANY, ANY, "Rest"], ["y", "q", "Late"], ["z", ANY, "Typo"]], { hitPolicy: "first" });
+  const g = T.toAcceptanceCriteria(t);
+  assert.match(g, /Scenario: Rule 2, case 1 of 2: Rest\n/);
+  assert.match(g, /Scenario: Rule 2, case 2 of 2: Rest\n/);
+  assert.match(g, /# Rule 3 never applies: earlier rules decide every case it matches\./);
+  assert.match(g, /Scenario: Rule 4: Typo\n {4}Given the A is z\n/, "a rule with an unknown value keeps its own conditions");
+  assert.match(T.toAcceptanceCriteria(t, "sentences"), /^Rule 3 never applies/m);
+});
+
+test("decidedCases lists exactly the cases each rule decides, on hundreds of random first-match tables", () => {
+  const rnd = random(7);
+  const pick = (list) => list[Math.floor(rnd() * list.length)];
+  for (let n = 0; n < 300; n++) {
+    const conditions = { A: ["a1", "a2", "a3"], B: ["b1", "b2"], C: ["c1", "c2"] };
+    const rows = Array.from({ length: 1 + Math.floor(rnd() * 5) }, () =>
+      [...Object.values(conditions).map((v) => (rnd() < 0.4 ? ANY : pick(v))), pick(["Yes", "No"])]);
+    const t = make(conditions, rows, { hitPolicy: "first" });
+    const cases = T.decidedCases(t);
+    T.forEachCombination(t.conditions, (combo) => {
+      const winner = t.rules.findIndex((r) => T.matches(r, combo));
+      t.rules.forEach((_, i) => {
+        const hits = cases[i].filter((when) => T.matches({ when }, combo)).length;
+        assert.equal(hits, i === winner ? 1 : 0, `table ${n}, rule ${i + 1}, ${combo}`);
+      });
+    });
+  }
+});
+
+test("TSV for pasting into Excel: the CSV's columns, separated by tabs, with no BOM", () => {
+  const t = sample("late-orders");
+  const lines = T.toTSV(t).split("\n");
+  assert.equal(lines[0], "Rule\tDays late\tOrder value\tCustomer\tWhat happens\tHandled by\tNotes");
+  assert.equal(lines[1], "1\tLess than 2\tAny\tAny\tNo action\tRule\t");
+  assert.equal(lines[lines.length - 2], "Hit policy: Unique (only one rule may match)");
+  assert.equal(lines.length, 1 + t.rules.length + 2 + 1);
+  assert.doesNotMatch(T.toTSV(t), /\uFEFF|,(?=\t)/);
+  const messy = make({ "Tab\there": ["Yes", "No"] }, [["Yes", "Ship"]]);
+  assert.equal(T.toTSV(messy).split("\n")[0], "Rule\tTab here\tOutcome\tNotes", "a tab inside a cell can't start a new column");
+});
+
+test("HTML table for the clipboard: escaped text, a header row and one row per rule", () => {
+  const t = make({ "<b>Tier</b>": ["Gold & Silver", "Bronze"] }, [["Gold & Silver", "<script>alert(1)</script>"], [ANY, 'Say "hi" \'now\'']]);
+  t.name = "Fish & <chips>";
+  const html = T.toHTML(t);
+  assert.ok(html.startsWith("<h3>Fish &amp; &lt;chips&gt;</h3>\n<table"));
+  assert.ok(html.includes("&lt;b&gt;Tier&lt;/b&gt;</th>"));
+  assert.ok(html.includes("&lt;script&gt;alert(1)&lt;/script&gt;</td>"));
+  assert.ok(html.includes("Say &quot;hi&quot; &#39;now&#39;</td>"));
+  assert.doesNotMatch(html, /<script|<b>|<chips>/);
+  assert.equal((html.match(/<table/g) || []).length, 1);
+  assert.equal((html.match(/<th[ >]/g) || []).length, 3, "Rule, the condition and the outcome; no empty Notes column");
+  assert.equal((html.match(/<tr>/g) || []).length, 1 + t.rules.length);
+  assert.match(html, /border-collapse:collapse/);
+  assert.match(html, /<td style="[^"]*color:#666">Any<\/td>/, "Any is grey, as on the page");
+  assert.match(html, /<p>Hit policy: Unique \(only one rule may match\)\.<\/p>$/);
+  assert.equal(T.escapeHTML(`<a href="x">'&'</a>`), "&lt;a href=&quot;x&quot;&gt;&#39;&amp;&#39;&lt;/a&gt;");
+});
+
+test("acceptance criteria as HTML: bold keywords, escaped text, the same scenarios as the text", () => {
+  const t = sample("leave-requests");
+  t.rules[3].notes = "Note <b>this</b>";
+  const html = T.toAcceptanceCriteriaHTML(t);
+  assert.ok(html.startsWith("<h3>Feature: Approve a leave request</h3>"));
+  assert.equal((html.match(/<strong>Scenario:<\/strong>/g) || []).length, (T.toAcceptanceCriteria(t).match(/Scenario:/g) || []).length);
+  assert.ok(html.includes("<strong>Given</strong> the leave type is Sick<br><strong>And</strong> the employee has enough leave left: Yes<br><strong>When</strong> the decision is made<br><strong>Then</strong> approve automatically"));
+  assert.ok(html.includes("<em>Note &lt;b&gt;this&lt;/b&gt;</em>"));
+  assert.doesNotMatch(html, /<b>/);
+  const sentences = T.toAcceptanceCriteriaHTML(t, "sentences");
+  assert.ok(sentences.includes("<p><strong>Rule 4.</strong> <strong>Given</strong> the leave type is Sick, and the employee has enough leave left: Yes, <strong>then</strong> approve automatically."));
+});
+
+test("findings say which box is at fault, so the page can go straight to it", () => {
+  const t = make({ "": ["Yes", "No"], Region: ["North"], Size: [] }, [["Maybe", "North", ANY, ""]]);
+  const a = T.analyze(t);
+  const find = (title) => a.findings.find((f) => f.title.startsWith(title));
+  assert.deepEqual([find("Condition 1 has no name").conditions, find("Condition 1 has no name").field], [[0], "name"]);
+  assert.deepEqual([find("Region has only one value").conditions, find("Region has only one value").field], [[1], "values"]);
+  assert.deepEqual([find("Size has no values").conditions, find("Size has no values").field], [[2], "values"]);
+  assert.deepEqual([find("Rule 1 uses a value").rules, find("Rule 1 uses a value").conditions, find("Rule 1 uses a value").field], [[0], [0], "when"]);
+  assert.deepEqual([find("Rule 1 has no outcome").rules, find("Rule 1 has no outcome").field], [[0], "outcome"]);
+  const dup = T.analyze(make({ Tier: ["a", "b"], tier: ["c", "d"] }, [])).findings.find((f) => f.title.startsWith("Two conditions"));
+  assert.deepEqual([dup.conditions, dup.field], [[1], "name"]);
+  for (const f of T.analyze(sample("late-orders")).findings) assert.ok(Array.isArray(f.conditions) && typeof f.field === "string");
+});
+
 // ---------------------------------------------------------------------------
 // Import
 
@@ -588,7 +703,12 @@ test("the page code uses no unsafe HTML APIs or network calls", () => {
     // Comments may name what the code avoids ("never innerHTML"), so only
     // the code itself is checked.
     const code = text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/<!--[\s\S]*?-->/g, "").replace(/^\s*\/\/.*$/gm, "");
-    assert.doesNotMatch(code, banned, f);
+    // The clipboard HTML in src/table.js needs inline styles to keep a pasted
+    // table's borders. It never goes on the page, and only its one css()
+    // helper may write a style attribute.
+    const clipboardStyle = /function css\(rules\) \{\s*return ` style="\$\{rules\}"`;\s*\}/;
+    if (f === "src/table.js") assert.match(code, clipboardStyle);
+    assert.doesNotMatch(f === "src/table.js" ? code.replace(clipboardStyle, "") : code, banned, f);
     // Links may only go to this site, the code on GitHub, the author's other
     // tools on GitHub Pages (listed under More free tools) or the author's
     // LinkedIn page. The SVG namespace in the favicon is a name, not a link.
@@ -645,4 +765,14 @@ test("buttons with words on them have a spoken name that starts with those words
     if (!/[A-Za-z]/.test(text)) continue;
     assert.ok(label.startsWith(text), `"${label}" should start with "${text}"`);
   }
+});
+
+test("the page has Copy formatted, Back to my work and a Duplicate button per rule", () => {
+  const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
+  const app = fs.readFileSync(path.join(__dirname, "..", "src", "app.js"), "utf8");
+  assert.match(html, /<button type="button" id="copy">Copy<\/button>\s*<button type="button" id="copy-formatted">Copy formatted<\/button>/);
+  assert.match(html, /<button type="button" id="state-note-reset">Start over<\/button>\s*<button type="button" id="state-note-back" hidden>Back to my work<\/button>/);
+  assert.match(app, /button\("Duplicate", \{ "aria-label": `Duplicate rule \$\{n\}`/);
+  assert.doesNotMatch(app, /button\("Copy"/, "the per-rule button duplicates, so it isn't called Copy");
+  assert.match(app, /\\uFEFF\$\{\$\("export"\)\.value\}/, "the CSV download starts with a byte order mark");
 });

@@ -300,9 +300,56 @@ test("parseEntries reads 'ID: text' lines and gives plain lines ids", () => {
 });
 
 test("parseEntries reads trace ids from a third column", () => {
-  const p = T.parseEntries("TC-1,Login works,REQ-1; REQ-2\nTC-2,Other,REQ-3 REQ-4", "test");
+  const p = T.parseEntries("TC-1,Login works,REQ-1; REQ-2\nTC-2,Other,REQ-3,REQ-4", "test");
   assert.deepEqual(p.rows[0].traces, ["REQ-1", "REQ-2"]);
   assert.deepEqual(p.rows[1].traces, ["REQ-3", "REQ-4"]);
+});
+
+test("trace ids split on semicolons and commas, not spaces", () => {
+  const p = T.parseEntries("TC-1\tLogin works\tREQ-1; REQ-2\nTC-2\tOther\tREQ-3, REQ-4\nTC-3\tThird\tSign up", "test");
+  assert.deepEqual(p.rows.map((r) => r.traces), [["REQ-1", "REQ-2"], ["REQ-3", "REQ-4"], ["Sign up"]]);
+  const m = T.normalize({ requirements: [{ id: "Sign up", text: "Create an account" }], items: { test: [] } });
+  const r = T.importEntries(m, "test", T.parseEntries("TC-9\tNew account works\tSign up", "test"));
+  assert.ok(T.isLinked(r.matrix, "Sign up", "test", "TC-9"));
+  assert.deepEqual(r.notes, []);
+});
+
+test("pasted rows with no id are added with the next free ids, not over REQ-1", () => {
+  const m = sample("customer-account");
+  const p = T.parseEntries("A brand new requirement", "requirement", m.requirements);
+  assert.deepEqual(p.rows.map((x) => x.id), ["REQ-6"]);
+  const r = T.importEntries(m, "requirement", p);
+  assert.equal(r.added, 1);
+  assert.equal(r.updated, 0);
+  assert.equal(r.matrix.requirements[0].text, m.requirements[0].text, "REQ-1 keeps its text");
+  assert.deepEqual(r.matrix.requirements[5], { id: "REQ-6", text: "A brand new requirement" });
+  assert.deepEqual(r.matrix.links, m.links);
+});
+
+test("pasted rows with no id skip ids used elsewhere in the paste", () => {
+  const m = sample("customer-account");
+  const p = T.parseEntries("First new one\nREQ-6: Given an id\nSecond new one", "requirement", m.requirements);
+  assert.deepEqual(p.rows.map((x) => [x.id, x.text]), [["REQ-7", "First new one"], ["REQ-6", "Given an id"], ["REQ-8", "Second new one"]]);
+  assert.deepEqual(p.notes, []);
+  const r = T.importEntries(m, "requirement", p);
+  assert.equal(r.added, 3);
+  assert.equal(r.updated, 0);
+});
+
+test("pasted stories with no id follow the stories already there", () => {
+  const m = sample("customer-account");
+  const p = T.parseEntries("Story,Text,Traces to\n,Export my data,REQ-4", "story", m.items.story);
+  assert.deepEqual(p.rows.map((x) => x.id), ["US-6"]);
+  const r = T.importEntries(m, "story", p);
+  assert.ok(T.isLinked(r.matrix, "REQ-4", "story", "US-6"));
+});
+
+test("Jira and Azure DevOps header rows are skipped", () => {
+  for (const text of ["Issue key\tSummary\nUS-1\tThing", "Work Item ID,Title\nUS-1,Thing", "issue KEY;summary\nUS-1;Thing"]) {
+    assert.deepEqual(T.parseEntries(text, "story").rows.map((r) => [r.id, r.text]), [["US-1", "Thing"]], text);
+  }
+  assert.deepEqual(T.parseEntries("Title\nPay by card", "story").rows.map((r) => r.text), ["Pay by card"]);
+  assert.deepEqual(T.parseEntries("Summary\nPay by card", "story").rows.map((r) => r.text), ["Pay by card"]);
 });
 
 test("parseEntries ignores trace columns for requirements", () => {
@@ -339,6 +386,63 @@ test("importEntries into requirements", () => {
 
 test("splitIds", () => {
   assert.deepEqual(T.splitIds(" R1 ;R2,, R3 "), ["R1", "R2", "R3"]);
+  assert.deepEqual(T.splitIds("Sign up; Sign in"), ["Sign up", "Sign in"]);
+  assert.deepEqual(T.splitIds("REQ-1 REQ-2"), ["REQ-1 REQ-2"]);
+});
+
+// --- copy formatted ----------------------------------------------------------
+
+test("toTSV gives tab-separated rows, like the CSV", () => {
+  const lines = T.toTSV(small()).trim().split("\r\n");
+  assert.equal(lines[0], "Requirement ID\tRequirement\tUser stories\tTests\tStatus");
+  assert.equal(lines[1], "REQ-1\tOne\tUS-1\tTC-1\tCovered");
+  assert.equal(lines[2], "REQ-2\tTwo\t\t\tNo story or test");
+  assert.equal(lines[3], "\t(traces to no requirement)\t\tTC-2\tOrphan");
+  assert.ok(!T.toTSV(small()).startsWith("\uFEFF"));
+});
+
+test("toTSV keeps tabs and line breaks in a cell from splitting it", () => {
+  assert.equal(T.tsvCell("a\tb\r\nc"), "a b c");
+  const m = T.normalize({ requirements: [{ id: "R1", text: "x" }] });
+  m.requirements[0].text = "one\ttwo\nthree";
+  assert.equal(T.toTSV(m).split("\r\n")[1].split("\t").length, 5);
+});
+
+test("escapeHTML escapes the five special characters", () => {
+  assert.equal(T.escapeHTML(`<b class="x">Tom & Jerry's</b>`), "&lt;b class=&quot;x&quot;&gt;Tom &amp; Jerry&#39;s&lt;/b&gt;");
+  assert.equal(T.escapeHTML(null), "");
+});
+
+test("toHTML is a bordered table with a header row and status colours", () => {
+  let m = small();
+  m.name = "Accounts";
+  const html = T.toHTML(m);
+  assert.match(html, /^<h2>Accounts<\/h2>\n<p>50% covered\./);
+  assert.match(html, /<table style="border-collapse:collapse;[^"]*">/);
+  assert.equal((html.match(/<th /g) || []).length, 5);
+  assert.equal((html.match(/<tr>/g) || []).length, 4, "a header row and three body rows");
+  assert.match(html, /<th style="[^"]*border:1px solid[^"]*background:[^"]*">Requirement ID<\/th>/);
+  assert.match(html, /background:#EAF5EE">Covered</);
+  assert.match(html, /background:#FCEDEB">No story or test</);
+  assert.match(html, /background:#FFF6DC">Orphan</);
+  assert.ok(html.endsWith("</tbody></table>"));
+  assert.ok(!/<h2>/.test(T.toHTML(small())), "no heading without a name");
+});
+
+test("toHTML escapes every piece of user text", () => {
+  const m = T.normalize({
+    name: "<img src=x onerror=alert(1)>",
+    requirements: [{ id: "R<1>", text: `Say "hi" & <script>alert(1)</script>` }],
+    items: { story: [{ id: "S&1", text: "x" }] },
+    links: [{ req: "R<1>", kind: "story", item: "S&1" }],
+  });
+  const html = T.toHTML(m);
+  assert.ok(!html.includes("<img"));
+  assert.ok(!html.includes("<script"));
+  assert.match(html, /&lt;img src=x onerror=alert\(1\)&gt;/);
+  assert.match(html, />R&lt;1&gt;</);
+  assert.match(html, />Say &quot;hi&quot; &amp; &lt;script&gt;alert\(1\)&lt;\/script&gt;</);
+  assert.match(html, />S&amp;1</);
 });
 
 // --- the page ----------------------------------------------------------------
@@ -375,6 +479,18 @@ test("the page has the how-to, the state note and the marker blocks", () => {
     assert.match(html, new RegExp(`<!-- ${name}:start -->[\\s\\S]*<!-- ${name}:end -->`));
   }
   assert.ok(!/\.innerHTML/.test(app));
+});
+
+test("the page has Undo, Back to my work and Copy formatted", () => {
+  assert.match(html, /<button type="button" id="undo" disabled>Undo<\/button>/);
+  assert.match(html, /<button type="button" id="state-note-back" hidden>Back to my work<\/button>/);
+  assert.match(html, /<button type="button" id="copy-formatted">Copy formatted<\/button>/);
+});
+
+test("the CSV download starts with a byte order mark and says UTF-8", () => {
+  assert.match(app, /`\\uFEFF\$\{\$\("export"\)\.value\}`/);
+  assert.match(app, /"text\/csv;charset=utf-8"/);
+  assert.match(app, /copyText\(\$\("export"\)\.value/, "Copy puts the text on the clipboard with no BOM");
 });
 
 test("links point only to this site", () => {

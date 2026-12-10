@@ -98,3 +98,36 @@ test("saved typed strings come back as numbers", () => {
   assert.equal(back.members[0].availability, 75);
   assert.deepEqual(back.velocity, [20, "", ""]);
 });
+
+test("the backup key sits next to the storage key", () => {
+  assert.equal(R.BACKUP_KEY, `${KEY}.backup`);
+});
+
+test("backupWork copies saved work to the backup key before a sample replaces it", () => {
+  const s = memoryStorage();
+  R.saveWork(s, mine());
+  const earlier = R.backupWork(s);
+  assert.equal(earlier.name, "Mine");
+  assert.deepEqual(R.parseWork(s.data.get(`${KEY}.backup`)), mine());
+  assert.equal(R.loadWork(s).name, "Mine");
+});
+
+test("backupWork skips blank or missing work and never throws", () => {
+  const s = memoryStorage();
+  assert.equal(R.backupWork(s), null);
+  R.saveWork(s, R.blankPlan());
+  assert.equal(R.backupWork(s), null);
+  assert.equal(s.data.has(`${KEY}.backup`), false);
+  assert.equal(R.backupWork(blockedStorage()), null);
+  assert.equal(R.backupWork(null), null);
+  const full = { ...memoryStorage({ [KEY]: R.serializeWork(mine()) }), setItem: () => { throw new Error("QuotaExceeded"); } };
+  assert.equal(R.backupWork(full).name, "Mine");
+});
+
+test("loading a sample never writes to storage", () => {
+  const s = memoryStorage();
+  R.saveWork(s, mine());
+  const before = s.data.get(KEY);
+  R.startingPoint("#sample=holiday-sprint", s, SAMPLES, "five-person-team");
+  assert.equal(s.data.get(KEY), before);
+});

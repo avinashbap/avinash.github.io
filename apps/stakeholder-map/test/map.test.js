@@ -15,7 +15,19 @@ const sample = (id) => SAMPLES.find((s) => s.id === id).map;
 
 test("blankMap and blankPerson are empty and valid", () => {
   assert.deepEqual(M.blankMap(), { name: "", people: [] });
-  assert.deepEqual(M.blankPerson(), { name: "", influence: 3, interest: 3, attitude: "neutral", notes: "" });
+  assert.deepEqual(M.blankPerson(), { name: "", influence: null, interest: null, attitude: "neutral", notes: "" });
+});
+
+test("a new person starts not rated, so nobody lands in Manage closely by default", () => {
+  const p = M.blankPerson();
+  assert.equal(M.isRated(p), false);
+  assert.equal(M.rowStatus(p).text, "Not rated yet");
+  const m = mapOf({ ...M.blankPerson(), name: "Finance lead" });
+  assert.equal(M.activePeople(m).length, 0, "off the grid");
+  assert.deepEqual(M.summary(m).counts, { manage: 0, satisfied: 0, informed: 0, monitor: 0 });
+  assert.equal(M.summary(m).unrated, 1);
+  assert.equal(M.groupByQuadrant(m)[0].people.length, 0);
+  assert.equal(M.layout(m, 400).length, 0);
 });
 
 test("clampScore keeps scores between 1 and 5 and rounds", () => {
@@ -44,8 +56,8 @@ test("normalizeAttitude turns anything else into neutral", () => {
   assert.equal(M.normalizeAttitude(""), "neutral");
 });
 
-test("normalizePerson fills missing fields", () => {
-  assert.deepEqual(M.normalizePerson({ name: "A" }), { name: "A", influence: 3, interest: 3, attitude: "neutral", notes: "" });
+test("normalizePerson fills missing fields, leaving missing scores not rated", () => {
+  assert.deepEqual(M.normalizePerson({ name: "A" }), { name: "A", influence: null, interest: null, attitude: "neutral", notes: "" });
   assert.deepEqual(M.normalizePerson(null), M.blankPerson());
 });
 
@@ -150,7 +162,7 @@ test("fully empty rows are left out of the outputs", () => {
 });
 
 test("a row with only notes still counts", () => {
-  const m = mapOf({ name: "", notes: "someone in legal" });
+  const m = mapOf({ name: "", notes: "someone in legal", influence: 2, interest: 2 });
   assert.equal(M.activePeople(m).length, 1);
   assert.equal(M.activePeople(m)[0].label, "Stakeholder 1");
 });
@@ -299,6 +311,158 @@ test("slug makes a safe file name", () => {
 });
 
 // ---------------------------------------------------------------------------
+// Not rated yet, and rows with no name
+
+test("scoreOf keeps 1 to 5 and gives null for a missing score", () => {
+  assert.equal(M.scoreOf(""), null);
+  assert.equal(M.scoreOf("  "), null);
+  assert.equal(M.scoreOf(null), null);
+  assert.equal(M.scoreOf(undefined), null);
+  assert.equal(M.scoreOf("abc"), null);
+  assert.equal(M.scoreOf("4"), 4);
+  assert.equal(M.scoreOf(0), 1);
+  assert.equal(M.scoreOf(9), 5);
+});
+
+test("score labels say what the numbers mean", () => {
+  assert.equal(M.scoreLabel(3), "3 – high");
+  assert.equal(M.scoreLabel(1), "1 – very low");
+  assert.equal(M.scoreLabel(2), "2 – low");
+  assert.equal(M.scoreLabel(5), "5 – highest");
+  assert.equal(M.scoreLabel(null), "Not rated");
+  for (let n = 1; n <= 5; n += 1) assert.match(M.scoreLabel(n), new RegExp(`^${n} – \\w`));
+  // The word changes to "high" exactly where the grid's halves meet.
+  assert.match(M.scoreLabel(M.HIGH), /high$/);
+  assert.match(M.scoreLabel(M.HIGH - 1), /low$/);
+});
+
+test("a person with only one score is still not rated", () => {
+  assert.equal(M.isRated(person("A", 4, null)), false);
+  assert.equal(M.isRated(person("A", null, 4)), false);
+  assert.equal(M.isRated(person("A", 4, 4)), true);
+  assert.equal(M.rowStatus(person("A", 4, null)).text, "Not rated yet");
+});
+
+test("unrated people are never a risk, even when resistant", () => {
+  assert.equal(M.isRisk(person("A", null, null, "resistant")), false);
+  assert.equal(M.risks(mapOf(person("A", null, 5, "resistant"))).length, 0);
+});
+
+test("unratedPeople lists rows waiting for a score, in table order", () => {
+  const m = mapOf(person("A", 4, 4), M.blankPerson(), person("C", 2, null));
+  assert.deepEqual(M.unratedPeople(m).map((p) => [p.index, p.label]), [[1, "Stakeholder 2"], [2, "C"]]);
+});
+
+test("rowStatus gives the quadrant, Not rated yet, or asks for a name", () => {
+  assert.deepEqual(M.rowStatus(person("A", 5, 5)), { id: "manage", text: "Manage closely" });
+  assert.deepEqual(M.rowStatus(person("A", 1, 1)), { id: "monitor", text: "Monitor" });
+  assert.deepEqual(M.rowStatus(M.blankPerson()), { id: "unrated", text: "Not rated yet" });
+  assert.deepEqual(M.rowStatus(person("", 4, 4)), { id: "unnamed", text: "Name this stakeholder to include it" });
+  assert.deepEqual(M.rowStatus(person("  ", 4, 4)), { id: "unnamed", text: "Name this stakeholder to include it" });
+  assert.equal(M.rowStatus(person("", 4, 4, "neutral", "someone in legal")).id, "manage", "notes are enough to include a row");
+});
+
+test("a row with scores but no name is left off the grid and the exports", () => {
+  const m = mapOf(person("", 4, 4), person("Sponsor", 5, 5));
+  assert.deepEqual(M.layout(m, 400).map((d) => d.label), ["Sponsor"]);
+  assert.equal(M.toCSV(m).trim().split("\r\n").length, 2);
+  assert.doesNotMatch(M.toMarkdown(m), /Stakeholder 1/);
+  assert.doesNotMatch(M.toHTML(m), /Stakeholder 1/);
+  assert.doesNotMatch(M.toPlainText(m), /Stakeholder 1/);
+  assert.equal(M.summary(m).total, 1);
+});
+
+test("named people not rated yet are listed in the exports but not in the plan", () => {
+  const m = mapOf(person("Sponsor", 5, 5), person("Finance lead", null, null, "neutral", "Owns the budget"));
+  const csv = M.toCSV(m).trim().split("\r\n");
+  assert.equal(csv.length, 3);
+  assert.equal(csv[2], "Finance lead,,,Neutral,Not rated yet,,,,Owns the budget");
+  const md = M.toMarkdown(m);
+  assert.match(md, /\| Finance lead \| – \| – \| Neutral \| Not rated yet \| Owns the budget \|/);
+  assert.match(md, /Not rated yet: Finance lead\. They join the grid and the plan/);
+  assert.doesNotMatch(md.split("## Engagement plan")[1], /Finance lead/);
+  assert.equal(M.groupByQuadrant(m).reduce((n, g) => n + g.people.length, 0), 1);
+});
+
+test("the plan asks for scores when nobody is rated yet", () => {
+  const m = mapOf(person("Sponsor", null, null));
+  assert.match(M.toMarkdown(m), /## Engagement plan\n\nRate the stakeholders' influence and interest to see the plan\./);
+  assert.match(M.toPlainText(m), /Engagement plan\nRate the stakeholders/);
+});
+
+test("dot numbers match the table's # column when rows above aren't on the grid", () => {
+  const dots = M.layout(mapOf(M.blankPerson(), person("B", null, null), person("C", 4, 4)), 400);
+  assert.deepEqual(dots.map((d) => [d.label, d.number]), [["C", 3]]);
+});
+
+test("old saved maps keep their scores", () => {
+  const m = M.normalize({ name: "Old", people: [{ name: "A", influence: 3, interest: 3, attitude: "neutral", notes: "" }] });
+  assert.equal(M.rowStatus(m.people[0]).text, "Manage closely");
+});
+
+// ---------------------------------------------------------------------------
+// Copy formatted
+
+test("escapeHTML escapes every character that could make HTML", () => {
+  assert.equal(M.escapeHTML(`<b onclick="x">Tom & 'Jerry'</b>`), "&lt;b onclick=&quot;x&quot;&gt;Tom &amp; &#39;Jerry&#39;&lt;/b&gt;");
+  assert.equal(M.escapeHTML(null), "");
+  assert.equal(M.escapeHTML(42), "42");
+});
+
+test("toHTML has a heading, a bordered table with a header row, and the plan", () => {
+  const html = M.toHTML(sample("ordering-system"));
+  assert.match(html, /^<h2>Stakeholder map: New ordering system<\/h2>/);
+  assert.match(html, /<table style="border-collapse:collapse">/);
+  const header = html.match(/<thead><tr>(.*?)<\/tr><\/thead>/)[1];
+  assert.deepEqual([...header.matchAll(/<th style="[^"]*border:1px solid[^"]*">([^<]*)<\/th>/g)].map((x) => x[1]),
+    ["#", "Stakeholder", "Influence", "Interest", "Attitude", "Quadrant", "How often", "Notes"]);
+  assert.equal((html.match(/<tr>/g) || []).length, 1 + 8);
+  assert.match(html, /<h3>Engagement plan<\/h3>/);
+  assert.match(html, /<h4>Manage closely \(high influence, high interest\)<\/h4>/);
+  assert.match(html, /<h3>Watch closely<\/h3>/);
+  assert.match(html, /Head of sales <strong>\(watch\)<\/strong>/);
+});
+
+test("toHTML colours the quadrant cell like the grid", () => {
+  const html = M.toHTML(mapOf(person("A", 5, 5), person("B", 1, 1), person("C", null, null)));
+  assert.match(html, /background:#FCEDEB">Manage closely<\/td>/);
+  assert.match(html, /background:#F4F6F9">Monitor<\/td>/);
+  assert.match(html, /background:#FFFFFF">Not rated yet<\/td>/);
+});
+
+test("toHTML escapes everything the user typed", () => {
+  const html = M.toHTML({ name: "<img src=x>", people: [person("<script>alert(1)</script>", 5, 5, "resistant", "a & b \"c\"")] });
+  assert.doesNotMatch(html, /<script>|<img/);
+  assert.match(html, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
+  assert.match(html, /a &amp; b &quot;c&quot;/);
+  assert.match(html, /<h2>Stakeholder map: &lt;img src=x&gt;<\/h2>/);
+});
+
+test("toHTML of an empty map says so", () => {
+  assert.equal(M.toHTML(M.blankMap()), "<h2>Stakeholder map</h2>\n<p>No stakeholders yet.</p>");
+});
+
+test("toPlainText gives tab-separated table rows for Excel, then the plan", () => {
+  const text = M.toPlainText(sample("ordering-system"));
+  const lines = text.split("\n");
+  assert.equal(lines[0], "Stakeholder map: New ordering system");
+  assert.equal(lines[2], "#\tStakeholder\tInfluence\tInterest\tAttitude\tQuadrant\tHow often\tNotes");
+  for (const line of lines.slice(3, 11)) assert.equal(line.split("\t").length, 8, line);
+  assert.equal(lines[4], "2\tHead of sales (watch)\t5\t4\tResistant\tManage closely\tEvery week\tWorried the new screens slow down big orders");
+  assert.match(text, /\nEngagement plan\n/);
+  assert.match(text, /\nWatch closely\n/);
+  assert.doesNotMatch(text, /[*#|]{2}/, "no Markdown");
+});
+
+test("toPlainText keeps tabs and line breaks in a cell from splitting the row", () => {
+  const text = M.toPlainText(mapOf(person("A\tB", 4, 4, "neutral", "line1\nline2")));
+  const row = text.split("\n")[3].split("\t");
+  assert.equal(row.length, 8);
+  assert.equal(row[1], "A B");
+  assert.equal(row[7], "line1 line2");
+});
+
+// ---------------------------------------------------------------------------
 // Samples
 
 test("samples have unique ids, labels and valid maps", () => {
@@ -343,6 +507,20 @@ test("every script the page loads exists", () => {
   for (const [, src] of html.matchAll(/<script src="([^"]+)"/g)) {
     assert.ok(fs.existsSync(path.join(__dirname, "..", src)), src);
   }
+});
+
+test("the page has Undo, Back to my work and Copy formatted", () => {
+  assert.match(html, /<div class="toolbar top-tools"[\s\S]*?<button type="button" id="undo" disabled>Undo<\/button>\s*<\/div>/);
+  assert.match(html, /<div class="state-note"[\s\S]*?<button type="button" id="state-note-back" hidden>Back to my work<\/button>\s*<button type="button" id="state-note-reset">Start over<\/button>/);
+  assert.match(html, /<button type="button" id="copy">Copy<\/button>\s*<button type="button" id="copy-formatted">Copy formatted<\/button>/);
+  assert.match(html, /<div id="unrated"><\/div>/);
+});
+
+test("the CSV download starts with a byte order mark for Excel", () => {
+  const app = fs.readFileSync(path.join(__dirname, "..", "src", "app.js"), "utf8");
+  assert.match(app, /`\\uFEFF\$\{\$\("export"\)\.value\}`/);
+  assert.match(app, /"text\/csv;charset=utf-8"/);
+  assert.doesNotMatch(app, /\uFEFF/, "the mark is written as an escape, not a hidden character");
 });
 
 test("the source never uses innerHTML", () => {

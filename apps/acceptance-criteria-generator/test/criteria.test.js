@@ -10,6 +10,7 @@ const story = { asA: "customer", iWant: "to place an order", soThat: "I get my i
 const gen = (rules) => C.generate(story, rules);
 const titles = (list) => list.map((s) => s.title);
 const find = (list, re) => list.find((s) => re.test(s.title));
+const work = { story, rules: "", scenarios: [{ title: "Happy", kind: "happy", steps: "Given a\nAnd b\nWhen c\nThen d" }, { title: "", kind: "edge", steps: "Given x\nWhen y\nThen z" }] };
 
 // ---------------------------------------------------------------------------
 // Basics
@@ -176,7 +177,7 @@ test("there is always a happy path first, using the story", () => {
   assert.equal(out[0].title, "Place an order with valid details");
   assert.match(out[0].steps, /^Given a customer\n/);
   assert.match(out[0].steps, /When the customer tries to place an order/);
-  assert.match(out[0].steps, /Then the customer can place an order\nAnd the goal is met: I get my items delivered$/);
+  assert.match(out[0].steps, /Then the order is placed\nAnd a confirmation is shown\nAnd the goal is met: I get my items delivered$/);
 });
 
 test("with no rules it adds the general edge cases", () => {
@@ -193,9 +194,9 @@ test("a money limit gets three boundary scenarios with the right results", () =>
   const at = find(out, /\$500\.00/);
   const over = find(out, /\$500\.01/);
   assert.match(under.steps, /Given the order amount is \$499\.99/);
-  assert.match(under.steps, /does not apply/);
+  assert.match(under.steps, /Then the order does not need approval/);
   assert.equal(at.kind, "boundary");
-  assert.match(at.steps, /does not apply/);
+  assert.match(at.steps, /Then the order does not need approval/);
   assert.match(over.steps, /Then the order needs approval/);
 });
 
@@ -203,8 +204,8 @@ test("a minimum length: under is an error, at and over are accepted", () => {
   const out = gen("The new password must be at least 8 characters");
   assert.match(find(out, /7 characters/).steps, /Given the new password is 7 characters long[\s\S]*Then an error message explains the limit/);
   assert.equal(find(out, /7 characters/).kind, "negative");
-  assert.match(find(out, /8 characters/).steps, /Then it is accepted/);
-  assert.match(find(out, /9 characters/).steps, /Then it is accepted/);
+  assert.match(find(out, /8 characters/).steps, /Then the new password is accepted and no error message is shown/);
+  assert.match(find(out, /9 characters/).steps, /Then the new password is accepted and no error message is shown/);
 });
 
 test("a maximum without a subject reads naturally", () => {
@@ -216,7 +217,7 @@ test("a maximum without a subject reads naturally", () => {
 
 test("something that expires: works at the limit, expires after", () => {
   const out = gen("The reset link expires after 24 hours");
-  assert.match(find(out, /24 hours/).steps, /Given 24 hours have passed[\s\S]*Then the reset link still works/);
+  assert.match(find(out, /24 hours/).steps, /Given 24 hours have passed[\s\S]*Then the reset link can still be used/);
   assert.match(find(out, /25 hours/).steps, /Then the reset link expires/);
 });
 
@@ -225,7 +226,7 @@ test("a date rule gets yesterday, tomorrow and a today question", () => {
   const past = find(out, /in the past/);
   assert.equal(past.kind, "negative");
   assert.match(past.steps, /And the delivery date is yesterday[\s\S]*error message[\s\S]*nothing is saved/);
-  assert.match(find(out, /is tomorrow/).steps, /Then it is accepted/);
+  assert.match(find(out, /is tomorrow/).steps, /Then the delivery date is accepted and no error message is shown/);
   assert.equal(find(out, /is today/).kind, "question");
 });
 
@@ -268,6 +269,178 @@ test("every generated scenario has valid steps, for every sample", () => {
 
 test("generating is repeatable", () => {
   assert.deepEqual(gen(SAMPLES[0].rules), gen(SAMPLES[0].rules));
+});
+
+// ---------------------------------------------------------------------------
+// Rule wordings that used to give broken lines
+
+const refund = { asA: "customer", iWant: "to request a refund", soThat: "" };
+const genFor = (rules) => C.generate(refund, rules);
+const thenOf = (sc) => sc.steps.split("\n").filter((l, i, all) => all.slice(0, i + 1).some((x) => /^Then /.test(x)));
+
+test("readNumberRule strips joining words one at a time, not just the last one", () => {
+  assert.equal(C.readNumberRule("Refunds are allowed within 30 days").subject, "Refunds");
+  const leave = C.readNumberRule("Leave requests must be submitted at least 2 days in advance");
+  assert.deepEqual([leave.subject, leave.verb, leave.tail, leave.unit], ["Leave requests", "submitted", "in advance", "days"]);
+  assert.equal(C.readNumberRule("Items can be returned within 30 days of delivery").subject, "Items");
+});
+
+test("“Refunds are allowed within 30 days” reads naturally and isn't a validation error", () => {
+  const out = genFor("Refunds are allowed within 30 days");
+  const all = out.map((x) => x.steps).join("\n");
+  assert.doesNotMatch(all, /are is|refunds are/i);
+  assert.match(find(out, /29 days/).steps, /Given 29 days have passed[\s\S]*Then the refund is allowed/);
+  const over = find(out, /31 days/);
+  assert.match(over.steps, /Then the refund is not allowed/);
+  assert.doesNotMatch(over.steps, /error message|nothing is saved/);
+  assert.equal(over.kind, "negative");
+});
+
+test("“Leave requests must be submitted at least 2 days in advance” keeps the verb in the Given", () => {
+  const out = genFor("Leave requests must be submitted at least 2 days in advance");
+  const all = out.map((x) => x.steps).join("\n");
+  assert.doesNotMatch(all, /must be submitted is/);
+  const under = find(out, /1 day/);
+  assert.match(under.steps, /Given the leave request is submitted 1 day in advance[\s\S]*Then an error message explains the limit\nAnd the leave request is not submitted/);
+  assert.equal(under.kind, "negative");
+  assert.match(find(out, /2 days/).steps, /Given the leave request is submitted 2 days in advance[\s\S]*Then the leave request is submitted and no error message is shown/);
+});
+
+test("“Attach up to 5 files” is an instruction, not a thing called “the attach”", () => {
+  const out = genFor("Attach up to 5 files");
+  const all = out.map((x) => x.steps).join("\n");
+  assert.doesNotMatch(all, /the attach/i);
+  assert.match(find(out, /4 files/).steps, /Given 4 files are attached/);
+  assert.ok(titles(out).includes("Attach 6 files (just over)"));
+  assert.match(find(out, /6 files/).steps, /Then an error message explains the limit/);
+  assert.equal(find(out, /6 files/).kind, "negative");
+});
+
+test("“Managers approve requests over 5 days” is a condition with an outcome, not a limit on input", () => {
+  const r = C.readRule("Managers approve requests over 5 days");
+  assert.equal(r.type, "limit");
+  assert.equal(r.isError, false);
+  assert.equal(r.limit.subject, "requests");
+  assert.equal(r.limit.outcome, "need a manager to approve it");
+  const out = genFor("Managers approve requests over 5 days");
+  const limitTests = out.filter((x) => /days/.test(x.title));
+  assert.equal(limitTests.length, 3);
+  for (const t of limitTests) assert.doesNotMatch(t.steps, /error message|nothing is saved/);
+  assert.match(find(out, /6 days/).steps, /Given the request is 6 days long[\s\S]*Then the request needs a manager to approve it/);
+  assert.match(find(out, /4 days/).steps, /Then the request does not need a manager to approve it/);
+  assert.equal(find(out, /6 days/).kind, "rule");
+});
+
+test("“X over N need/require Y” stays a condition with an outcome", () => {
+  const r = C.readRule("Leave requests over 5 days require manager approval");
+  assert.equal(r.limit.outcome, "require manager approval");
+  assert.match(find(genFor("Leave requests over 5 days require manager approval"), /6 days/).steps, /Then the leave request requires manager approval/);
+});
+
+test("can, cannot and are allowed become yes/no results", () => {
+  const can = genFor("Items can be returned within 30 days of delivery");
+  assert.match(find(can, /29 days/).steps, /Given 29 days have passed since delivery[\s\S]*Then the item can be returned/);
+  assert.match(find(can, /31 days/).steps, /Then the item cannot be returned/);
+  const cannot = genFor("Items cannot be returned after 30 days");
+  assert.match(find(cannot, /31 days/).steps, /Then the item cannot be returned/);
+  assert.equal(find(cannot, /31 days/).kind, "negative");
+  assert.match(find(genFor("Up to 3 guests are allowed per room"), /4 guests/).steps, /Given there are 4 guests per room[\s\S]*Then the guests are not allowed/);
+  assert.match(find(genFor("Up to 5 files can be attached"), /6 files/).steps, /Then the files cannot be attached/);
+});
+
+test("a subject that is still a sentence falls back to plain wording", () => {
+  const out = genFor("Customers pay shipping on orders under $50");
+  assert.match(find(out, /\$49\.99/).steps, /Given the amount is \$49\.99[\s\S]*Then customers pay shipping on orders/);
+  assert.doesNotMatch(out.map((x) => x.steps).join("\n"), /the customers pay/i);
+  assert.match(find(genFor("Customers who spend over $500 get free shipping"), /\$500\.01/).steps, /Given the customer spends \$500\.01[\s\S]*Then the customer gets free shipping/);
+});
+
+test("a blank role reads “a user”, and the article follows the sound of the word", () => {
+  assert.match(C.generate({ asA: "", iWant: "to place an order" }, "")[0].steps, /^Given a user\n/);
+  const cases = { user: "a", unit: "a", union: "a", "university student": "a", European: "a", "one-off buyer": "a", "usual buyer": "a",
+    admin: "an", owner: "an", umbrella: "an", "unregistered visitor": "an", "unopened account": "an", hour: "an", "HR manager": "an", "IT admin": "an", "UX designer": "a", manager: "a" };
+  for (const [word, a] of Object.entries(cases)) assert.equal(C.article(word), a, word);
+  assert.match(C.toGherkin({ story: { asA: "user" }, scenarios: [] }), /As a user/);
+});
+
+test("the tool's own Then lines describe something anyone can check", () => {
+  const vague = /^(Then|And) (it is accepted|it happens only once|the user can|.* still works)$/m;
+  const rules = [...SAMPLES.map((x) => x.rules), "Refunds are allowed within 30 days\nAttach up to 5 files\nUp to 10 items per order\nIf the account is locked, show an error"].join("\n");
+  for (const st of [story, refund, { asA: "", iWant: "", soThat: "" }]) {
+    for (const sc of C.generate(st, rules)) assert.doesNotMatch(sc.steps, vague, sc.title);
+  }
+  const happy = gen("")[0];
+  assert.deepEqual(thenOf(happy), ["Then the order is placed", "And a confirmation is shown", "And the goal is met: I get my items delivered"]);
+  assert.match(find(gen(""), /twice/).steps, /Then it is saved only once and no duplicate is created/);
+  // A verb with nothing to check keeps the old wording.
+  assert.match(C.generate({ asA: "customer", iWant: "to see my order history" }, "")[0].steps, /Then the customer can see their order history/);
+});
+
+// ---------------------------------------------------------------------------
+// A whole story pasted into one field
+
+test("parseStoryText splits a pasted story into its three parts", () => {
+  assert.deepEqual(C.parseStoryText("As a customer, I want to request a refund, so that I get my money back."),
+    { asA: "customer", iWant: "to request a refund", soThat: "I get my money back", rest: "" });
+  assert.deepEqual(C.parseStoryText("PROJ-12: As an admin I need to lock accounts"), { asA: "admin", iWant: "to lock accounts", soThat: "", rest: "" });
+  const multi = C.parseStoryText("As a customer\nI want to place an order\nso that I get my items\n\nAcceptance criteria:\n- Orders over $500 need approval\n- The address is required");
+  assert.deepEqual([multi.asA, multi.iWant, multi.soThat], ["customer", "to place an order", "I get my items"]);
+  assert.equal(multi.rest, "- Orders over $500 need approval\n- The address is required");
+  for (const text of ["customer", "to place an order", "Orders over $500 need approval", "", null]) assert.equal(C.parseStoryText(text), null, String(text));
+});
+
+// ---------------------------------------------------------------------------
+// Finding the field a check is about
+
+test("vagueReport says which field to go to", () => {
+  const r = C.vagueReport({ story: { asA: "user", iWant: "a quick search", soThat: "it is fast" }, rules: "ok\n\n- results are relevant", scenarios: [{ title: "Works properly", steps: "Given a\nWhen b\nThen it is quick" }] });
+  assert.deepEqual(r.map((v) => [v.where, v.word, v.target]), [
+    ["the story", "quick", { story: "iWant" }], ["the story", "fast", { story: "soThat" }],
+    ["rule 2", "relevant", { rule: 1 }],
+    ["scenario 1", "properly", { scenario: 0, part: "title" }], ["scenario 1", "quick", { scenario: 0, part: "steps" }],
+  ]);
+});
+
+test("ruleLineRanges and wordRange find a rule's line and the word in it", () => {
+  const text = "ok\n\n- results are relevant\n  \nfast one";
+  const lines = C.ruleLineRanges(text);
+  assert.equal(lines.length, 3);
+  assert.equal(text.slice(lines[1].start, lines[1].end), "- results are relevant");
+  const w = C.wordRange(text, "relevant", lines[1].start, lines[1].end);
+  assert.equal(text.slice(w.start, w.end), "relevant");
+  assert.equal(C.wordRange(text, "fast", lines[1].start, lines[1].end), null);
+  assert.equal(C.wordRange("Breakfast is FAST", "fast").start, 13);
+});
+
+test("badStepRange selects the first line without a keyword", () => {
+  const steps = "Given a\n  the user clicks  \nThen b";
+  const r = C.badStepRange(steps);
+  assert.equal(steps.slice(r.start, r.end), "the user clicks");
+  assert.equal(C.badStepRange("Given a\nWhen b\nThen c"), null);
+});
+
+// ---------------------------------------------------------------------------
+// Copy formatted
+
+test("toHTML has headings, a list per scenario and bold keywords", () => {
+  const html = C.toHTML(work);
+  assert.match(html, /^<h2>Place an order<\/h2>\n<p>As a customer<br>I want to place an order<br>So that I get my items delivered<\/p>\n<h3>Acceptance criteria<\/h3>/);
+  assert.match(html, /<h4>AC-1: Happy<\/h4>\n<ul>\n<li><strong>Given<\/strong> a<\/li>\n<li><strong>And<\/strong> b<\/li>\n<li><strong>When<\/strong> c<\/li>\n<li><strong>Then<\/strong> d<\/li>\n<\/ul>/);
+  assert.match(html, /<h4>AC-2: Untitled scenario<\/h4>/);
+});
+
+test("toHTML escapes everything typed, so nothing becomes markup", () => {
+  const html = C.toHTML({ story: { asA: "<b>boss</b>", iWant: "to \"quote\" & 'cite'", soThat: "" }, scenarios: [{ title: "<img src=x onerror=alert(1)>", steps: "Given <script>x</script>\nnot a keyword <i>" }] });
+  assert.doesNotMatch(html, /<script|<img|<b>|<i>/);
+  assert.match(html, /&lt;b&gt;boss&lt;\/b&gt;/);
+  assert.match(html, /to &quot;quote&quot; &amp; &#39;cite&#39;/);
+  assert.match(html, /<li><strong>Given<\/strong> &lt;script&gt;x&lt;\/script&gt;<\/li>/);
+  assert.match(html, /<li>not a keyword &lt;i&gt;<\/li>/);
+  assert.equal(C.escapeHtml(null), "");
+});
+
+test("toPlainText is readable text with one scenario per block", () => {
+  assert.equal(C.toPlainText(work), "Place an order\n\nAs a customer\nI want to place an order\nSo that I get my items delivered\n\nAcceptance criteria\n\nAC-1: Happy\nGiven a\nAnd b\nWhen c\nThen d\n\nAC-2: Untitled scenario\nGiven x\nWhen y\nThen z\n");
 });
 
 // ---------------------------------------------------------------------------
@@ -316,7 +489,6 @@ test("checkSteps reports missing parts, bad lines, order and two Whens", () => {
 // ---------------------------------------------------------------------------
 // Exports
 
-const work = { story, rules: "", scenarios: [{ title: "Happy", kind: "happy", steps: "Given a\nAnd b\nWhen c\nThen d" }, { title: "", kind: "edge", steps: "Given x\nWhen y\nThen z" }] };
 
 test("toMarkdown has the title, story and numbered criteria with bold keywords", () => {
   const md = C.toMarkdown(work);
@@ -419,4 +591,32 @@ test("buttons with words on them have a spoken name that starts with those words
   const found = [...app.matchAll(/button\("([^"]+)", \{ "aria-label": `([^`]*)`/g)];
   assert.ok(found.length >= 3);
   for (const [, text, label] of found) assert.ok(label.startsWith(text), `"${label}" should start with "${text}"`);
+});
+
+test("the page has Back to my work in the note and Copy formatted next to Copy", () => {
+  const main = html.slice(html.indexOf("<main"), html.indexOf("</main>"));
+  assert.match(main, /<button type="button" id="state-note-reset">Start over<\/button>\s*<button type="button" id="state-note-back" hidden>Back to my work<\/button>/);
+  assert.match(main, /<button type="button" id="copy">Copy<\/button>\s*<button type="button" id="copy-formatted">Copy formatted<\/button>/);
+});
+
+test("the page code adds the Excel marker to CSV downloads only, and copies formatting with a plain-text fallback", () => {
+  const app = fs.readFileSync(path.join(root, "src", "app.js"), "utf8");
+  assert.match(app, /csv: \{ ext: "csv", type: "text\/csv", make: C\.toCSV, bom: "\\uFEFF" \}/);
+  assert.match(app, /new Blob\(\[\(f\.bom \|\| ""\) \+ text\], \{ type: `\$\{f\.type\};charset=utf-8` \}\)/);
+  assert.doesNotMatch(app.slice(app.indexOf('$("copy").addEventListener'), app.indexOf('$("copy-formatted")')), /bom|uFEFF/);
+  assert.match(app, /new window\.ClipboardItem\(\{ "text\/html": [\s\S]+?"text\/plain": /);
+  assert.match(app, /Copied as plain text; your browser can't copy formatting\./);
+  assert.match(app, /"Copied"/);
+  assert.match(app, /This example is now your work\. Your earlier work is kept: Undo brings it back\./);
+});
+
+test("the side where a rule doesn't apply says what doesn't happen", () => {
+  const cond = genFor("If the customer is a member, they get free shipping");
+  const not = cond.find((x) => /^Not:/.test(x.title));
+  assert.match(not.steps, /Then they do not get free shipping/);
+  const fee = genFor("If the order is late, a fee is charged");
+  assert.match(fee.find((x) => /^Not:/.test(x.title)).steps, /Then a fee is not charged/);
+  // An outcome we can't turn round keeps naming the rule.
+  const odd = genFor("If the basket is empty, show a hint");
+  assert.match(odd.find((x) => /^Not:/.test(x.title)).steps, /Then this rule does not apply \(no “show a hint”\)/);
 });

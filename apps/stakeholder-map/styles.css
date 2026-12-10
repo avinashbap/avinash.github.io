@@ -567,14 +567,18 @@ code { font-family: var(--mono); font-size: 0.88em; }
 
 .name-field { max-width: 32rem; margin-bottom: 0.75rem; }
 
-.people { border-collapse: collapse; width: 100%; min-width: 52rem; background: var(--card); }
+.people { border-collapse: collapse; width: 100%; min-width: 58rem; background: var(--card); }
 .people th, .people td { border: 1px solid var(--line); padding: 0.35rem 0.5rem; text-align: left; vertical-align: middle; }
 .people thead th { background: var(--head); font-size: 0.9rem; }
 .people .num { width: 2.5rem; text-align: center; font-weight: 700; }
 .people td:nth-child(2) { width: 14rem; }
-.people td:nth-child(3), .people td:nth-child(4) { width: 5.5rem; }
+.people td:nth-child(3), .people td:nth-child(4) { width: 8.5rem; }
 .people td:nth-child(5) { width: 8.5rem; }
-.people td:nth-child(7) { width: 9rem; font-size: 0.9rem; }
+.people td:nth-child(7) { width: 10rem; font-size: 0.9rem; }
+.quad-cell--unrated, .quad-cell--unnamed { color: var(--muted); font-style: italic; }
+
+.unrated-note { margin: 0 0 0.75rem; padding: 0.45rem 0.75rem; max-width: 54rem; border-left: 4px solid #B98500; background: var(--warn-bg); border-radius: 0 4px 4px 0; font-size: 0.92rem; }
+.go-to { margin-left: 0.25rem; }
 
 .grid-layout { display: grid; grid-template-columns: minmax(0, 30rem) minmax(0, 1fr); gap: 1.5rem; align-items: start; }
 @media (max-width: 760px) { .grid-layout { grid-template-columns: 1fr; } }
@@ -595,6 +599,11 @@ code { font-family: var(--mono); font-size: 0.88em; }
 .grid-svg .dot--neutral circle { fill: #4A5263; }
 .grid-svg .dot--resistant circle { fill: var(--bad); }
 .grid-svg .dot .ring { fill: none; stroke: var(--bad); stroke-width: 3; stroke-dasharray: 4 3; }
+/* Each dot is a button that goes to its row. SVG shapes don't draw an
+   outline, so focus shows as a thick blue edge on the dot. */
+.grid-svg .dot { cursor: pointer; outline: none; }
+.grid-svg .dot:hover .spot { stroke: var(--ink); }
+.grid-svg .dot:focus-visible .spot { stroke: var(--link); stroke-width: 4; }
 
 .legend { display: flex; flex-wrap: wrap; gap: 0.4rem 1rem; margin-top: 0.5rem; font-size: 0.88rem; color: var(--muted); }
 .key::before { content: ""; display: inline-block; width: 0.8rem; height: 0.8rem; margin-right: 0.35rem; border-radius: 50%; vertical-align: -0.1rem; }
@@ -627,7 +636,7 @@ code { font-family: var(--mono); font-size: 0.88em; }
 
 @media print {
   .site-bar, .phone-note, .skip-link, .how-to, .privacy, .state-note, .top-tools, .status,
-  .toolbar, .export-tools, #export, label[for="export"], .about, .feedback, .more-tools, .site-footer, .hint,
+  .toolbar, .export-tools, #export, label[for="export"], .about, .feedback, .more-tools, .site-footer, .hint, .go-to,
   .people td:last-child, .people th:last-child { display: none !important; }
   body { background: #FFFFFF; }
   .site-header { border: 0; padding: 0; }

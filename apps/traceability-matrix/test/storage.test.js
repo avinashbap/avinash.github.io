@@ -35,6 +35,42 @@ function myMatrix() {
 test("the key and version are the site's", () => {
   assert.equal(S.STORAGE_KEY, KEY);
   assert.equal(S.STORAGE_VERSION, 1);
+  assert.equal(S.BACKUP_KEY, `${KEY}.backup`);
+});
+
+test("backupSavedWork copies saved work to the backup key", () => {
+  const storage = memoryStorage();
+  S.saveWork(storage, myMatrix());
+  const raw = storage.data.get(KEY);
+  assert.deepEqual(S.backupSavedWork(storage), myMatrix());
+  assert.equal(storage.data.get(S.BACKUP_KEY), raw);
+  assert.equal(storage.data.get(KEY), raw, "the saved work itself is left alone");
+});
+
+test("backupSavedWork keeps nothing when there's nothing worth keeping", () => {
+  const blank = memoryStorage();
+  S.saveWork(blank, T.blankMatrix());
+  assert.equal(S.backupSavedWork(blank), null);
+  assert.equal(blank.data.has(S.BACKUP_KEY), false);
+
+  const none = memoryStorage();
+  assert.equal(S.backupSavedWork(none), null);
+  assert.equal(none.data.size, 0);
+
+  const bad = memoryStorage({ [KEY]: "{oops" });
+  assert.equal(S.backupSavedWork(bad), null);
+  assert.equal(bad.data.has(S.BACKUP_KEY), false);
+});
+
+test("backupSavedWork never throws", () => {
+  assert.equal(S.backupSavedWork(blockedStorage()), null);
+  assert.equal(S.backupSavedWork(null), null);
+  const full = memoryStorage();
+  S.saveWork(full, myMatrix());
+  full.setItem = () => {
+    throw new Error("QuotaExceededError");
+  };
+  assert.deepEqual(S.backupSavedWork(full), myMatrix(), "still returned, so Undo can bring it back");
 });
 
 test("serializeWork and parseWork round-trip", () => {

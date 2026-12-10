@@ -8,7 +8,8 @@ Paste one or more user stories, each with its acceptance criteria, and Story Che
 - **Findings**, sorted into problems, things worth a look, and what's already good. Each one has a plain-English reason and a concrete suggestion, such as "Give a number someone can measure, for example 'within 2 seconds'".
 - **The story with its weak spots marked**, such as vague words, a goal that joins two stories, or a mention of other work it depends on. Each kind of mark has its own underline style, so the marks don't rely on color.
 - **An INVEST summary**: whether the story looks Independent, Negotiable, Valuable, Estimable, Small and Testable, as far as the text can show.
-- **A report** you can copy or download as Markdown, ready to paste into a wiki, a ticket or a chat.
+- **A report** you can copy or download as Markdown, ready to paste into a wiki, a ticket or a chat. **Copy formatted** puts the same report on the clipboard with its headings, lists and tables, for Word, Outlook, Confluence, Jira or Teams.
+- **A "Go to" button on each finding**, which selects the lines at fault in the text box.
 
 Refinement is the session where a team talks through upcoming stories before they start work. The checks are rules, not AI, and they're prompts for that conversation, not a grade.
 
@@ -36,7 +37,7 @@ You don't have to take that on trust:
 
 It reads stories written as "As a …, I want …, so that …", in any case, with commas or line breaks, and with variations such as "I need", "I'd like to", "so I can" and "In order to …, as a …, I want …". A title line just above "As a" is picked up as the story's title.
 
-Separate stories with a blank line before the next "As a …", or with a line of three dashes (`---`). Criteria can be bullets (`-`, `*`, `•`), numbered lines, checkboxes, `AC1:` labels, plain lines under an "Acceptance criteria:" heading, or Given/When/Then scenarios. Lines under headings such as "Notes:", "Out of scope:" or "Dependencies:" are kept as notes, not criteria.
+Separate stories with a blank line before the next "As a …", or with a line of three dashes (`---`). Stories that aren't written as "As a …" stay apart too when, after a blank line, they start with a "Story:" or "Title:" label, or with an issue key (`PROJ-13 The system shall …`). Rule labels such as `BR-1:` inside a story don't split it, and neither does a key under a heading such as "Dependencies:". Headings with no story under them, such as a document's title, are left out. Criteria can be bullets (`-`, `*`, `•`), numbered lines, checkboxes, `AC1:` labels, plain lines under an "Acceptance criteria:" heading, or Given/When/Then scenarios. An `AC-2: …` label straight above a "Given" names that scenario. Lines under headings such as "Notes:", "Out of scope:" or "Dependencies:" are kept as notes, not criteria.
 
 The verdict is simple on purpose: **Needs rework** if there's at least one problem, **Needs a little work** if there are only things worth a look, and **Ready for refinement** if nothing is flagged.
 
@@ -45,7 +46,8 @@ The verdict is simple on purpose: **Needs rework** if there's at least one probl
 - Online: https://avinashba.com/apps/story-checker/
 - Offline: download the repository (Code, then Download ZIP) and open `apps/story-checker/index.html`.
 - The first time you open it, it shows a worked example so you can see the results straight away. Press Start over to clear it and use your own stories. After that, it brings back your last stories when you return.
-- Link straight to a sample with `#sample=<id>`, for example `index.html#sample=online-shop`. The ids are in [`src/samples.js`](src/samples.js). A link to a sample shows that sample, even if you have saved stories.
+- Start over, a sample and Open a file replace the stories on screen. **Undo** brings them back while the page is open.
+- Link straight to a sample with `#sample=<id>`, for example `index.html#sample=online-shop`. The ids are in [`src/samples.js`](src/samples.js). A link to a sample shows that sample, even if you have saved stories. A sample is never saved by itself: while one shows, **Back to my work** brings back your saved stories. Once you change a sample it becomes your work, and the stories saved before are kept in a backup copy in this browser and on the Undo list.
 
 To learn more about the ideas behind the checks, see [what a user story is](https://avinashba.com/glossary/user-story/), [what acceptance criteria are](https://avinashba.com/glossary/acceptance-criteria/) and the [Definition of Ready checklist](https://avinashba.com/templates/definition-of-ready/).
 
@@ -64,8 +66,8 @@ The server listens on port 4301. Pass another port as the first argument if you 
 | --- | --- |
 | `src/rules.js` | Every word list and limit the checks use. Edit this file to teach the checker new words. |
 | `src/parse.js` | Splits pasted text into stories and reads each one: title, role, goal, reason, criteria and notes |
-| `src/check.js` | Runs the checks and builds the findings, the INVEST summary and the verdict for each story |
-| `src/report.js` | Builds the Markdown report |
+| `src/check.js` | Runs the checks and builds the findings, the INVEST summary and the verdict for each story, and finds the lines each finding points at |
+| `src/report.js` | Builds the report as Markdown, as formatted HTML and as plain text |
 | `src/samples.js` | Made-up sample stories |
 | `src/state.js` | Saves your stories in this browser's own storage and decides what the page shows when it opens: a linked sample, your saved stories, or the worked example |
 | `src/app.js` | The page. It builds everything with DOM methods, never `innerHTML`, because pasted text is untrusted. |

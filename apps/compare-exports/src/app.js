@@ -4,6 +4,10 @@
  * output is built with DOM methods and textContent, never innerHTML, because
  * the files are untrusted text.
  *
+ * Nothing is saved. Undo keeps earlier states in memory only, for as long as
+ * the tab is open: Clear, Start over, a sample, or a file that replaces one
+ * side can all be undone.
+ *
  * Big files are read and compared in slices (see run and drive), so the page
  * stays responsive and can show progress. This happens on the page itself
  * rather than in a Web Worker on purpose: browsers refuse to start workers
@@ -31,6 +35,8 @@
     text: "",
     fileName: "",
     note: "", // how the file was decoded, when that's worth knowing
+    alert: "", // a file that couldn't be read, such as an Excel workbook
+    example: null, // the sample text this side holds while it shows an example
     table: null, // the parsed file
     readText: null, // the text and delimiter choice the table was parsed from
     readChoice: null,
@@ -41,6 +47,7 @@
     badge: $(`badge-${id}`),
     badgeText: $(`badge-text-${id}`),
     remove: $(`remove-${id}`),
+    clear: $(`clear-${id}`),
     status: $(`status-${id}`),
     issues: $(`issues-${id}`),
   }));
@@ -60,6 +67,9 @@
 
   let runId = 0;
   let timer = null;
+  let noticeTimer = null;
+  const undoStack = [];
+  const OPTION_CHECKS = ["opt-trim", "opt-case", "opt-numbers", "opt-thousands", "opt-empty"];
   // Counts Start over presses, so a file still being read when the user
   // starts over doesn't appear afterwards.
   let resets = 0;
@@ -73,8 +83,12 @@
 
   $("sample").addEventListener("change", (e) => {
     const s = X.SAMPLES.find((x) => x.id === e.target.value);
-    if (s) loadSample(s);
     e.target.value = "";
+    if (!s) return;
+    const had = hasWork();
+    if (had) pushUndo(`loading the ${s.label.toLowerCase()} sample`);
+    loadSample(s, "picker");
+    say(`Loaded the sample “${s.label}”. It's made up.${had ? " Undo brings back what you had." : ""}`);
   });
 
   for (const side of sides) {
@@ -90,6 +104,10 @@
         side.fileName = "";
         side.note = "";
       }
+      side.alert = "";
+      dropSampleLink();
+      const cleared = takeOwnInput(side, false);
+      if (cleared) say(`${cleared} Undo brings it back.`);
       schedule(300);
     });
     side.file.addEventListener("change", (e) => {
@@ -97,11 +115,8 @@
       e.target.value = "";
     });
     side.delimiter.addEventListener("change", () => schedule(0));
-    side.remove.addEventListener("click", () => {
-      setText(side, "", "");
-      schedule(0);
-      side.box.focus();
-    });
+    side.clear.addEventListener("click", () => clearSide(side));
+    side.remove.addEventListener("click", () => clearSide(side));
 
     // The whole panel takes a dropped file, not only the text box.
     side.panel.addEventListener("dragover", (e) => {
@@ -126,12 +141,36 @@
   document.addEventListener("drop", (e) => { if (hasFiles(e)) e.preventDefault(); });
 
   $("swap").addEventListener("click", () => {
-    const [b, a] = sides.map((s) => ({ text: s.text, fileName: s.fileName, note: s.note, choice: s.delimiter.value }));
+    const [b, a] = sides.map((s) => ({ text: s.text, fileName: s.fileName, note: s.note, choice: s.delimiter.value, example: s.example, alert: s.alert }));
     setText(before, a.text, a.fileName, a.note);
     setText(after, b.text, b.fileName, b.note);
     before.delimiter.value = a.choice;
     after.delimiter.value = b.choice;
+    [before.example, after.example] = [a.example, b.example];
+    [before.alert, after.alert] = [a.alert, b.alert];
     schedule(0);
+  });
+
+  $("undo").addEventListener("click", () => {
+    const last = undoStack.pop();
+    if (!last) return;
+    restore(last.state);
+    $("undo").disabled = !undoStack.length;
+    say(`Undid ${last.label}.`);
+  });
+
+  $("copy-summary").addEventListener("click", (e) => {
+    const r = state.result;
+    if (!r) return;
+    const summary = X.buildSummary({
+      beforeName: before.fileName,
+      afterName: after.fileName,
+      result: r,
+      options: state.options,
+      date: X.formatDate(new Date()),
+      notCompared: notCompared(),
+    });
+    copyFormatted(e.currentTarget, X.summaryHTML(summary), X.summaryText(summary), "Copied the summary. Paste it into your report.");
   });
 
   $("start-over").addEventListener("click", startOver);
@@ -157,7 +196,7 @@
     schedule(0);
   });
 
-  for (const id of ["opt-trim", "opt-case", "opt-numbers", "opt-thousands", "opt-empty", "opt-dates"]) {
+  for (const id of OPTION_CHECKS.concat("opt-dates")) {
     $(id).addEventListener("change", () => {
       $("opt-thousands").disabled = !$("opt-numbers").checked;
       schedule(0);
@@ -176,13 +215,18 @@
   // Loading text
 
   // A sample the user picks or links to goes in the address, so the link can
-  // be shared. The example on a first visit leaves the address alone.
-  function loadSample(s, asExample) {
+  // be shared. The example on a first visit (how is "example") leaves the
+  // address alone. Either way both sides remember they hold an example, so
+  // the user's own file in one side clears the example from the other.
+  function loadSample(s, how) {
+    resets++;
     for (const side of sides) {
       setText(side, s[side.id].text, s[side.id].name);
       side.delimiter.value = "auto";
+      side.example = s[side.id].text;
+      side.alert = "";
     }
-    if (!asExample) {
+    if (how !== "example") {
       history.replaceState(null, "", `#sample=${s.id}`);
       X.forgetCleared(storage());
     }
@@ -190,15 +234,20 @@
   }
 
   // Back to the empty tool: no files, default rules, no results. Only the
-  // fact that the user started over is remembered, never their data.
+  // fact that the user started over is remembered, never their data. Undo
+  // brings back what was there, for as long as the tab is open.
   function startOver() {
+    const had = hasWork();
+    if (had) pushUndo("starting over");
     resets++;
     hideProgress();
     for (const side of sides) {
       setText(side, "", "");
       side.delimiter.value = "auto";
+      side.example = null;
+      side.alert = "";
     }
-    for (const id of ["opt-trim", "opt-case", "opt-numbers", "opt-thousands", "opt-empty", "show-all"]) $(id).checked = false;
+    for (const id of OPTION_CHECKS.concat("show-all")) $(id).checked = false;
     $("opt-thousands").disabled = true;
     $("opt-dates").value = "";
     $("filter-kind").value = "";
@@ -209,7 +258,95 @@
     history.replaceState(null, "", location.pathname + location.search);
     X.rememberCleared(storage());
     schedule(0);
+    if (had) say("Started over. Undo brings back what you had.");
     before.box.focus();
+  }
+
+  // Empties one side. The Clear button is always there; the Remove button on
+  // a file too big to show does the same.
+  function clearSide(side) {
+    const had = Boolean(side.text);
+    if (had) pushUndo(`clearing ${side.label}`);
+    resets++;
+    hideProgress();
+    setText(side, "", "");
+    side.example = null;
+    side.alert = "";
+    dropSampleLink();
+    schedule(0);
+    say(had ? `Cleared ${side.label}. Undo brings it back.` : `${side.label} is already empty.`);
+    side.box.focus();
+  }
+
+  // The user put their own data in one side. If the other side still shows
+  // the example, comparing with it would make every row look added or
+  // removed, so it's cleared. Returns a sentence saying so, or "".
+  // Typing or pasting counts once the example's lines are mostly gone (see
+  // replacesExample); a file always counts. A file brings its own undo step,
+  // so only typing adds one here.
+  function takeOwnInput(side, fromFile) {
+    const other = side === before ? after : before;
+    if (side.example) {
+      if (!fromFile && !X.replacesExample(side.text, side.example)) return "";
+      side.example = null;
+    } else if (!fromFile && !side.text.trim()) return "";
+    if (!other.example) return "";
+    if (!fromFile) pushUndo(`clearing the example from ${other.label}`);
+    other.example = null;
+    other.alert = "";
+    setText(other, "", "");
+    other.delimiter.value = "auto";
+    hideNote();
+    return `Cleared the example from ${other.label}, so you can add your own file there.`;
+  }
+
+  // The address no longer describes what's on screen once the user adds
+  // their own data.
+  function dropSampleLink() {
+    if (/^#sample=/.test(location.hash)) history.replaceState(null, "", location.pathname + location.search);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Undo. Snapshots hold the texts themselves, not copies: strings can't
+  // change, so a snapshot of a big file costs almost nothing.
+
+  function snapshot() {
+    return {
+      sides: sides.map((s) => ({ text: s.text, fileName: s.fileName, note: s.note, delimiter: s.delimiter.value, example: s.example })),
+      checks: OPTION_CHECKS.map((id) => $(id).checked),
+      dates: $("opt-dates").value,
+      columns: { signature: state.signature, map: state.map.slice(), ignored: [...state.ignored], keys: state.keys.slice(), keysChosen: state.keysChosen },
+      note: !$("state-note").hidden,
+    };
+  }
+
+  function pushUndo(label) {
+    undoStack.push({ label, state: snapshot() });
+    if (undoStack.length > 100) undoStack.shift();
+    $("undo").disabled = false;
+  }
+
+  function restore(snap) {
+    resets++;
+    hideProgress();
+    snap.sides.forEach((s, k) => {
+      const side = sides[k];
+      setText(side, s.text, s.fileName, s.note);
+      side.delimiter.value = s.delimiter;
+      side.example = s.example;
+      side.alert = "";
+    });
+    OPTION_CHECKS.forEach((id, k) => { $(id).checked = snap.checks[k]; });
+    $("opt-thousands").disabled = !$("opt-numbers").checked;
+    $("opt-dates").value = snap.dates;
+    const c = snap.columns;
+    Object.assign(state, { signature: c.signature, map: c.map.slice(), ignored: new Set(c.ignored), keys: c.keys.slice(), keysChosen: c.keysChosen, page: 0 });
+    schedule(0);
+    if (snap.note) showNote(EXAMPLE_NOTE);
+  }
+
+  function hasWork() {
+    return sides.some((s) => s.text.trim()) || OPTION_CHECKS.some((id) => $(id).checked) || Boolean($("opt-dates").value);
   }
 
   // localStorage itself can throw when the browser blocks storage.
@@ -244,7 +381,26 @@
     }
   }
 
-  function readFile(side, file, encoding) {
+  // An Excel workbook isn't text: read as text it's garbage. Its first bytes
+  // give it away, so they're checked before anything is replaced.
+  function readFile(side, file) {
+    const generation = resets;
+    const head = new FileReader();
+    head.onload = () => {
+      if (generation !== resets) return;
+      if (X.isExcelFile(file.name, new Uint8Array(head.result))) {
+        side.alert = X.EXCEL_MESSAGE;
+        showSideStatus(side);
+        say(X.EXCEL_MESSAGE, "warn");
+        return;
+      }
+      readFileText(side, file);
+    };
+    head.onerror = () => { if (generation === resets) readFileText(side, file); };
+    head.readAsArrayBuffer(file.slice(0, 8));
+  }
+
+  function readFileText(side, file, encoding) {
     const reader = new FileReader();
     const generation = resets;
     hideNote();
@@ -257,11 +413,20 @@
       // UTF-8, such a file has replacement characters where accented
       // letters should be, so read it again the older way.
       if (!encoding && text.includes("�")) {
-        readFile(side, file, "windows-1252");
+        readFileText(side, file, "windows-1252");
         return;
       }
       hideProgress();
+      const other = side === before ? after : before;
+      const replacing = Boolean(side.text.trim()) || Boolean(other.example);
+      if (replacing) pushUndo(`opening ${file.name}`);
       setText(side, text, file.name, encoding ? "This file isn't UTF-8, so it was read as Windows-1252 (Western European)." : "");
+      side.alert = "";
+      dropSampleLink();
+      const cleared = takeOwnInput(side, true);
+      if (cleared || replacing) {
+        say(`Opened ${file.name}.${cleared ? ` ${cleared}` : ""}${replacing ? " Undo brings back what was there." : ""}`);
+      }
       schedule(0);
     };
     reader.onerror = () => {
@@ -308,7 +473,9 @@
         state.result = null;
         const missing = !B || !B.headers.length ? before : after;
         const other = missing === before ? after : before;
-        setStatus(other.table && other.table.headers.length ? `Now add the ${missing.label} export to compare.` : "");
+        if (other.table && other.table.headers.length) {
+          setStatus(`Now add the ${missing.label} export to compare.`, "", [`Go to ${missing.label}`, () => focusInto(missing.box.hidden ? missing.clear : missing.box)]);
+        } else setStatus("");
         return;
       }
 
@@ -387,6 +554,7 @@
   function showSideStatus(side) {
     const t = side.table;
     side.issues.replaceChildren();
+    if (side.alert) side.issues.append(issueItem(side, { level: "error", message: side.alert }));
     if (!t) {
       side.status.textContent = "";
       return;
@@ -402,10 +570,44 @@
       `${X.delimiterName(t.delimiter)}-separated${t.detected ? " (detected)" : ""}`,
     ].filter(Boolean).join(" · ");
     const issues = (side.note ? [{ level: "info", message: side.note }] : []).concat(t.issues);
-    for (const issue of issues) {
-      const label = issue.level === "error" ? "Problem:" : issue.level === "warning" ? "Warning:" : "Note:";
-      side.issues.append(h("li", { class: `issue issue--${issue.level}` }, h("span", { class: "issue__level" }, label), " ", issue.message));
-    }
+    for (const issue of issues) side.issues.append(issueItem(side, issue));
+  }
+
+  // An issue about one row gets a button that selects that row in the box.
+  function issueItem(side, issue) {
+    const label = issue.level === "error" ? "Problem:" : issue.level === "warning" ? "Warning:" : "Note:";
+    const li = h("li", { class: `issue issue--${issue.level}` }, h("span", { class: "issue__level" }, label), " ", issue.message);
+    const go = goToRowButton(side, issue.row, issue.offset);
+    if (go) li.append(" ", go);
+    return li;
+  }
+
+  // A "Go to row" button, when the row can be shown: a file too big for the
+  // text box can't be.
+  function goToRowButton(side, row, offset) {
+    if (offset === undefined || side.box.hidden) return null;
+    const go = h("button", { type: "button", class: "link", "aria-label": `Go to row ${row} in ${side.label}` }, `Go to row ${row}`);
+    go.addEventListener("click", () => goToRow(side, offset));
+    return go;
+  }
+
+  // Selects the line that starts at offset in a side's text box, and scrolls
+  // the page and the box to it.
+  function goToRow(side, offset) {
+    const box = side.box;
+    if (box.hidden) return;
+    const text = box.value;
+    const at = Math.min(offset, text.length);
+    const eol = /[\r\n]/g;
+    eol.lastIndex = at;
+    const m = eol.exec(text);
+    const end = m ? m.index : text.length;
+    box.scrollIntoView({ block: "center" });
+    box.focus({ preventScroll: true });
+    box.setSelectionRange(at, end);
+    const line = (text.slice(0, at).match(/\r\n|\n|\r/g) || []).length;
+    const height = parseFloat(getComputedStyle(box).lineHeight) || 18;
+    box.scrollTop = Math.max(0, (line - 2) * height);
   }
 
   // ---------------------------------------------------------------------------
@@ -455,6 +657,15 @@
     }
     note.className = `note note--${tone}`;
     note.textContent = text;
+    if (tone !== "ok") {
+      const go = h("button", { type: "button", class: "link" }, "Go to the key columns");
+      go.addEventListener("click", () => {
+        $("columns-details").open = true;
+        const first = $("columns-body").querySelector('input[data-role="key"]:not(:disabled)');
+        if (first) focusInto(first);
+      });
+      note.append(" ", go);
+    }
 
     const onlyAfter = A.headers.filter((_, j) => !state.map.includes(j));
     const compared = mapped.filter((p) => !state.ignored.has(p.before)).length;
@@ -523,36 +734,15 @@
     const differences = c.changed + c.onlyBefore + c.onlyAfter;
     const problems = c.duplicateRows + c.blankKeys;
     const verdict = $("verdict");
-    if (!differences && !problems) {
-      verdict.className = "verdict verdict--ok";
-      verdict.textContent = "The files match. Every row has a partner with the same values in the compared columns.";
-    } else {
-      verdict.className = "verdict";
-      const parts = [];
-      if (c.changed) parts.push(count(c.changed, "changed row"));
-      if (c.onlyBefore) parts.push(`${c.onlyBefore.toLocaleString()} only in Before`);
-      if (c.onlyAfter) parts.push(`${c.onlyAfter.toLocaleString()} only in After`);
-      if (problems) parts.push(`${count(problems, "row")} with key problems`);
-      verdict.textContent = `Found ${joinNames(parts)}.`;
-    }
+    verdict.className = !differences && !problems ? "verdict verdict--ok" : "verdict";
+    verdict.textContent = X.verdictText(c);
     // The verdict is already on screen, so the summary is only announced to
     // screen readers rather than shown a second time.
     setStatus("");
     $("announce").textContent = `Compared ${count(c.before, "row")} in Before with ${count(c.after, "row")} in After. ${verdict.textContent}`;
 
-    const tiles = [
-      ["Rows in Before", c.before, ""],
-      ["Rows in After", c.after, ""],
-      ["Matched", c.matched, ""],
-      ["Unchanged", c.unchanged, ""],
-      ["Changed", c.changed, c.changed ? "changed" : ""],
-      ["Only in Before", c.onlyBefore, c.onlyBefore ? "removed" : ""],
-      ["Only in After", c.onlyAfter, c.onlyAfter ? "added" : ""],
-      ["Duplicate keys", c.duplicateKeys, c.duplicateKeys ? "problem" : ""],
-    ];
-    if (c.blankKeys) tiles.push(["Blank keys", c.blankKeys, "problem"]);
-    $("counts").replaceChildren(...tiles.map(([label, n, tone]) =>
-      h("div", { class: tone ? `count count--${tone}` : "count" }, h("dt", null, label), h("dd", null, n.toLocaleString()))));
+    $("counts").replaceChildren(...X.summaryTiles(c).map((t) =>
+      h("div", { class: t.tone ? `count count--${t.tone}` : "count" }, h("dt", null, t.label), h("dd", null, t.value.toLocaleString()))));
 
     renderNotes();
     renderColumnChanges();
@@ -581,11 +771,14 @@
         box.append(h("p", null,
           h("strong", null, "Key problems. "),
           `${count(c.duplicateKeys, "key value")} ${c.duplicateKeys === 1 ? "appears" : "appear"} more than once. For example, ${X.keyText(row, r.keys, side)} is in ${where.join(" and ")}. `,
-          "These rows weren't compared, because there's no safe way to tell which copy goes with which. Remove the extra copies, or add a second key column so each row is unique."));
+          "These rows weren't compared, because there's no safe way to tell which copy goes with which. Remove the extra copies, or add a second key column so each row is unique.",
+          side === "before" ? rowButton(before, g.before[0]) : rowButton(after, g.after[0])));
       }
       if (c.blankKeys) {
+        const d = r.diffs.find((x) => x.kind === "blank");
         box.append(h("p", null, c.duplicateKeys ? "" : h("strong", null, "Key problems. "),
-          `${count(c.blankKeys, "row")} ${c.blankKeys === 1 ? "has" : "have"} an empty key, so ${c.blankKeys === 1 ? "it" : "they"} couldn't be paired.`));
+          `${count(c.blankKeys, "row")} ${c.blankKeys === 1 ? "has" : "have"} an empty key, so ${c.blankKeys === 1 ? "it" : "they"} couldn't be paired.`,
+          d ? (d.before > -1 ? rowButton(before, d.before) : rowButton(after, d.after)) : null));
       }
       const show = h("button", { type: "button" }, "Show the rows with key problems");
       show.addEventListener("click", () => {
@@ -619,13 +812,31 @@
       notes.append(box);
     }
 
+    const left = notCompared();
+    if (left.length) notes.append(h("p", { class: "small" }, `Not compared: ${left.join(", ")}.`));
+  }
+
+  function notCompared() {
+    const B = before.table;
+    const A = after.table;
     const left = [];
     state.map.forEach((j, i) => {
       if (j < 0) left.push(`${B.headers[i]} (only in Before)`);
       else if (state.ignored.has(i)) left.push(`${B.headers[i]} (left out)`);
     });
     A.headers.forEach((name, j) => { if (!state.map.includes(j)) left.push(`${name} (only in After)`); });
-    if (left.length) notes.append(h("p", { class: "small" }, `Not compared: ${left.join(", ")}.`));
+    return left;
+  }
+
+  // " Go to row N" for a row of a parsed table, by its index in rows.
+  function rowButton(side, index) {
+    const t = side.table;
+    if (!t || !t.offsets || t.offsets[index] === undefined) return null;
+    const go = goToRowButton(side, t.rowNumbers[index], t.offsets[index]);
+    if (!go) return null;
+    const span = h("span", null, " ");
+    span.append(go);
+    return span;
   }
 
   // Names the rules that would hide the formatting-only changes, from a
@@ -887,10 +1098,79 @@
   // ---------------------------------------------------------------------------
   // Small helpers
 
-  function setStatus(text, tone) {
+  // action, if given, is [button text, what it does]: a way to the field the
+  // message is about.
+  function setStatus(text, tone, action) {
     const status = $("status");
     status.className = `status status--main${tone ? ` status--${tone}` : ""}`;
     status.textContent = text;
+    if (text && action) {
+      const go = h("button", { type: "button", class: "link" }, action[0]);
+      go.addEventListener("click", action[1]);
+      status.append(" ", go);
+    }
+  }
+
+  // Short messages about what a button did, floating at the bottom of the
+  // window. They clear themselves after a while.
+  function say(text, tone) {
+    const el = $("notice");
+    el.className = `notice${tone ? ` notice--${tone}` : ""}`;
+    el.textContent = text;
+    clearTimeout(noticeTimer);
+    noticeTimer = setTimeout(() => { el.textContent = ""; }, tone === "warn" ? 15000 : 8000);
+  }
+
+  function focusInto(el) {
+    el.scrollIntoView({ block: "center" });
+    el.focus({ preventScroll: true });
+  }
+
+  // Puts formatted text (for Word, Outlook, Confluence, Jira and Teams) and
+  // plain text on the clipboard together. Browsers that can't copy
+  // formatting get the plain text.
+  async function copyFormatted(button, html, plain, message) {
+    if (window.ClipboardItem && navigator.clipboard && navigator.clipboard.write) {
+      try {
+        await navigator.clipboard.write([new ClipboardItem({
+          "text/html": new Blob([html], { type: "text/html" }),
+          "text/plain": new Blob([plain], { type: "text/plain" }),
+        })]);
+        flashCopied(button);
+        say(message, "ok");
+        return;
+      } catch (e) {
+        // Copying formatting was refused, so fall back to plain text.
+      }
+    }
+    copyPlain(plain, () => {
+      flashCopied(button);
+      say("Copied as plain text; your browser can't copy formatting.", "ok");
+    });
+  }
+
+  function copyPlain(text, done) {
+    const fallback = () => {
+      const area = h("textarea", { class: "visually-hidden", "aria-hidden": "true" });
+      area.value = text;
+      document.body.append(area);
+      area.select();
+      const ok = document.execCommand("copy");
+      area.remove();
+      if (ok) done();
+      else say("Couldn't copy. Your browser blocked it.", "warn");
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, fallback);
+    else fallback();
+  }
+
+  // The button itself says "Copied" for two seconds.
+  const copiedTimers = new WeakMap();
+  function flashCopied(button) {
+    if (!button.dataset.label) button.dataset.label = button.textContent;
+    button.textContent = "Copied";
+    clearTimeout(copiedTimers.get(button));
+    copiedTimers.set(button, setTimeout(() => { button.textContent = button.dataset.label; }, 2000));
   }
 
   function count(n, word) {
@@ -930,9 +1210,9 @@
   // when there is something to say. Nothing is painted in between.
   hideNote();
   const start = X.startupChoice(location.hash, storage(), X.SAMPLES);
-  if (start.show === "sample") loadSample(start.sample);
+  if (start.show === "sample") loadSample(start.sample, "link");
   else if (start.show === "example") {
-    loadSample(start.sample, true);
+    loadSample(start.sample, "example");
     showNote(EXAMPLE_NOTE);
   } else run();
 })();

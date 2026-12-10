@@ -603,3 +603,9 @@ code { font-family: var(--mono); font-size: 0.88em; }
 @media (max-width: 40rem) {
   .card-body .field--goal { grid-column: auto; }
 }
+
+/* "2 lines left out of the export", with a button to them */
+.export-note { margin: 0 0 0.75rem; font-size: 0.92rem; }
+.export-note button,
+.missing button,
+.counts button { margin-left: 0.25rem; padding: 0.15rem 0.6rem; font-size: 0.85rem; font-weight: 400; }

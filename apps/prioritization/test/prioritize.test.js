@@ -87,6 +87,44 @@ test("readConfidence accepts 80, 80% and 0.8", () => {
   assert.equal(P.readConfidence(""), null);
 });
 
+test("readConfidence reads 1 as 100% on its own or as a share, and as 1% as a percentage", () => {
+  assert.equal(P.readConfidence("1"), 1);
+  assert.equal(P.readConfidence("1", "share"), 1);
+  assert.equal(P.readConfidence("1", "percent"), 0.01);
+  assert.equal(P.readConfidence("0.8", "percent"), 0.008);
+  assert.equal(P.readConfidence("80", "share"), 0.8);
+  assert.equal(P.readConfidence("1%", "share"), 0.01);
+});
+
+test("confidenceScale: shares only when every confidence typed without % is 1 or less", () => {
+  assert.equal(P.confidenceScale([{ confidence: "0.8" }, { confidence: "1" }, { confidence: "" }]), "share");
+  assert.equal(P.confidenceScale([{ confidence: "80" }, { confidence: "1" }]), "percent");
+  assert.equal(P.confidenceScale([{ confidence: "0.8" }, { confidence: "90%" }]), "share");
+  assert.equal(P.confidenceScale([{ confidence: "high" }, { confidence: "" }]), "percent");
+  assert.equal(P.confidenceScale([]), "percent");
+});
+
+test("a confidence of 1 next to 0.8-style shares means 100%, not 1%", () => {
+  const res = P.rank(board("rice", [
+    { name: "a", reach: "10", impact: "1", confidence: "0.8", effort: "1" },
+    { name: "b", reach: "10", impact: "1", confidence: "1", effort: "1" },
+  ]));
+  assert.equal(byLabel(res, "b").score, 10);
+  assert.equal(byLabel(res, "a").score, 8);
+  assert.equal(byLabel(res, "b").warnings.length, 0);
+});
+
+test("a confidence of 1 next to percentages is 1%, with a warning saying so", () => {
+  const res = P.rank(board("rice", [
+    { name: "a", reach: "10", impact: "1", confidence: "80", effort: "1" },
+    { name: "b", reach: "100", impact: "1", confidence: "1", effort: "1" },
+  ]));
+  assert.equal(byLabel(res, "b").score, 1);
+  const w = byLabel(res, "b").warnings.find((x) => x.field === "confidence");
+  assert.match(w.text, /read as 1%, because other items use percentages\. Type 100 for 100%/);
+  assert.equal(byLabel(res, "a").warnings.length, 0);
+});
+
 test("readMoscow reads letters, words and won't with any apostrophe", () => {
   assert.equal(P.readMoscow("M"), "must");
   assert.equal(P.readMoscow("should have"), "should");
@@ -245,7 +283,33 @@ test("chartLayout keeps dots inside the plot and nudges overlaps", () => {
     assert.ok(d.cy >= L.plot.y - 12 && d.cy <= L.plot.y + L.plot.h + 12);
   }
   assert.notDeepEqual([L.dots[0].cx, L.dots[0].cy], [L.dots[1].cx, L.dots[1].cy]);
-  assert.deepEqual(L.dots.map((d) => d.n), [1, 2, 3]);
+  // a and b tie, so they share rank 1, as in the ranking.
+  assert.deepEqual(L.dots.map((d) => d.n), [1, 1, 3]);
+});
+
+test("chartLayout numbers the dots by rank, not by the order typed", () => {
+  const L = P.chartLayout(board("value-effort", [
+    { name: "Slow", value: "2", effort: "8" },
+    { name: "Quick", value: "9", effort: "1" },
+    { name: "Middle", value: "6", effort: "3" },
+  ]));
+  assert.deepEqual(L.dots.map((d) => [d.n, d.label]), [[1, "Quick"], [2, "Middle"], [3, "Slow"]]);
+  const res = P.rank(board("value-effort", [{ name: "Slow", value: "2", effort: "8" }, { name: "Quick", value: "9", effort: "1" }, { name: "Middle", value: "6", effort: "3" }]));
+  for (const d of L.dots) assert.equal(d.n, byLabel(res, d.label).rank);
+});
+
+test("chartLayout gives each dot a title with the item, value and effort", () => {
+  const L = P.chartLayout(board("value-effort", [{ name: "Search", value: "8", effort: "2.5" }]));
+  assert.equal(L.dots[0].title, "1. Search: value 8, effort 2.5");
+});
+
+test("chartLayout labels the effort tick with the largest effort, at its place on the axis", () => {
+  const L = P.chartLayout(board("value-effort", [{ name: "a", value: "2", effort: "5" }, { name: "b", value: "9", effort: "1" }]));
+  assert.equal(L.effortTick.label, "5");
+  assert.ok(Math.abs(L.maxEffort - 5.5) < 1e-9);
+  assert.ok(L.effortTick.x < L.plot.x + L.plot.w);
+  assert.ok(Math.abs(L.effortTick.x - (L.plot.x + (5 / 5.5) * L.plot.w)) < 0.1);
+  assert.equal(P.chartLayout(board("value-effort", [{ name: "a" }])).effortTick, null);
 });
 
 test("chartLayout with no points has no effort split", () => {
@@ -416,9 +480,90 @@ test("importItems reads MoSCoW and notes values it can't read", () => {
   assert.match(out.notes.join(" "), /“urgent” isn't Must/);
 });
 
+test("importItems reads a Jira export: Summary is the name, the issue key is the Ref", () => {
+  const out = P.importItems("Issue key,Summary,Story Points,Priority\nCP-1,Faster search,5,High\nCP-2,Export to PDF,3,Medium", "wsjf");
+  assert.deepEqual(out.items.map((i) => [i.ref, i.name, i.size, i.moscow]), [["CP-1", "Faster search", "5", ""], ["CP-2", "Export to PDF", "3", ""]]);
+  assert.match(out.notes.join(" "), /“Priority” holds values such as “High”, not Must, Should, Could or Won't, so it was left out/);
+  assert.doesNotMatch(out.notes.join(" "), /isn't Must, Should/);
+  assert.doesNotMatch(out.notes.join(" "), /Summary/);
+});
+
+test("importItems reads an Azure DevOps export: ID is the Ref, Title the name, numbered Priority left out", () => {
+  const out = P.importItems("ID\tWork Item Type\tTitle\tEffort\tPriority\n101\tUser Story\tSign in with SSO\t3\t1", "rice");
+  assert.deepEqual([out.items[0].ref, out.items[0].name, out.items[0].effort, out.items[0].moscow], ["101", "Sign in with SSO", "3", ""]);
+  assert.match(out.notes.join(" "), /“Work Item Type” wasn't recognised/);
+  assert.match(out.notes.join(" "), /“Priority” holds values such as “1”/);
+});
+
+test("importItems maps a Priority column to MoSCoW when it holds MoSCoW values", () => {
+  const out = P.importItems("Summary,Priority\nA,Must\nB,S\nC,won't\nD,", "moscow");
+  assert.deepEqual(out.items.map((i) => i.moscow), ["must", "should", "wont", ""]);
+  assert.equal(P.importItems("Summary,Priority\nA,M\nB,High", "moscow").items[0].moscow, "");
+});
+
+test("the Ref is shown in the exports and used as the label when there's no name", () => {
+  const b = board("value-effort", [{ ref: "CP-1", name: "Search", value: "8", effort: "2" }, { ref: "CP-2", value: "2", effort: "2" }]);
+  assert.equal(P.hasRefs(b), true);
+  const csv = P.toCSV(b);
+  assert.match(csv, /^Rank,Ref,Item,Value,Effort,Score,Quadrant,Notes\r\n1,CP-1,Search,/);
+  assert.match(csv, /2,CP-2,CP-2,/);
+  assert.match(P.toMarkdown(b), /\| Rank \| Ref \| Item \|/);
+  assert.equal(P.hasRefs(board("rice", [{ name: "a" }])), false);
+  assert.match(P.toCSV(board("rice", [{ name: "a" }])), /^Rank,Item,/);
+});
+
+test("appendItems adds pasted items after the list's own, dropping empty rows", () => {
+  const b = P.blankBoard("rice");
+  b.items[1].name = "Mine";
+  const out = P.appendItems(b, [{ name: "New 1" }, { name: "New 2" }]);
+  assert.deepEqual(out.board.items.map((i) => i.name), ["Mine", "New 1", "New 2"]);
+  assert.equal(out.added, 2);
+  assert.equal(out.dropped, 0);
+  const full = board("rice", Array.from({ length: P.MAX_ITEMS - 1 }, (_, i) => ({ name: `x${i}` })));
+  const capped = P.appendItems(full, [{ name: "a" }, { name: "b" }]);
+  assert.equal(capped.board.items.length, P.MAX_ITEMS);
+  assert.deepEqual([capped.added, capped.dropped], [1, 1]);
+});
+
 test("importItems with nothing usable says so", () => {
   assert.equal(P.importItems("", "rice").items, null);
   assert.equal(P.importItems("Item,Reach\n", "rice").items, null);
+});
+
+// Copy formatted
+
+test("toTSV puts each value in its own column and guards formulas", () => {
+  const tsv = P.toTSV(board("value-effort", [{ name: "=SUM(A1)", value: "5", effort: "1" }, { name: "a\tb", value: "1", effort: "1" }]));
+  const lines = tsv.trim().split("\r\n");
+  assert.equal(lines[0], "Rank\tItem\tValue\tEffort\tScore\tQuadrant\tNotes");
+  assert.equal(lines.length, 3);
+  assert.equal(lines[1].split("\t")[1], "'=SUM(A1)");
+  assert.equal(lines[2].split("\t")[1], "a b");
+  assert.equal(lines[1].split("\t").length, lines[0].split("\t").length);
+  assert.doesNotMatch(tsv, /^\uFEFF/);
+});
+
+test("toHTML is a heading, the method and a bordered table, with every value escaped", () => {
+  const html = P.toHTML({ name: "Q3 <plan> & \"more\"", method: "rice", items: [
+    { name: "<script>alert('x')</script>", reach: "10", impact: "1", confidence: "80", effort: "1" },
+    { name: "Search", reach: "20", impact: "1", confidence: "80", effort: "1" },
+  ] });
+  assert.match(html, /^<h2>Q3 &lt;plan&gt; &amp; &quot;more&quot;<\/h2>/);
+  assert.match(html, /&lt;script&gt;alert\(&#39;x&#39;\)&lt;\/script&gt;/);
+  assert.doesNotMatch(html, /<script>/);
+  assert.match(html, /<table style="border-collapse:collapse">/);
+  assert.equal((html.match(/<th /g) || []).length, 8);
+  assert.equal((html.match(/<tr>/g) || []).length, 3);
+  assert.match(html, /<th style="[^"]*border:1px solid #999[^"]*background:#eef2f7">Rank<\/th>/);
+  assert.match(html, /Method: <strong>RICE<\/strong>/);
+  assert.match(html, /<p>2 items ranked\.<\/p>/);
+  assert.doesNotMatch(P.toHTML(board("rice", [{ name: "a" }])), /<h2>/);
+});
+
+test("toHTML adds the Must check for MoSCoW", () => {
+  const b = sample("internal-tool-requests");
+  b.method = "moscow";
+  assert.match(P.toHTML(b), /<p>Must haves are 70% of the planned effort, more than the 60% guide\.<\/p>/);
 });
 
 // Helpers

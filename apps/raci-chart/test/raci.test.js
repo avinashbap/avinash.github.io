@@ -300,3 +300,84 @@ test("samples use generic names only", () => {
   const all = JSON.stringify(SAMPLES);
   assert.doesNotMatch(all, /Inc\.|Ltd|LLC|Corp/);
 });
+
+// Copy formatted
+
+test("toTSV writes tab-separated rows with a header and one row per used task", () => {
+  const tsv = R.toTSV(chart(["Owner", "Dev"], [["Build it", "A", "R"], ["", "", ""]]));
+  assert.equal(tsv, "Task\tOwner\tDev\nBuild it\tA\tR\n");
+});
+
+test("toTSV keeps tabs and line breaks inside a cell from splitting it, and guards formulas", () => {
+  const c = chart(["a"], [["x", "A"]]);
+  c.tasks[0].name = "=SUM(1)";
+  const tsv = R.toTSV(c);
+  assert.equal(tsv.split("\n")[1], "'=SUM(1)\tA");
+  assert.equal(R.toTSV({ roles: ["r"], tasks: [{ name: "a\tb\nc", cells: ["R"] }] }).split("\n")[1], "a b c\tR");
+});
+
+test("toHTML escapes every piece of text", () => {
+  const c = chart(["<b>Dev</b>"], [[`Tom & "Jerry's" <script>`, "A"]]);
+  c.name = "<img src=x>";
+  const html = R.toHTML(c);
+  assert.doesNotMatch(html, /<script>|<img|<b>Dev/);
+  assert.match(html, /&lt;img src=x&gt;/);
+  assert.match(html, /&lt;b&gt;Dev&lt;\/b&gt;/);
+  assert.match(html, /Tom &amp; &quot;Jerry&#39;s&quot; &lt;script&gt;/);
+});
+
+test("toHTML is a bordered table with a header row, coloured letters and a key", () => {
+  const c = chart(["Owner", "Dev", "QA", "Support"], [["Build", "A", "R", "C", "I"], ["Empty row", "", "", "", ""], ["", "", "", "", ""]]);
+  c.name = "Release";
+  const html = R.toHTML(c);
+  assert.match(html, /^<h3>Release<\/h3><table style="border-collapse:collapse;/);
+  assert.match(html, /<thead><tr><th [^>]*>Task<\/th><th [^>]*>Owner<\/th>/);
+  assert.equal((html.match(/<tr>/g) || []).length, 3, "header, Build and Empty row; the blank row is left out");
+  assert.match(html, /background:#FCE3E0;color:#9B2C24;">A<\/td>/);
+  assert.match(html, /background:#E3EEFB;[^>]*>R<\/td>/);
+  assert.match(html, /background:#FFF6DC;[^>]*>C<\/td>/);
+  assert.match(html, /background:#EAF5EE;[^>]*>I<\/td>/);
+  assert.match(html, /border:1px solid/);
+  assert.match(html, /<p>R = Responsible, A = Accountable, C = Consulted, I = Informed<\/p>$/);
+  assert.doesNotMatch(R.toHTML(chart(["a"], [["t", "A"]])), /<h3>/, "no heading without a name");
+});
+
+test("toCSV has no byte order mark, so copying it to the clipboard doesn't add one", () => {
+  assert.equal(R.toCSV(sample("feature-release")).charCodeAt(0), "T".charCodeAt(0));
+});
+
+// Checks link to the fix
+
+test("issueTarget points at the field to change", () => {
+  const c = R.normalize(chart(["Owner", "Dev", "QA", "Ops", "Support", "Legal"], [
+    ["", "A", "R", "", "", "", ""],
+    ["Two owners", "R", "A", "A", "", "", ""],
+    ["Lots to ask", "A", "R", "C", "C", "C", "C"],
+    ["Nobody owns", "R", "", "", "", "", ""],
+  ]));
+  const res = R.check(c);
+  const target = (kind, task) => R.issueTarget(c, res.issues.find((x) => x.kind === kind && (task === undefined || x.task === task)));
+  assert.deepEqual(target("no-name", 0), { field: "task", task: 0 });
+  assert.deepEqual(target("many-a", 1), { field: "cell", task: 1, role: 1 });
+  assert.deepEqual(target("many-c", 2), { field: "cell", task: 2, role: 2 });
+  assert.deepEqual(target("no-a", 3), { field: "cell", task: 3, role: 0 });
+  const idle = res.issues.find((x) => x.kind === "idle-role");
+  assert.deepEqual(R.issueTarget(c, idle), { field: "role", role: idle.role });
+});
+
+test("issueTarget for a task with no roles, a busy role, and nothing to point at", () => {
+  const none = chart([], [["Lonely task"]]);
+  const res = R.check(none);
+  assert.deepEqual(R.issueTarget(none, res.issues.find((x) => x.kind === "no-a")), { field: "task", task: 0 });
+  const busy = R.check(sample("feature-release")).issues.find((x) => x.kind === "busy-role");
+  assert.deepEqual(R.issueTarget(sample("feature-release"), busy), { field: "role", role: 0 });
+  assert.equal(R.issueTarget(sample("feature-release"), null), null);
+  assert.equal(R.issueTarget(sample("feature-release"), { kind: "no-a", task: 99 }), null);
+});
+
+test("every issue in the samples has a place to go", () => {
+  for (const s of SAMPLES) {
+    const c = R.normalize(s.chart);
+    for (const x of R.check(c).issues) assert.ok(R.issueTarget(c, x), `${s.id}: ${x.title}`);
+  }
+});

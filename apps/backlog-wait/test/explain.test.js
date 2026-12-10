@@ -3,6 +3,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const Q = require("../src/queue.js");
 const E = require("../src/explain.js");
+const S = require("../src/state.js");
 
 const week = Q.period("week");
 const sprint = Q.period("sprint");
@@ -144,4 +145,66 @@ test("no sentence has an exclamation mark or leaks NaN, Infinity or undefined", 
       assert.doesNotMatch(all, /NaN|Infinity|infinite|undefined|null|!/, `${JSON.stringify(queue)} per ${p.one}`);
     }
   }
+});
+
+// Printing, the projection table, CSV and "Copy formatted"
+
+test("inputsSummary gives the numbers in one line", () => {
+  const v = S.validate({ ...S.EMPTY, name: "bugs to triage", waiting: "30", finished: "10", arrivals: "", finishMore: "20", remove: "5" });
+  assert.equal(E.inputsSummary(v), "Bugs to triage: 30 waiting, 10 finished a week, new items arriving not given. What-if changes: finish 20% more each week, remove 5 stale items now.");
+  assert.equal(E.inputsSummary(S.validate(S.EMPTY)), "Your queue: items waiting not entered, items finished not entered, new items arriving not given.");
+});
+
+test("projectionRows has one row per period and two more columns with changes", () => {
+  const plain = E.projectionRows(Q.compareLevers(growing, {}), week);
+  assert.deepEqual(plain.head, ["Weeks from now", "Items waiting", "Wait for a new item"]);
+  assert.equal(plain.rows.length, Q.HORIZON + 1);
+  assert.deepEqual(plain.rows[0], ["Now", "30", "3 weeks"]);
+  assert.match(plain.caption, /next 12 weeks/);
+  const changed = E.projectionRows(Q.compareLevers(growing, { finishMore: 20 }), week);
+  assert.equal(changed.head.length, 5);
+  assert.ok(changed.rows.every((r) => r.length === 5));
+  assert.equal(E.projectionRows(Q.compareLevers(growing, {}), Q.period("custom", 10)).rows[1][0], "10");
+});
+
+test("projectionCSV quotes commas and guards against formulas", () => {
+  const csv = E.projectionCSV(Q.compareLevers({ waiting: 3000, finished: 10, arrivals: 12 }, { finishMore: 20 }), week);
+  const lines = csv.trim().split("\r\n");
+  assert.equal(lines[0], 'Weeks from now,Items waiting,Wait for a new item,"Items waiting, with your changes","Wait, with your changes"');
+  assert.equal(lines.length, Q.HORIZON + 2);
+  assert.match(lines[1], /^Now,"3,000",/);
+  assert.ok(!csv.startsWith("﻿"), "the download adds the byte-order mark, not the builder");
+  assert.equal(E.csvCell("=SUM(A1)"), "'=SUM(A1)");
+  assert.equal(E.csvCell("-5"), "'-5");
+  assert.equal(E.csvCell('say "hi", then'), '"say ""hi"", then"');
+});
+
+test("projectionTSV is tab-separated with no stray tabs or line breaks", () => {
+  const tsv = E.projectionTSV(Q.compareLevers(growing, { fewerIn: 10 }), sprint);
+  const lines = tsv.trim().split("\r\n");
+  assert.equal(lines.length, Q.HORIZON + 2);
+  assert.ok(lines.every((l) => l.split("\t").length === 5));
+  assert.equal(lines[0].split("\t")[0], "Sprints from now");
+});
+
+test("summaryHTML escapes everything typed and has the answer and the table", () => {
+  const cmp = Q.compareLevers(growing, { finishMore: 20 });
+  const html = E.summaryHTML({ name: `<script>alert("x")</script> & 'co'`, queue: growing, p: week, cmp, levers: {}, link: 'index.html#name="><img>' });
+  assert.ok(!html.includes("<script>"));
+  assert.match(html, /^<h2>&lt;script&gt;alert\(&quot;x&quot;\)&lt;\/script&gt; &amp; &#39;co&#39;<\/h2>/);
+  assert.match(html, /href="index\.html#name=&quot;&gt;&lt;img&gt;"/);
+  assert.match(html, /<strong>A new item joining now will wait about 3 weeks/);
+  assert.match(html, /<h3>What if we:<\/h3>/);
+  assert.equal((html.match(/<table/g) || []).length, 1);
+  assert.equal((html.match(/<tr>/g) || []).length, Q.HORIZON + 2);
+  assert.equal((html.match(/<th /g) || []).length, 5 + Q.HORIZON + 1);
+  assert.match(html, /border:1px solid #999/);
+});
+
+test("summaryHTML without an arrival rate has no table", () => {
+  const queue = { waiting: 30, finished: 10, arrivals: null };
+  const html = E.summaryHTML({ name: "", queue, p: week, cmp: Q.compareLevers(queue, {}), levers: {} });
+  assert.match(html, /^<h2>Your queue<\/h2>/);
+  assert.ok(!html.includes("<table"));
+  assert.ok(!html.includes("Trend:"));
 });

@@ -7,8 +7,11 @@
  *     themes: [{ id: "t1", name: "Faster self-service" }],
  *     items:  [{ title: "Online returns", column: "now", theme: "t1",
  *                outcome: "customers can return an order without calling us",
- *                confidence: "high" }] }
+ *                confidence: "high" }],
+ *     grouped: false }
  * column is "now", "next" or "later". theme is a theme id or "".
+ * grouped is the "Group by theme" choice for the board and the Markdown,
+ * saved with the roadmap so the export reads the same after a reload.
  * confidence is "high", "medium" or "low". outcome is stored without the
  * leading "so that".
  *
@@ -36,6 +39,7 @@
   const PALETTE_SIZE = 8;
 
   const STORAGE_KEY = "avinashba.roadmap.v1";
+  const BACKUP_KEY = STORAGE_KEY + ".backup";
   const STORAGE_VERSION = 1;
 
   // Words that start a piece of work rather than a result. An outcome that
@@ -56,6 +60,7 @@
       name: "",
       themes: [{ id: "t1", name: "" }],
       items: [{ title: "", column: "now", theme: "t1", outcome: "", confidence: "medium" }],
+      grouped: false,
     };
   }
 
@@ -103,7 +108,8 @@
         confidence: confidence(it.confidence),
       });
     }
-    return { name: text(src.name, 120), themes, items };
+    // Saved roadmaps from before the choice was kept have no grouped field.
+    return { name: text(src.name, 120), themes, items, grouped: src.grouped === true };
   }
 
   function nextThemeId(map, extra) {
@@ -315,6 +321,21 @@
     return { issues, byItem, counted: used.length, now: nowItems.length };
   }
 
+  // The id of the field to fix for a check: the item's name, outcome, theme
+  // or confidence, or the theme's name. Checks about the whole roadmap
+  // (too many in Now) have none.
+  const ISSUE_FIELD = { "no-outcome": "outcome", "output-outcome": "outcome", "no-theme": "theme", "low-now": "confidence" };
+
+  function issueTarget(map, issue) {
+    if (!issue) return null;
+    if (typeof issue.item === "number") return ISSUE_FIELD[issue.kind] ? `item-${issue.item}-${ISSUE_FIELD[issue.kind]}` : `item-${issue.item}`;
+    if (issue.theme) {
+      const i = themeIndex(normalize(map), issue.theme);
+      return i < 0 ? null : `theme-${i}`;
+    }
+    return null;
+  }
+
   function summaryLine(result) {
     if (!result.counted) return "Nothing to check yet";
     const warn = result.issues.filter((x) => x.level !== "info").length;
@@ -336,7 +357,9 @@
   // ---------------------------------------------------------------------------
   // Exports
 
-  function toCSV(map) {
+  // One row per item on the board, Now first, with a header row. The CSV,
+  // the tab-separated copy and the formatted copy's table all use these.
+  function exportRows(map) {
     const m = normalize(map);
     const rows = [["Column", "Theme", "Item", "Outcome", "Confidence"]];
     const b = board(m);
@@ -345,19 +368,68 @@
         rows.push([COLUMN_LABEL[c], it.theme ? themeLabel(m, it.theme) : "", it.title || itemLabel(m, it.index), withSoThat(it.outcome), cap(it.confidence)]);
       }
     }
-    return rows.map((r) => r.map(csvCell).join(",")).join("\r\n") + "\r\n";
+    return rows;
+  }
+
+  function toCSV(map) {
+    return exportRows(map).map((r) => r.map(csvCell).join(",")).join("\r\n") + "\r\n";
+  }
+
+  // A leading =, +, - or @ would run as a formula in a spreadsheet.
+  function guardFormula(v) {
+    const s = String(v);
+    return /^[=+\-@\t\r]/.test(s) ? "'" + s : s;
   }
 
   function csvCell(v) {
-    let s = String(v);
-    // A leading =, +, - or @ would run as a formula in a spreadsheet.
-    if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+    const s = guardFormula(v);
     return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  }
+
+  // Tab-separated rows for the clipboard, so Excel pastes into columns.
+  function toTSV(map) {
+    return exportRows(map).map((r) => r.map((v) => guardFormula(String(v).replace(/[\t\r\n]+/g, " "))).join("\t")).join("\r\n") + "\r\n";
+  }
+
+  function esc(v) {
+    return String(v).replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+  }
+
+  // The roadmap as a small HTML fragment for pasting into Word, Outlook,
+  // Confluence, Jira or Teams: the name, then Now, Next and Later, each a
+  // list of items (under theme headings when grouped). Every piece of text
+  // is escaped, so nothing typed can become markup.
+  function toHTML(map, options) {
+    const m = normalize(map);
+    const grouped = options && typeof options.grouped === "boolean" ? options.grouped : m.grouped;
+    const b = board(m);
+    const out = [`<h2>${esc(m.name || "Roadmap")}</h2>`];
+    if (m.themes.some((t) => t.name)) {
+      out.push(`<p><strong>Themes:</strong> ${m.themes.map((t, i) => esc(t.name || `Theme ${i + 1}`)).join(", ")}</p>`);
+    }
+    const li = (it, showTheme) => {
+      const bits = [];
+      if (showTheme) bits.push(it.theme ? themeLabel(m, it.theme) : "No theme");
+      bits.push(`${cap(it.confidence)} confidence`);
+      const so = it.outcome ? `, ${esc(withSoThat(it.outcome))}` : " (no outcome yet)";
+      return `<li><strong>${esc(it.title || itemLabel(m, it.index))}</strong>${so}. <em>${esc(bits.join(", "))}</em></li>`;
+    };
+    for (const c of COLUMNS) {
+      out.push(`<h3>${COLUMN_LABEL[c]}</h3>`);
+      if (!b[c].length) {
+        out.push("<p><em>Nothing here yet.</em></p>");
+      } else if (grouped) {
+        for (const g of groupByTheme(m, b[c])) out.push(`<h4>${esc(g.label)}</h4>`, `<ul>${g.cards.map((it) => li(it, false)).join("")}</ul>`);
+      } else {
+        out.push(`<ul>${b[c].map((it) => li(it, true)).join("")}</ul>`);
+      }
+    }
+    return out.join("\n") + "\n";
   }
 
   function toMarkdown(map, options) {
     const m = normalize(map);
-    const grouped = Boolean(options && options.grouped);
+    const grouped = options && typeof options.grouped === "boolean" ? options.grouped : m.grouped;
     const md = (s) => String(s).replace(/([\\`*_[\]|<>#])/g, "\\$1").replace(/\r?\n/g, " ");
     const lines = [`# ${md(m.name || "Roadmap")}`, ""];
     const named = m.themes.filter((t) => t.name);
@@ -450,8 +522,24 @@
     }
   }
 
+  // The "Group by theme" choice alone doesn't make a roadmap.
   function isBlankWork(map) {
-    return JSON.stringify(normalize(map)) === JSON.stringify(normalize(blankRoadmap()));
+    const m = { ...normalize(map), grouped: false };
+    return JSON.stringify(m) === JSON.stringify(normalize(blankRoadmap()));
+  }
+
+  // Copies non-blank saved work to the backup key, so a sample that becomes
+  // the person's work never loses what they had. Returns that saved work, or
+  // null when there's none. Never throws.
+  function backupWork(storage) {
+    const saved = loadWork(storage);
+    if (!saved || isBlankWork(saved)) return null;
+    try {
+      storage.setItem(BACKUP_KEY, serializeWork(saved));
+    } catch (e) {
+      // The Undo step still has it.
+    }
+    return saved;
   }
 
   // A #sample=<id> link wins over saved work; then saved work; then the
@@ -489,12 +577,12 @@
 
   return {
     COLUMNS, COLUMN_LABEL, COLUMN_HINT, CONFIDENCE, CONFIDENCE_LABEL, DEFAULTS,
-    MAX_THEMES, MAX_ITEMS, PALETTE_SIZE, STORAGE_KEY, STORAGE_VERSION,
+    MAX_THEMES, MAX_ITEMS, PALETTE_SIZE, STORAGE_KEY, BACKUP_KEY, STORAGE_VERSION,
     blankRoadmap, column, confidence, outcomeText, normalize,
     addTheme, removeTheme, moveTheme, addItem, removeItem, moveItem, setItem,
     isUsed, themeOf, themeLabel, themeSlot, itemLabel, withSoThat,
-    board, groupByTheme, looksLikeFeatureList, describesOutput, check, summaryLine, columnCounts,
-    toCSV, toMarkdown,
-    openStorage, serializeWork, parseWork, loadWork, saveWork, isBlankWork, startingPoint,
+    board, groupByTheme, looksLikeFeatureList, describesOutput, check, issueTarget, summaryLine, columnCounts,
+    exportRows, toCSV, toTSV, toHTML, esc, toMarkdown,
+    openStorage, serializeWork, parseWork, loadWork, saveWork, isBlankWork, backupWork, startingPoint,
   };
 });

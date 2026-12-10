@@ -30,6 +30,11 @@
  * summaryLine(summary) turns it into a sentence for the page.
  * displayTitle(story) is the title to show, made from the goal if there's none.
  * pieces(text, marks) splits text into [{ text, mark }] for highlighting.
+ * placeLines(story, place) gives the lines a finding's place ("the story",
+ * "criterion 2", "the criteria" or "the notes") covers in the pasted text,
+ * as { first, last } counting from 1, or null.
+ * textRange(text, lines) turns those lines into { start, end } offsets in
+ * the text, for selecting them in the text box.
  */
 (function (root, factory) {
   const deps = typeof module === "object" && module.exports
@@ -419,6 +424,36 @@
   }
 
   // ---------------------------------------------------------------------------
+  // Where a finding is, so the page can take you to it
+
+  function placeLines(story, place) {
+    const at = story && story.at;
+    if (!at) return null;
+    const span = (list) => (list.length ? { first: Math.min(...list.map((x) => x.first)), last: Math.max(...list.map((x) => x.last)) } : null);
+    const p = String(place || "");
+    if (p === "the story") return at.narrative || { first: at.first, last: at.first };
+    if (p === "the criteria") return span(at.criteria);
+    if (p === "the notes") return span(at.notes);
+    const n = /^criterion (\d+)$/.exec(p);
+    if (n) return at.criteria[Number(n[1]) - 1] || null;
+    return null;
+  }
+
+  function textRange(text, lines) {
+    if (!lines) return null;
+    const all = String(text == null ? "" : text).split("\n");
+    if (lines.first < 1 || lines.first > all.length) return null;
+    const last = Math.min(Math.max(lines.last, lines.first), all.length);
+    let start = 0;
+    for (let i = 0; i < lines.first - 1; i++) start += all[i].length + 1;
+    let end = start;
+    for (let i = lines.first - 1; i < last; i++) end += all[i].length + (i < last - 1 ? 1 : 0);
+    // A Windows line ending stays out of the selection.
+    if (end > start && all[last - 1].endsWith("\r")) end--;
+    return { start, end };
+  }
+
+  // ---------------------------------------------------------------------------
   // Helpers
 
   function add(ctx, severity, id, title, reason, suggestion, where) {
@@ -488,5 +523,5 @@
     return text ? text[0].toUpperCase() + text.slice(1) : text;
   }
 
-  return { checkText, checkStory, summaryLine, displayTitle, pieces };
+  return { checkText, checkStory, summaryLine, displayTitle, pieces, placeLines, textRange };
 });

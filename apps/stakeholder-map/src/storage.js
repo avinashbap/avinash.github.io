@@ -6,6 +6,10 @@
  *
  * Stored under STORAGE_KEY as JSON: { version: 1, map: { ...see map.js } }
  *
+ * BACKUP_KEY holds a copy of the user's own map, in the same form, made just
+ * before the first edit to a sample replaces it as the saved work. Start
+ * over removes it, so a shared computer keeps nothing.
+ *
  * startingPoint(hash, storage, samples, defaultId) gives { from, map, sampleId }:
  *   "link"     the address names a sample (#sample=<id>); it wins
  *   "saved"    work saved in this browser
@@ -22,6 +26,7 @@
 
   const STORAGE_KEY = "avinashba.stakeholder-map.v1";
   const STORAGE_VERSION = 1;
+  const BACKUP_KEY = `${STORAGE_KEY}.backup`;
 
   function openStorage(win) {
     try {
@@ -82,6 +87,33 @@
     return JSON.stringify(M.normalize(map)) === JSON.stringify(M.normalize(M.blankMap()));
   }
 
+  // The saved map when it's worth keeping (there is one and it isn't the
+  // empty map), otherwise null.
+  function keepableWork(storage) {
+    const saved = loadWork(storage);
+    return saved && !isBlankWork(saved) ? saved : null;
+  }
+
+  function saveBackup(storage, map) {
+    if (!storage) return false;
+    try {
+      storage.setItem(BACKUP_KEY, serializeWork(map));
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function clearBackup(storage) {
+    if (!storage) return false;
+    try {
+      storage.removeItem(BACKUP_KEY);
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
   function startingPoint(hash, storage, samples, defaultId) {
     const list = Array.isArray(samples) ? samples : [];
     const linked = (String(hash || "").match(/^#sample=([\w-]+)$/) || [])[1];
@@ -96,5 +128,8 @@
     return { from: "empty", map: M.normalize(M.blankMap()), sampleId: null };
   }
 
-  return { STORAGE_KEY, STORAGE_VERSION, openStorage, serializeWork, parseWork, loadWork, saveWork, isBlankWork, startingPoint };
+  return {
+    STORAGE_KEY, STORAGE_VERSION, BACKUP_KEY, openStorage, serializeWork, parseWork, loadWork, saveWork,
+    isBlankWork, keepableWork, saveBackup, clearBackup, startingPoint,
+  };
 });

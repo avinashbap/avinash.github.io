@@ -233,34 +233,163 @@ const ITEMS = N.parseNotes("- Customers need a receipt so that they can claim co
 test("toMarkdown has a section per type and leaves out notes", () => {
   const md = N.toMarkdown(ITEMS, "Kickoff");
   assert.match(md, /^# Kickoff\n/);
-  assert.match(md, /## User stories\n\n1\. As a customer, I want a receipt, so that I can claim costs\./);
-  assert.match(md, /## Decisions\n\n- Email only/);
+  assert.match(md, /## User stories\n\nAs a customer, I want a receipt, so that I can claim costs\.\n/);
+  assert.match(md, /## Notes\n\n### Decisions\n\n- Email only/);
   assert.match(md, /- \[ \] \*\*Sam\*\*: test it/);
-  assert.match(md, /## Open questions\n\n- Who pays\?/);
+  assert.match(md, /### Open questions\n\n- Who pays\?/);
   assert.doesNotMatch(md, /Lunch/);
 });
-test("toMarkdown escapes markdown characters", () => {
-  assert.match(N.toMarkdown([N.makeItem("decision", "Agreed: use *bold* | pipes", R)]), /Use \\\*bold\\\* \\\| pipes/);
+test("toMarkdown puts each story in its own paragraph, not a numbered list", () => {
+  const items = N.parseNotes("Customers need a receipt\nAdmins want a report\nWe need a label", R);
+  const md = N.toMarkdown(items, "Kickoff");
+  assert.match(md, /\n\nAs a customer, I want a receipt, so that \[benefit\]\.\n\nAs an admin, I want a report, so that \[benefit\]\.\n\nAs a \[role\], I want a label, so that \[benefit\]\.\n$/);
+  assert.doesNotMatch(md, /^\d+\. As/m);
 });
-test("toMarkdown skips empty sections and has a default title", () => {
-  const md = N.toMarkdown([N.makeItem("question", "Why?", R)]);
-  assert.match(md, /^# Meeting notes/);
-  assert.doesNotMatch(md, /## User stories/);
-});
-test("toCSV has the backlog header and one row per item, notes left out", () => {
+test("toCSV has the backlog header and one row per story or task, notes left out", () => {
   const rows = N.toCSV(ITEMS).trim().split("\r\n");
-  assert.equal(rows[0], "Work Item Type,Title,Description,Role,Goal,Benefit,Owner");
-  assert.equal(rows.length, 5);
-  assert.match(rows[1], /^User story,A receipt,"As a customer, I want a receipt, so that I can claim costs\.",customer,a receipt,I can claim costs,$/);
-  assert.match(rows[3], /^Action item,Test it,test it,,,,Sam$/);
+  assert.equal(rows[0], "Work Item Type,Title,Description,Role,Goal,Benefit,Owner,Notes");
+  assert.equal(rows.length, 3);
+  assert.match(rows[1], /^User Story,A receipt,"As a customer, I want a receipt, so that I can claim costs\.",customer,a receipt,I can claim costs,,"Decision: Email only\nOpen question: Who pays\?"$/);
+  assert.match(rows[2], /^Task,Test it,test it,,,,Sam,"Decision: Email only\nOpen question: Who pays\?"$/);
+  assert.doesNotMatch(N.toCSV(ITEMS), /Lunch/);
+});
+test("toCSV uses work item types a backlog tool knows", () => {
+  const types = N.csvRows(N.parseNotes("Customers need a receipt\nAgreed: email\nSam to test\nWho pays?\nLunch", R)).slice(1).map((r) => r[0]);
+  assert.deepEqual(types, ["User Story", "Task"]);
+});
+test("toCSV puts decisions and open questions in the Notes column, not rows of their own", () => {
+  const rows = N.csvRows(ITEMS);
+  for (const r of rows.slice(1)) assert.equal(r[7], "Decision: Email only\nOpen question: Who pays?");
+  assert.ok(!rows.some((r) => /Decision|Open question/.test(r[0])));
+});
+test("toCSV titles drop a leading 'to'", () => {
+  const rows = N.csvRows(N.parseNotes("Customers need to start a return online\nAdmins should approve refunds", R));
+  assert.equal(rows[1][1], "Start a return online");
+  assert.equal(rows[2][1], "Approve refunds");
+});
+test("toCSV leaves out the so that clause when there's no benefit", () => {
+  const rows = N.csvRows(N.parseNotes("Customers need to see the refund status", R));
+  assert.equal(rows[1][2], "As a customer, I want to see the refund status.");
+  assert.doesNotMatch(N.toCSV(N.parseNotes("Customers need to see the refund status", R)), /\[benefit\]|so that/);
 });
 test("toCSV quotes commas, quotes and line breaks", () => {
-  const csv = N.toCSV([N.makeItem("decision", 'Agreed: "A", then B', R)]);
-  assert.match(csv, /"""A"", then B"/);
+  const csv = N.toCSV([N.makeItem("story", "Customers need a receipt", R), N.makeItem("decision", 'Agreed: "A", then B', R)]);
+  assert.match(csv, /"Decision: ""A"", then B"/);
 });
 test("toCSV guards against spreadsheet formulas", () => {
-  const csv = N.toCSV([N.makeItem("decision", "Agreed", R), Object.assign(N.makeItem("question", "x?", R), { text: "=SUM(A1)" })]);
+  const csv = N.toCSV([Object.assign(N.makeItem("action", "Sam to x", R), { text: "=SUM(A1)" })]);
   assert.match(csv, /'=SUM\(A1\)/);
+});
+test("storyText keeps the benefit placeholder unless told to leave it out", () => {
+  const it = story("Admins want a report");
+  assert.equal(N.storyText(it), "As an admin, I want a report, so that [benefit].");
+  assert.equal(N.storyText(it, { omitEmptyBenefit: true }), "As an admin, I want a report.");
+});
+
+// The Markdown export read by Story Checker's own parser: each story must
+// come out as a story of its own, with no decision or action as a criterion.
+test("Story Checker reads each story in the Markdown export as its own story", () => {
+  const { parseStories } = require("../../story-checker/src/parse.js");
+  const { SAMPLES } = require("../src/samples.js");
+  for (const s of SAMPLES) {
+    const items = N.parseNotes(s.notes, N.parseRoles(s.roles));
+    const stories = items.filter((i) => i.type === "story");
+    const parsed = parseStories(N.toMarkdown(items, s.title)).stories;
+    const read = parsed.filter((p) => p.narrative.role);
+    assert.deepEqual(read.map((p) => p.narrative.text), stories.map((it) => N.storyText(it)), s.id);
+    for (const p of read) assert.equal(p.criteria.length, 0, `no criteria in: ${p.narrative.text}`);
+    // Story Checker leaves out the title and section headings, so there is
+    // one block per story.
+    assert.equal(parsed.length, stories.length, `${parsed.length} blocks for ${stories.length} stories`);
+  }
+});
+
+// Speaker names
+test("stripSpeaker drops a speaker's name at the start of a line", () => {
+  assert.equal(N.stripSpeaker("Sarah: Customers need to pay online", R), "Customers need to pay online");
+  assert.equal(N.stripSpeaker("John (PM): Agreed: email only", R), "Agreed: email only");
+  assert.equal(N.stripSpeaker("Jo Smith: Sam to test the page", R), "Sam to test the page");
+});
+test("stripSpeaker keeps labels, roles and short topic lines", () => {
+  for (const l of ["Action: book the room", "Decided: keep it simple", "Kickoff: online booking", "Customer: needs to track orders", "Shipping: TBD", "Q: who pays?", "Exchange instead of refund: TBD"]) {
+    assert.equal(N.stripSpeaker(l, R), l, l);
+  }
+});
+test("parseNotes leaves speaker names out of the items", () => {
+  const items = N.parseNotes("Sarah: Customers need to pay online\nJohn (PM): Agreed: email only\nPriya (QA): Sam to test it\nSarah: Lunch\nSarah: TBD", R);
+  assert.deepEqual(items.map((i) => [i.type, i.text]), [
+    ["story", "Customers need to pay online"],
+    ["decision", "Email only"],
+    ["action", "test it"],
+    ["note", "Lunch"],
+    ["question", "TBD"],
+  ]);
+  assert.equal(items[2].owner, "Sam");
+  assert.equal(items[0].role, "customer");
+});
+
+// What the export leaves out
+test("leftOut counts Other notes, and CSV decisions with no row to carry them", () => {
+  assert.deepEqual(N.leftOut(ITEMS, "md"), { notes: 1, orphans: 0, total: 1 });
+  assert.deepEqual(N.leftOut(ITEMS, "csv"), { notes: 1, orphans: 0, total: 1 });
+  const onlyNotes = N.parseNotes("Agreed: email\nWho pays?\nLunch", R);
+  assert.deepEqual(N.leftOut(onlyNotes, "csv"), { notes: 1, orphans: 2, total: 3 });
+  assert.deepEqual(N.leftOut(onlyNotes, "txt"), { notes: 1, orphans: 0, total: 1 });
+});
+
+// Copy formatted
+test("toHTML has a heading, a list per section and bold keywords", () => {
+  const html = N.toHTML(ITEMS, "Kickoff");
+  assert.match(html, /^<h2>Kickoff<\/h2>/);
+  assert.match(html, /<h3>User stories<\/h3>\n<ol><li><b>As<\/b> a customer, <b>I want<\/b> a receipt, <b>so that<\/b> I can claim costs\.<\/li><\/ol>/);
+  assert.match(html, /<h3>Action items<\/h3>\n<ul><li><b>Sam<\/b>: test it<\/li><\/ul>/);
+  assert.match(html, /<h3>Open questions<\/h3>\n<ul><li>Who pays\?<\/li><\/ul>/);
+  assert.doesNotMatch(html, /Lunch/);
+});
+test("toHTML escapes pasted text", () => {
+  const html = N.toHTML([N.makeItem("decision", `Agreed: <img src=x onerror="alert(1)"> & 'more'`, R)], "<b>Title</b>");
+  assert.doesNotMatch(html, /<img|<b>Title/);
+  assert.match(html, /&lt;img src=x onerror=&quot;alert\(1\)&quot;&gt; &amp; &#39;more&#39;/);
+  assert.match(html, /<h2>&lt;b&gt;Title&lt;\/b&gt;<\/h2>/);
+});
+test("toHTMLTable is a bordered table with a header row and escaped cells", () => {
+  const html = N.toHTMLTable([Object.assign(N.makeItem("action", "Sam to x", R), { text: "<script>" }), N.makeItem("question", "Who & why?", R)]);
+  assert.match(html, /^<table style="border-collapse:collapse"><thead><tr><th style="border:1px solid #999[^"]*">Work Item Type<\/th>/);
+  assert.equal((html.match(/<tr>/g) || []).length, 2);
+  assert.match(html, /<td[^>]*>&lt;script&gt;<\/td>/);
+  assert.match(html, /<td[^>]*>Open question: Who &amp; why\?<\/td>/);
+  assert.doesNotMatch(html, /<script>/);
+});
+test("toTSV is tab-separated with no line breaks inside a cell", () => {
+  const lines = N.toTSV(ITEMS).trim().split("\n");
+  assert.equal(lines.length, 3);
+  assert.equal(lines[0].split("\t").length, 8);
+  assert.equal(lines[0], "Work Item Type\tTitle\tDescription\tRole\tGoal\tBenefit\tOwner\tNotes");
+  assert.match(lines[2], /^Task\tTest it\ttest it\t\t\t\tSam\tDecision: Email only; Open question: Who pays\?$/);
+  assert.match(N.toTSV([Object.assign(N.makeItem("action", "Sam to x", R), { text: "=1+1\tx" })]), /\t'=1\+1; x\t/);
+});
+test("formatted gives a table for CSV and headed lists otherwise", () => {
+  const csv = N.formatted(ITEMS, "Kickoff", "csv");
+  assert.match(csv.html, /^<table/);
+  assert.equal(csv.text, N.toTSV(ITEMS));
+  const md = N.formatted(ITEMS, "Kickoff", "md");
+  assert.match(md.html, /^<h2>Kickoff<\/h2>/);
+  assert.equal(md.text, N.toPlainText(ITEMS, "Kickoff"));
+});
+
+// Downloads
+test("a CSV download starts with a byte order mark and says it's UTF-8", () => {
+  const f = N.downloadFile("a,b\r\n", "csv", "kickoff");
+  assert.equal(f.name, "kickoff.csv");
+  assert.equal(f.type, "text/csv;charset=utf-8");
+  assert.equal(f.body, "﻿a,b\r\n");
+});
+test("Markdown and text downloads have no byte order mark", () => {
+  assert.deepEqual(N.downloadFile("# x\n", "md", "k"), { name: "k.md", type: "text/markdown;charset=utf-8", body: "# x\n" });
+  assert.equal(N.downloadFile("x", "txt", "k").body, "x");
+});
+test("the CSV text itself, as copied, has no byte order mark", () => {
+  assert.ok(!N.toCSV(ITEMS).startsWith("﻿"));
 });
 test("shortTitle caps long titles at 80 characters", () => {
   const t = N.shortTitle("x".repeat(200));
@@ -310,4 +439,19 @@ test("page has a three-step how-to and the state note", () => {
   const how = html.match(/<ol class="how-to"[\s\S]*?<\/ol>/)[0];
   assert.equal((how.match(/<li>/g) || []).length, 3);
   assert.match(html, /id="state-note"/);
+});
+test("page has Back to my work, Copy formatted and the export note", () => {
+  assert.match(html, /<button type="button" id="state-note-back" hidden>Back to my work<\/button>/);
+  assert.match(html, /<button type="button" id="copy-formatted"[^>]*>Copy formatted<\/button>/);
+  assert.match(html, /id="export-note" hidden/);
+});
+test("loading work never empties the undo stack, so Undo works after Start over or a sample", () => {
+  const app = fs.readFileSync(path.join(__dirname, "..", "src", "app.js"), "utf8");
+  assert.doesNotMatch(app, /undoStack\.length\s*=\s*0/);
+});
+test("a button's aria-label starts with its visible text", () => {
+  const app = fs.readFileSync(path.join(__dirname, "..", "src", "app.js"), "utf8");
+  const found = [...app.matchAll(/"aria-label": `(.+?)` \}, [`"](.+?)[`"]\)/g)];
+  assert.ok(found.length >= 3, "found the labelled buttons");
+  for (const [, label, text] of found) assert.ok(label.startsWith(text), `${label} / ${text}`);
 });

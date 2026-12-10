@@ -17,6 +17,9 @@
   "use strict";
 
   const STORAGE_KEY = "avinashba.story-map.v1";
+  // Where the saved map is copied when a sample is first changed, so the
+  // sample never replaces it without a way back.
+  const BACKUP_KEY = `${STORAGE_KEY}.backup`;
   const STORAGE_VERSION = 1;
   const MAX_ACTIVITIES = 20;
   const MAX_STEPS = 20;
@@ -343,15 +346,69 @@
         issues.push({ level: "info", code: "empty-release", release: r.id, text: `${releaseLabel(map, r.id)} has no stories yet.` });
       }
     });
-    const unplanned = stories.filter((x) => x.story.release === UNPLANNED).length;
-    if (unplanned) issues.push({ level: "info", code: "unplanned", text: `${count(unplanned, "story")} ${unplanned === 1 ? "isn't" : "aren't"} in a release yet.` });
+    const unplanned = stories.filter((x) => x.story.release === UNPLANNED);
+    if (unplanned.length) {
+      const u = unplanned[0];
+      issues.push({ level: "info", code: "unplanned", at: { a: u.a, s: u.s, i: u.i }, text: `${count(unplanned.length, "story")} ${unplanned.length === 1 ? "isn't" : "aren't"} in a release yet.` });
+    }
     const seen = new Map();
     for (const x of stories) {
       const k = x.story.text.toLowerCase();
-      if (seen.has(k)) issues.push({ level: "warning", code: "duplicate", text: `“${x.story.text}” appears more than once.` });
+      if (seen.has(k)) issues.push({ level: "warning", code: "duplicate", at: { a: x.a, s: x.s, i: x.i }, text: `“${x.story.text}” appears more than once.` });
       else seen.set(k, true);
     }
     return { issues, holes };
+  }
+
+  // The flag on an activity with nothing in the first release. It's worked
+  // out from the map each time, so renaming the release renames the flag.
+  function holeLabel(map) {
+    return map.releases.length ? `Nothing in ${releaseLabel(map, map.releases[0].id)}` : "";
+  }
+
+  // Where a check sends you to fix it: the id of the control in the page
+  // and the words on its "Go to" button. Checks about the whole map have
+  // no target. The ids are the ones src/app.js gives the map's controls.
+  function issueTarget(map, issue) {
+    const a = issue.activity;
+    const first = map.releases[0];
+    const act = map.activities[a];
+    switch (issue.code) {
+      case "skeleton-hole":
+        if (!act || !first) return null;
+        if (!act.steps.length) return { id: `act-${a}-step-add`, label: `Go to ${activityLabel(map, a)}` };
+        return { id: addStoryId(a, 0, first.id), label: `Go to ${activityLabel(map, a)} in ${releaseLabel(map, first.id)}` };
+      case "unnamed-activity":
+        return act ? { id: `act-${a}`, label: `Go to activity ${a + 1}` } : null;
+      case "no-steps":
+        return act ? { id: `act-${a}-step-add`, label: `Go to ${activityLabel(map, a)}` } : null;
+      case "unnamed-step":
+        return act && act.steps[issue.step] ? { id: `step-${a}-${issue.step}`, label: `Go to step ${issue.step + 1} under ${activityLabel(map, a)}` } : null;
+      case "empty-step":
+        return act && act.steps[issue.step]
+          ? { id: addStoryId(a, issue.step, first ? first.id : UNPLANNED), label: `Go to ${stepLabel(map, a, issue.step)}` }
+          : null;
+      case "empty-release": {
+        const ri = map.releases.findIndex((r) => r.id === issue.release);
+        if (ri < 0) return null;
+        const p = flatSteps(map)[0];
+        return { id: p ? addStoryId(p.a, p.s, issue.release) : `rel-${ri}`, label: `Go to ${releaseLabel(map, issue.release)}` };
+      }
+      case "unplanned":
+        return issue.at && storyAt(map, issue.at.a, issue.at.s, issue.at.i)
+          ? { id: `story-${issue.at.a}-${issue.at.s}-${issue.at.i}-rel`, label: "Go to the first one" }
+          : null;
+      case "duplicate":
+        return issue.at && storyAt(map, issue.at.a, issue.at.s, issue.at.i)
+          ? { id: `story-${issue.at.a}-${issue.at.s}-${issue.at.i}`, label: "Go to the repeat" }
+          : null;
+      default:
+        return null;
+    }
+  }
+
+  function addStoryId(a, s, release) {
+    return `add-${a}-${s}-${release || "none"}`;
   }
 
   function summaryLine(map, result) {
@@ -417,6 +474,61 @@
     return out.join("\n").replace(/\n+$/, "\n");
   }
 
+  // "Copy formatted": one row per story, in release order (the releases,
+  // then Not planned yet), and in map order inside each release.
+  const TABLE_HEAD = ["Release", "Activity", "Step", "Story"];
+
+  function storyRowsByRelease(map) {
+    const stories = realStories(map);
+    const rows = [];
+    for (const id of map.releases.map((r) => r.id).concat(UNPLANNED)) {
+      for (const x of stories.filter((y) => y.story.release === id)) {
+        rows.push([releaseLabel(map, id), activityLabel(map, x.a), stepLabel(map, x.a, x.s), x.story.text]);
+      }
+    }
+    return rows;
+  }
+
+  // Tab-separated, so a paste into Excel fills columns. A tab or line break
+  // inside a cell would start a new column or row, so it becomes a space.
+  function toTSV(map) {
+    return [TABLE_HEAD].concat(storyRowsByRelease(map))
+      .map((r) => r.map((c) => String(c).replace(/[\t\r\n]+/g, " ")).join("\t"))
+      .join("\r\n") + "\r\n";
+  }
+
+  function escapeHTML(s) {
+    return String(s == null ? "" : s)
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+  }
+
+  // A small HTML page fragment for Word, Outlook, Confluence, Jira and
+  // Teams. Every piece of text is escaped; the few inline styles only draw
+  // the table's borders and header row, which those apps need to see it.
+  function toHTML(map) {
+    const cell = "border:1px solid #8A93A3;padding:4px 8px;text-align:left;vertical-align:top";
+    const head = `${cell};background:#E9EDF3;font-weight:bold`;
+    const out = [`<h2>${escapeHTML(map.name || "Story map")}</h2>`];
+    const backbone = map.activities.map((act, a) =>
+      `${escapeHTML(activityLabel(map, a))} (${act.steps.map((s, i) => escapeHTML(stepLabel(map, a, i))).join(", ") || "no steps"})`);
+    out.push(`<p><strong>Backbone:</strong> ${backbone.join(" → ") || "none yet"}</p>`);
+    const rows = storyRowsByRelease(map);
+    if (rows.length) {
+      out.push(`<table style="border-collapse:collapse">`,
+        `<thead><tr>${TABLE_HEAD.map((x) => `<th style="${head}">${x}</th>`).join("")}</tr></thead>`,
+        `<tbody>${rows.map((r) => `<tr>${r.map((c) => `<td style="${cell}">${escapeHTML(c)}</td>`).join("")}</tr>`).join("")}</tbody>`,
+        `</table>`);
+    } else {
+      out.push("<p>No stories yet.</p>");
+    }
+    const holes = skeletonHoles(map);
+    if (holes.length) {
+      out.push(`<p><strong>Missing from ${escapeHTML(releaseLabel(map, map.releases[0].id))}:</strong> ${holes.map((a) => escapeHTML(activityLabel(map, a))).join(", ")}.</p>`);
+    }
+    return out.join("\n");
+  }
+
   // ---------------------------------------------------------------------------
   // Saving in this browser
 
@@ -479,6 +591,27 @@
     return JSON.stringify(normalize(map)) === JSON.stringify(normalize(blankMap()));
   }
 
+  // Called just before a sample that's on screen is first saved: copies the
+  // saved map, if it's real work, to BACKUP_KEY. Returns that map, or null
+  // when there was nothing worth keeping or storage can't be used.
+  function backupSavedWork(storage) {
+    if (!storage) return null;
+    let raw;
+    try {
+      raw = storage.getItem(STORAGE_KEY);
+    } catch (e) {
+      return null;
+    }
+    const map = parseWork(raw);
+    if (!map || isBlankWork(map)) return null;
+    try {
+      storage.setItem(BACKUP_KEY, raw);
+    } catch (e) {
+      // Undo can still bring it back while the page is open.
+    }
+    return map;
+  }
+
   // A #sample=<id> link wins over saved work; then saved work; then the
   // default sample as a worked example.
   function startingPoint(hash, storage, samples, defaultId) {
@@ -513,15 +646,15 @@
   }
 
   return {
-    STORAGE_KEY, STORAGE_VERSION, MAX_ACTIVITIES, MAX_STEPS, MAX_STORIES, MAX_RELEASES, UNPLANNED, UNPLANNED_NAME,
+    STORAGE_KEY, BACKUP_KEY, STORAGE_VERSION, MAX_ACTIVITIES, MAX_STEPS, MAX_STORIES, MAX_RELEASES, UNPLANNED, UNPLANNED_NAME,
     blankMap, normalize,
     addActivity, removeActivity, moveActivity, addStep, removeStep, moveStep,
     addStory, removeStory, setStoryText, setStoryRelease, moveStory, moveStoryAcross, shiftStoryRelease,
     addRelease, removeRelease, moveRelease, renameRelease,
     storyAt, flatSteps, allStories, activityLabel, stepLabel, releaseLabel,
-    releaseSummary, skeletonHoles, check, summaryLine,
-    toCSV, toMarkdown, csvCell,
-    openStorage, serializeWork, parseWork, loadWork, saveWork, isBlankWork, startingPoint,
+    releaseSummary, skeletonHoles, check, summaryLine, holeLabel, issueTarget,
+    toCSV, toMarkdown, csvCell, toTSV, toHTML, escapeHTML,
+    openStorage, serializeWork, parseWork, loadWork, saveWork, isBlankWork, backupSavedWork, startingPoint,
     count,
   };
 });

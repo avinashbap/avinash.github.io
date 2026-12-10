@@ -228,7 +228,7 @@
     "expire", "expires", "lock", "locks", "locked", "unlock", "unlocks", "allow", "allows", "allowed",
     "prevent", "prevents", "prevented", "require", "requires", "required", "optional", "sort", "sorts",
     "sorted", "filter", "filters", "filtered", "selected", "default", "defaults", "confirm", "confirms",
-    "confirmed", "confirmation", "approve", "approves", "approved", "decline", "declines", "declined",
+    "confirmed", "confirmation", "approve", "approves", "approved", "approval", "decline", "declines", "declined",
     "status", "charge", "charges", "charged", "refund", "refunds", "refunded", "lower", "lowers",
     "raise", "raises", "increase", "increases", "decrease", "decreases", "reduce", "reduces", "apply",
     "applies", "applied", "valid", "invalid", "fail", "fails", "pass", "passes",

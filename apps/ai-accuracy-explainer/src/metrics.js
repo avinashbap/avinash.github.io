@@ -50,6 +50,16 @@
  *   describeTable(counts, words)    -> the totals of the 2x2 table, in words
  *   accuracyTrap(counts, words)     -> { applies, accuracy, neverFlag, sentences }
  *
+ * Copying the results
+ *   report = { counts, words, explained, trap, costs, criterion }
+ *     explained is explain()'s result, trap accuracyTrap()'s sentences, costs
+ *     explainCosts()'s result or null, criterion criterion()'s result
+ *   reportText(report)     -> the whole explanation as readable plain text
+ *   reportHtml(report)     -> the same as a small HTML fragment with headings and
+ *                             bordered tables, for pasting into Word, Outlook,
+ *                             Confluence, Jira or Teams. All text is escaped.
+ *   escapeHtml(text)
+ *
  * Decisions
  *   costs(counts, falseAlarmCost, missCost) -> { rows, cheapest, range }
  *   explainCosts(counts, words, falseAlarmCost, missCost, unit) -> { rows, sentences }
@@ -718,7 +728,80 @@
     return out;
   }
 
+  // ---------------------------------------------------------------------------
+  // Copying the results
+
+  function reportText(r) {
+    const w = cleanWords(r.words);
+    const e = r.explained;
+    const lines = [`AI Accuracy Explainer: ${w.flags}`, "", e.facts, "", ...e.headline, ""];
+    for (const i of e.items) {
+      lines.push(`${i.title} ${i.shown}`, i.sentence);
+      for (const extra of [i.detail, i.range, i.note]) if (extra) lines.push(extra);
+      lines.push("");
+    }
+    lines.push("The accuracy trap", ...r.trap, "");
+    const costLines = r.costs ? r.costs.sentences : [];
+    if (costLines.length) lines.push("The cost of mistakes", ...costLines, "");
+    const crit = r.criterion;
+    if (crit && crit.text) lines.push("Draft acceptance criterion", crit.text, ...crit.sentences);
+    return lines.join("\n").trim();
+  }
+
+  // Inline styles only, because the fragment is pasted into other apps that
+  // don't have this page's stylesheet. The four outcomes get the same light
+  // tints as on the page, so the table reads the same.
+  const CELL = "border:1px solid #BFC6D1;padding:4px 8px;text-align:left;vertical-align:top";
+  const HEAD = `${CELL};background:#F3F6FA`;
+  const TINT = { tp: "#E3ECF8", fp: "#FFF1D6", fn: "#FBE4E1", tn: "#EEF0F3" };
+
+  function reportHtml(r) {
+    const w = cleanWords(r.words);
+    const e = r.explained;
+    const c = cleanCounts(r.counts);
+    const m = metrics(c);
+    const out = outcomes(w);
+    const x = escapeHtml;
+    const table = (head, rows) => `<table style="border-collapse:collapse">` +
+      `<thead><tr>${head.map((t) => `<th style="${HEAD}">${x(t)}</th>`).join("")}</tr></thead>` +
+      `<tbody>${rows.join("")}</tbody></table>`;
+    const para = (t) => (t ? `<p>${x(t)}</p>` : "");
+    const parts = [`<h2>AI Accuracy Explainer: ${x(w.flags)}</h2>`, para(e.facts)];
+    parts.push(`<p><strong>${x(e.headline[0] || "")}</strong>${e.headline[1] ? ` ${x(e.headline[1])}` : ""}</p>`);
+
+    parts.push("<h3>Every number, explained</h3>", table(["Question", "Result", "What it means"], e.items.map((i) =>
+      `<tr><td style="${CELL}"><strong>${x(i.title)}</strong><br><span style="color:#596173">${x(i.technical)}</span></td>` +
+      `<td style="${CELL}">${x(i.shown)}</td>` +
+      `<td style="${CELL}">${[i.sentence, i.detail, i.range, i.note].filter(Boolean).map(x).join("<br>")}</td></tr>`)));
+
+    const cell = (k) => `<td style="${CELL};background:${TINT[k]}">${x(fmt(c[k]))} ${x(out[k].short.toLowerCase())}</td>`;
+    const num = (n) => `<td style="${CELL}">${x(fmt(n))}</td>`;
+    parts.push("<h3>The test results</h3>", table(["", `Was ${w.real}`, `Wasn't ${w.real}`, "Total"], [
+      `<tr><th style="${HEAD}">Flagged</th>${cell("tp")}${cell("fp")}${num(m.flagged)}</tr>`,
+      `<tr><th style="${HEAD}">Not flagged</th>${cell("fn")}${cell("tn")}${num(m.notFlagged)}</tr>`,
+      `<tr><th style="${HEAD}">Total</th>${num(m.cases)}${num(m.nonCases)}${num(m.total)}</tr>`,
+    ]));
+
+    parts.push("<h3>The accuracy trap</h3>", ...r.trap.map(para));
+    if (r.costs && r.costs.sentences.length) {
+      parts.push("<h3>The cost of mistakes</h3>", table(["Rule", "Total cost", "What it means"], r.costs.rows.map((row) =>
+        `<tr><td style="${CELL}">${row.cheapest ? `<strong>${x(row.name)}</strong> (cheapest)` : x(row.name)}</td>` +
+        `<td style="${CELL}">${x(row.shown)}</td><td style="${CELL}">${x(row.note)}</td></tr>`)), ...r.costs.sentences.map(para));
+    }
+    const crit = r.criterion;
+    if (crit && crit.text) {
+      parts.push("<h3>Draft acceptance criterion</h3>", `<p><strong>${x(crit.text)}</strong></p>`);
+      if (crit.sentences.length) parts.push(`<ul>${crit.sentences.map((t) => `<li>${x(t)}</li>`).join("")}</ul>`);
+    }
+    return parts.filter(Boolean).join("\n");
+  }
+
+  function escapeHtml(text) {
+    return String(text == null ? "" : text).replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]);
+  }
+
   return {
+    reportText, reportHtml, escapeHtml,
     readCount, readAmount, countPairs, cleanCounts, cleanWords,
     ratio, metrics, likelyRange, perHundred,
     withArticle, inTen, percent, outcomes, explain, describeDots, describeTable, accuracyTrap,

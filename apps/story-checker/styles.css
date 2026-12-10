@@ -153,6 +153,11 @@ textarea {
 textarea.dragging { border: 2px dashed var(--link); background: #F3F7FC; }
 
 .status { margin: 0.5rem 0 0; font-size: 0.9rem; color: var(--muted); }
+/* Messages about Undo and samples, next to the buttons that cause them. */
+.toolbar .tool-status { margin: 0; align-self: center; color: var(--ink); }
+
+button:disabled { cursor: default; color: var(--muted); border-color: var(--line); }
+button:disabled:hover { border-color: var(--line); }
 .status--warn { color: var(--bad); }
 .status--summary { color: var(--ink); }
 
@@ -355,6 +360,7 @@ th.num { text-align: right; white-space: nowrap; }
 .finding__reason { margin-top: 0.15rem !important; }
 .finding__try { margin-top: 0.3rem !important; }
 .finding__where { margin-top: 0.25rem !important; font-size: 0.85rem; color: var(--muted); }
+.finding__where .link + .link { margin-left: 1rem; }
 
 /* INVEST */
 

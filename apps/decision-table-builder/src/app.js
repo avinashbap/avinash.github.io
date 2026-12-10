@@ -20,6 +20,7 @@
   const $ = (id) => document.getElementById(id);
   const CASES_SHOWN = 20;
   const GAP_ROWS_SHOWN = 5;
+  const GO_TO_SHOWN = 8;       // "Go to rule" links under one check, at most
   const LEVEL = { error: "Problem", warning: "Warning", info: "Note" };
   const DEFAULT_SAMPLE = "late-orders";
   const SAVE_DELAY = 400;
@@ -27,6 +28,8 @@
     example: "This is an example, so you can see how it works. Start over to clear it and use your own.",
     saved: "Your work from last time is back. It's saved only in this browser, on this computer.",
   };
+  const ADOPTED = "This example is now your work. Your earlier work is kept: Undo brings it back.";
+  const KEPT = "Your earlier work is kept: Undo brings it back.";
 
   let table = T.blankTable();
   let analysis = T.analyze(table);
@@ -38,8 +41,11 @@
   let statusTimer = null;
   let saveTimer = null;        // set while a change waits to be saved
   let saveFailed = false;      // true when the last save didn't work
+  let sampleShowing = false;   // true while an unchanged sample is on screen; it's never saved
+  let adoptNotice = "";        // ADOPTED, added to messages until the next undo step
   const storage = T.openStorage(window);
   const undoStack = [];
+  const copyTimers = new Map();
 
   // ---------------------------------------------------------------------------
   // Toolbar: samples, start over, import, undo
@@ -55,8 +61,9 @@
     const had = hasWork();
     flushSave();
     if (had) pushUndo(`loading the ${s.label.toLowerCase()} sample`, JSON.stringify(table));
-    hideNote();
     load(s.table);
+    sampleShowing = true;
+    showExampleNote();
     history.replaceState(null, "", `#sample=${s.id}`);
     say(`Loaded the sample “${s.label}”. It's made up.${had ? " Undo brings back your table." : ""}`);
   });
@@ -74,10 +81,31 @@
     history.replaceState(null, "", location.pathname + location.search);
     hideNote();
     saveNow();
-    say(`Started over with a new table of two Yes/No conditions.${had ? " Undo brings back the old one." : ""}`);
+    // Started over from a sample: the first Undo brings back the work saved
+    // before it, so say that rather than "the old one".
+    const kept = Boolean(adoptNotice);
+    if (kept) adoptNotice = KEPT;
+    say(`Started over with a new table of two Yes/No conditions.${had && !kept ? " Undo brings back the old one." : ""}`);
     $("cond-name-0").focus();
     $("cond-name-0").select();
   }
+
+  // While a sample is showing, the work saved in this browser is still
+  // there, untouched. This puts it back on screen without saving anything.
+  $("state-note-back").addEventListener("click", () => {
+    const saved = T.loadWork(storage);
+    if (!saved || T.isBlankWork(saved)) {
+      $("state-note-back").hidden = true;
+      return;
+    }
+    pushUndo("going back to your work", JSON.stringify(table));
+    load(saved);
+    sampleShowing = false;
+    history.replaceState(null, "", location.pathname + location.search);
+    hideNote();
+    $("rules-title").focus();
+    say("Back to your work. Undo shows the example again.");
+  });
 
   $("file").addEventListener("change", (e) => {
     const file = e.target.files[0];
@@ -108,13 +136,23 @@
     if (e.dataTransfer.files[0]) readFile(e.dataTransfer.files[0]);
   });
 
+  // A step taken while a sample was showing brings the sample back as a
+  // sample: on screen, not saved. Any other step is saved again.
   $("undo").addEventListener("click", () => {
     const last = undoStack.pop();
     if (!last) return;
+    adoptNotice = "";
+    flushSave();
     table = JSON.parse(last.json);
+    sampleShowing = false;
     closePreview();
     renderAll();
-    changed();
+    if (last.sample) {
+      sampleShowing = true;
+      showExampleNote();
+    } else {
+      changed();
+    }
     say(`Undid ${last.label}.`);
   });
 
@@ -342,12 +380,12 @@
       focusInRow(`rule-${j}`, `[data-action="${action}"]`, `[data-action="${action === "up" ? "down" : "up"}"]`);
       say(`Moved rule ${n} ${action}. It's now rule ${j + 1}.`);
     } else if (action === "duplicate") {
-      record(`copying rule ${n}`);
+      record(`duplicating rule ${n}`);
       rules.splice(i + 1, 0, JSON.parse(JSON.stringify(rules[i])));
       renderRules();
       refresh();
       focusInRow(`rule-${i + 1}`, "select, input");
-      say(`Copied rule ${n} to a new rule ${n + 1} below it. Change what differs.`);
+      say(`Duplicated rule ${n} as a new rule ${n + 1} below it. Change what differs.`);
     } else if (action === "delete") {
       record(`deleting rule ${n}`);
       rules.splice(i, 1);
@@ -426,10 +464,30 @@
 
   $("format").addEventListener("change", renderExport);
   $("ac-style").addEventListener("change", renderExport);
+  // Commas don't split pasted text into Excel's columns, but tabs do, so the
+  // CSV format copies tab-separated rows. Download still gives the CSV file.
   $("copy").addEventListener("click", () => {
-    copyText($("export").value, () => {
+    const csv = $("format").value === "csv";
+    copyText(csv ? T.toTSV(table) : $("export").value, () => {
       savedJson = JSON.stringify(table);
-      say("Copied to the clipboard.", "ok");
+      flashCopied($("copy"));
+      say(csv ? "Copied the rules as tab-separated rows, so they paste into separate columns in Excel. Download gives you the CSV file." : "Copied to the clipboard.", "ok");
+    });
+  });
+
+  // Formatted text for Word, Outlook, Confluence, Jira and Teams: the rules
+  // as a table, or the acceptance criteria with their keywords in bold. Plain
+  // text goes with it, for apps that only take text.
+  $("copy-formatted").addEventListener("click", () => {
+    const ac = $("format").value === "ac";
+    const style = $("ac-style").value;
+    const html = ac ? T.toAcceptanceCriteriaHTML(table, style) : T.toHTML(table);
+    const text = ac ? T.toAcceptanceCriteria(table, style) : T.toTSV(table);
+    copyFormatted(html, text, (formatted) => {
+      savedJson = JSON.stringify(table);
+      flashCopied($("copy-formatted"));
+      if (formatted) say(`Copied the ${ac ? "acceptance criteria" : "rules"} with formatting. Paste into Word, Outlook, Confluence, Jira or Teams${ac ? "" : ", or into Excel"}.`, "ok");
+      else say("Copied as plain text; your browser can't copy formatting.");
     });
   });
   $("download").addEventListener("click", download);
@@ -452,7 +510,7 @@
     }[format];
     // A byte order mark tells Excel the CSV is UTF-8, so characters such as
     // "é" or "€" open correctly.
-    const body = format === "csv" ? `﻿${$("export").value}` : $("export").value;
+    const body = format === "csv" ? `\uFEFF${$("export").value}` : $("export").value;
     const url = URL.createObjectURL(new Blob([body], { type: `${type};charset=utf-8` }));
     const link = h("a", { href: url, download: name, class: "visually-hidden" });
     document.body.append(link);
@@ -552,7 +610,7 @@
         h("th", { scope: "col" }, table.outcome || "Outcome"),
         table.useHandledBy ? h("th", { scope: "col" }, "Handled by") : null,
         h("th", { scope: "col" }, "Notes"),
-        h("th", { scope: "col" }, h("span", { class: "visually-hidden" }, "Move, copy or delete")))),
+        h("th", { scope: "col" }, h("span", { class: "visually-hidden" }, "Move, duplicate or delete")))),
       h("tbody", null, ...table.rules.map(ruleRow)),
       h("tbody", { id: "gap-rows", class: "gap-rows" }));
     rulesTable.parentElement.hidden = !table.rules.length;
@@ -592,7 +650,7 @@
     cells.push(h("td", null, h("div", { class: "row-actions" },
       button("↑", { "aria-label": `Move rule ${n} up`, title: "Move up", "data-action": "up", "data-index": i }, i === 0),
       button("↓", { "aria-label": `Move rule ${n} down`, title: "Move down", "data-action": "down", "data-index": i }, i === last),
-      button("Copy", { "aria-label": `Copy rule ${n}`, title: "Copy this rule to a new row below", "data-action": "duplicate", "data-index": i }),
+      button("Duplicate", { "aria-label": `Duplicate rule ${n}`, title: "Duplicate this rule as a new row below", "data-action": "duplicate", "data-index": i }),
       button("✕", { "aria-label": `Delete rule ${n}`, title: "Delete", class: "delete", "data-action": "delete", "data-index": i }))));
     return h("tr", { id: `rule-${i}` }, ...cells);
   }
@@ -683,11 +741,19 @@
       add.addEventListener("click", () => addGapRules(T.gapRules(table, analysis), "adding rules for the gaps"));
       actions.push(add);
     }
+    // Each link goes to the box at fault: a missing outcome, the value that
+    // isn't listed, or the rule's first value for overlaps and hidden rules.
     const ruleIndexes = [...new Set(f.rules)];
-    if (ruleIndexes.length <= 4) {
-      for (const i of ruleIndexes) {
-        const go = h("button", { type: "button", class: "link" }, `Go to rule ${i + 1}`);
-        go.addEventListener("click", () => goToRule(i));
+    for (const i of ruleIndexes.slice(0, GO_TO_SHOWN)) {
+      const go = h("button", { type: "button", class: "link" }, `Go to rule ${i + 1}`);
+      go.addEventListener("click", () => goToRule(i, f.field === "outcome" ? `r${i}-outcome` : f.field === "when" ? `r${i}-c${f.conditions[0]}` : ""));
+      actions.push(go);
+    }
+    if (ruleIndexes.length > GO_TO_SHOWN) actions.push(h("span", null, `…and ${count(ruleIndexes.length - GO_TO_SHOWN, "more rule")}`));
+    if (!ruleIndexes.length) {
+      for (const c of f.conditions) {
+        const go = h("button", { type: "button", class: "link" }, `Go to ${f.field === "values" ? "the values of " : ""}${conditionName(c)}`);
+        go.addEventListener("click", () => goToCondition(c, f.field));
         actions.push(go);
       }
     }
@@ -810,7 +876,9 @@
     load(result.table);
     changed();
     showNotes(result.notes);
-    say(`Imported ${count(table.rules.length, "rule")} with ${count(table.conditions.length, "condition")}.${had ? " Undo brings back the table you had." : ""}`, "ok");
+    const kept = Boolean(adoptNotice);
+    if (kept) adoptNotice = KEPT;
+    say(`Imported ${count(table.rules.length, "rule")} with ${count(table.conditions.length, "condition")}.${had && !kept ? " Undo brings back the table you had." : ""}`, "ok");
     return true;
   }
 
@@ -826,14 +894,28 @@
     if (open) $("paste").focus();
   }
 
-  function goToRule(i) {
+  // Scrolls to a rule's row and puts focus in the box named by id, or in its
+  // first box.
+  function goToRule(i, fieldId) {
     const row = $(`rule-${i}`);
     if (!row) return;
     row.scrollIntoView({ block: "center" });
     row.classList.add("flash");
     setTimeout(() => row.classList.remove("flash"), 1600);
-    const first = row.querySelector("select, input");
-    if (first) first.focus({ preventScroll: true });
+    const field = (fieldId && $(fieldId)) || row.querySelector("select, input");
+    if (field) field.focus({ preventScroll: true });
+  }
+
+  // The conditions section may be folded away, so it's opened first.
+  function goToCondition(i, field) {
+    setSetupOpen(true);
+    const input = $(field === "values" ? `cond-values-${i}` : `cond-name-${i}`);
+    if (!input) return;
+    const row = $(`cond-row-${i}`);
+    input.scrollIntoView({ block: "center" });
+    row.classList.add("flash");
+    setTimeout(() => row.classList.remove("flash"), 1600);
+    input.focus({ preventScroll: true });
   }
 
   // Puts focus back in a row after it was rebuilt: the first selector that
@@ -862,6 +944,7 @@
   // link from the address (it no longer describes what's on screen, and it
   // would win over the saved table on reload) and save shortly.
   function changed() {
+    adoptSample();
     hideNote();
     if (/^#sample=/.test(location.hash)) history.replaceState(null, "", location.pathname + location.search);
     clearTimeout(saveTimer);
@@ -869,9 +952,32 @@
   }
 
   function saveNow() {
+    adoptSample();
     clearTimeout(saveTimer);
     saveTimer = null;
     saveFailed = !T.saveWork(storage, table);
+  }
+
+  // The first change to a sample makes it the user's work, which is saved
+  // over the work saved before. That earlier work is copied aside first
+  // (src/storage.js) and becomes an undo step, so nothing is lost.
+  function adoptSample() {
+    if (!sampleShowing) return;
+    sampleShowing = false;
+    const earlier = T.backupSavedWork(storage);
+    if (!earlier) return;
+    pushUndo("making the example your work", JSON.stringify(earlier), false);
+    // A typed edit then adds no step of its own, so the first Undo brings
+    // the earlier work straight back.
+    editStart = null;
+    // Added to the message of the change that caused this, and to any other
+    // message until the next undo step, so a later message (such as the one
+    // when values are applied) can't hide it. A typed edit has no message of
+    // its own, so it's shown alone then.
+    adoptNotice = ADOPTED;
+    setTimeout(() => {
+      if (adoptNotice && !$("status").textContent.includes(adoptNotice)) say("");
+    }, 0);
   }
 
   // Saves a change that's still waiting, and nothing otherwise, so the
@@ -882,15 +988,26 @@
 
   function showNote(text) {
     $("state-note-text").textContent = text;
+    $("state-note-back").hidden = true;
     $("state-note").hidden = false;
+  }
+
+  // "Back to my work" is offered only when there is saved work to go back to.
+  function showExampleNote() {
+    showNote(NOTE.example);
+    const saved = T.loadWork(storage);
+    $("state-note-back").hidden = !saved || T.isBlankWork(saved);
   }
 
   function hideNote() {
     $("state-note").hidden = true;
   }
 
-  function pushUndo(label, json) {
-    undoStack.push({ label, json });
+  // `sample` says the table was an unchanged sample, so Undo shows it again
+  // as one instead of saving it.
+  function pushUndo(label, json, sample = sampleShowing) {
+    adoptNotice = "";
+    undoStack.push({ label, json, sample });
     if (undoStack.length > 100) undoStack.shift();
     $("undo").disabled = false;
   }
@@ -906,17 +1023,51 @@
   }
 
   function say(message, tone) {
+    if (adoptNotice) {
+      // The first Undo now brings back the earlier work, so the change's own
+      // "Undo brings it back" would point at the wrong thing.
+      const own = message.replace(/\s*Undo brings [^.]*\./g, "");
+      message = own ? `${own} ${adoptNotice}` : adoptNotice;
+    }
     const status = $("status");
     status.className = `status${tone === "warn" ? " status--warn" : tone === "ok" ? " status--ok" : ""}`;
     status.textContent = message;
     clearTimeout(statusTimer);
     // The message floats over the page, so it clears itself after a while.
-    statusTimer = setTimeout(() => (status.textContent = ""), tone === "warn" ? 15000 : 8000);
+    statusTimer = setTimeout(() => {
+      status.textContent = "";
+      adoptNotice = "";
+    }, tone === "warn" ? 15000 : 8000);
   }
 
   function copyText(text, done) {
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, () => fallbackCopy(text, done));
     else fallbackCopy(text, done);
+  }
+
+  // Puts HTML and plain text on the clipboard together. done(true) when the
+  // formatting went too, done(false) when only the plain text could.
+  function copyFormatted(html, text, done) {
+    const plain = () => copyText(text, () => done(false));
+    if (!navigator.clipboard || !navigator.clipboard.write || typeof window.ClipboardItem !== "function") return plain();
+    let item;
+    try {
+      item = new window.ClipboardItem({
+        "text/html": new Blob([html], { type: "text/html" }),
+        "text/plain": new Blob([text], { type: "text/plain" }),
+      });
+    } catch (e) {
+      return plain();
+    }
+    navigator.clipboard.write([item]).then(() => done(true), plain);
+  }
+
+  // The button itself says "Copied" for two seconds, where the eye already is.
+  function flashCopied(btn) {
+    if (!btn.dataset.label) btn.dataset.label = btn.textContent;
+    btn.textContent = "Copied";
+    clearTimeout(copyTimers.get(btn));
+    copyTimers.set(btn, setTimeout(() => (btn.textContent = btn.dataset.label), 2000));
   }
 
   function fallbackCopy(text, done) {
@@ -983,9 +1134,15 @@
   // The note starts visible in the page, so showing it doesn't push the tool
   // down after the first paint. Hide it first; the lines below show it again
   // when there is something to say. Nothing is painted in between.
+  // A sample, from a link or as the first-visit example, isn't saved until
+  // it's changed.
   hideNote();
   const start = T.startingPoint(location.hash, storage, T.SAMPLES, DEFAULT_SAMPLE);
   load(start.table);
-  if (start.from === "example") showNote(NOTE.example);
-  else if (start.from === "saved") showNote(NOTE.saved);
+  if (start.from === "example" || start.from === "link") {
+    sampleShowing = true;
+    showExampleNote();
+  } else if (start.from === "saved") {
+    showNote(NOTE.saved);
+  }
 })();

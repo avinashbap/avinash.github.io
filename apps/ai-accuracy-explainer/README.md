@@ -22,6 +22,7 @@ You don't have to take that on trust:
 - There are no dependencies, no analytics, no fonts or scripts from other sites, and no build step. What you read in `src/` is exactly what runs.
 - It works offline. Download this repository, open `apps/ai-accuracy-explainer/index.html` in a browser, and switch off your Wi-Fi.
 - Your work is saved only in this browser's own storage, so a refresh doesn't lose it. It never leaves your computer. On a shared computer, press Start over when you're done.
+- Copy link puts the words, the four counts, the costs and the targets inside the link itself, after the `#` (`#data=` followed by base64url JSON). Browsers never send that part to a server. The pasted rows and the sliders stay out of the link.
 
 ## What it understands
 
@@ -39,8 +40,10 @@ Rates that can't be worked out, because the test had nothing to count, are shown
 
 - Online: https://avinashba.com/apps/ai-accuracy-explainer/
 - Offline: download the repository (Code, then Download ZIP) and open `apps/ai-accuracy-explainer/index.html`.
-- The first visit shows a worked example. Press Start over to clear it and use your own numbers.
-- Link straight to a sample with `#sample=<id>`, for example `index.html#sample=late-orders`. The ids are in [`src/samples.js`](src/samples.js). A sample link wins over saved work, until you change something.
+- The first visit shows a worked example. Press Start over to clear it and use your own numbers. Start over clears the words too, so nothing from an example carries over into your own model.
+- Link straight to a sample with `#sample=<id>`, for example `index.html#sample=late-orders`. The ids are in [`src/samples.js`](src/samples.js). A sample, or a `#data=` link from Copy link, wins over saved work when the page opens, and nothing is saved until you change something. While it shows, Back to my work brings your own numbers back. Your first change makes it your work; what was saved before is copied to `avinashba.ai-accuracy-explainer.v1.backup`, and Undo brings it back.
+- Undo takes back Start over, loading a sample, Count them and Back to my work. Inside a box, Ctrl+Z is the browser's own undo, as usual.
+- Copy formatted puts the explanation on the clipboard with headings and tables, for Word, Outlook, Confluence, Jira or Teams. Printing the page gives a clean handout of the results, without the boxes and sliders.
 
 Read more about the ideas in the glossary on avinashba.com: [precision and recall](https://avinashba.com/glossary/precision-and-recall/) and [human in the loop](https://avinashba.com/glossary/human-in-the-loop/).
 
@@ -57,9 +60,10 @@ The server listens on port 4306. Pass another port as an argument if you need on
 
 | File | What it does |
 | --- | --- |
-| `src/metrics.js` | All the maths and wording: counts to rates with safe handling of zero denominators, the "N in 10" sentences, the likely range, the 100-dot shares, the accuracy trap, the cost comparison, the acceptance criterion and the threshold simulation |
+| `src/metrics.js` | All the maths and wording: counts to rates with safe handling of zero denominators, the "N in 10" sentences, the likely range, the 100-dot shares, the accuracy trap, the cost comparison, the acceptance criterion, the threshold simulation, and the text and HTML that the copy buttons copy |
 | `src/samples.js` | Made-up sample test results |
-| `src/state.js` | Saving your work in this browser's storage, checking saved data, and choosing what the page shows when it opens |
+| `src/share.js` | Turning a small object into base64url text for a `#data=` link and back |
+| `src/state.js` | Saving your work in this browser's storage, checking saved data and links, and choosing what the page shows when it opens |
 | `src/app.js` | The page. It builds everything with DOM methods and `textContent`, never HTML strings, because whatever you type is untrusted text. |
 | `styles.css` | The look, shared with the other free tools on avinashba.com |
 | `test/metrics.test.js` | Tests for the maths, the sentences and every sample, run with `node --test` |

@@ -16,11 +16,15 @@
   const direction = $("direction");
   const note = $("state-note");
   const sampleIds = T.SAMPLES.map((s) => s.id);
+  const skippedBox = $("skipped");
 
   const NOTES = {
     example: "This is an example, so you can see how it works. Start over to clear it and use your own.",
+    link: "This diagram came from a link. It isn't saved in this browser until you change it.",
     restored: "Your work from last time is back. It's saved only in this browser, on this computer.",
   };
+  const COPIED_FOR = 2000; // how long a copy button says "Copied"
+  const MESSAGE_FOR = 8000; // how long an action's message stays in the status line
 
   // Storage can be missing or blocked (private windows, some pages opened
   // from a file). Then nothing is saved and the tool works as before.
@@ -39,6 +43,15 @@
   // example after following the "How this works" link, must not replace
   // what has been typed since.
   let lastHash = "";
+  // What the box shows when it isn't the person's own saved work yet: an
+  // example ("example") or a diagram from a link ("link"). Nothing is saved
+  // until the first change, which makes it their work.
+  let showing = null;
+  // Undo steps for changes made with buttons: { label, text, showing, done }.
+  // Typing has the browser's own undo (Ctrl+Z) inside the box.
+  const undoStack = [];
+  let messageUntil = 0;
+  const copiedTimers = new Map();
 
   // ---------------------------------------------------------------------------
   // Setup
@@ -56,33 +69,42 @@
   // stays as it was until the sample is edited.
   $("sample").addEventListener("change", (e) => {
     const s = T.SAMPLES.find((x) => x.id === e.target.value);
-    if (s) {
-      flushSave();
-      hideNote();
-      input.value = s.text;
-      update();
-      lastHash = `sample=${s.id}`;
-      history.replaceState(null, "", `#${lastHash}`);
-    }
     e.target.value = "";
+    if (!s) return;
+    const had = showExample(s.text, `the sample “${s.label}”`, `sample=${s.id}`, "example");
+    tell(`Loaded the sample “${s.label}”. It's made up, and it isn't saved until you change it.${had ? " Undo brings back what you had." : ""}`, "ok");
   });
+
+  // The examples in the help put their text in the box, the same way.
+  for (const button of document.querySelectorAll(".use-example")) {
+    button.addEventListener("click", () => {
+      const name = button.closest(".example").querySelector("h4").textContent;
+      const had = showExample($(button.dataset.example).textContent, `the “${name}” example`, "", "example");
+      input.focus();
+      input.setSelectionRange(0, 0);
+      input.scrollTop = 0;
+      tell(`The “${name}” example is in the box.${had ? " Undo brings back what you had." : ""}`, "ok");
+    });
+  }
 
   $("start-over").addEventListener("click", startOver);
   $("state-note-reset").addEventListener("click", startOver);
+  $("state-note-back").addEventListener("click", backToWork);
+  $("undo").addEventListener("click", undo);
   window.addEventListener("pagehide", flushSave);
 
   $("copy-text").addEventListener("click", (e) => {
-    if (!input.value.trim()) return say("There is no text to copy yet.", "warn");
-    copyText(input.value, e.target, "Copy text");
+    if (!input.value.trim()) return tell("There is no text to copy yet.", "warn");
+    copyText(input.value, e.currentTarget, "Copied the diagram text.");
   });
 
   $("copy-link").addEventListener("click", async (e) => {
-    if (!input.value.trim()) return say("Type a diagram first, then copy a link to it.", "warn");
+    const button = e.currentTarget;
+    if (!input.value.trim()) return tell("Type a diagram first, then copy a link to it.", "warn");
     lastHash = await T.encodeShare(input.value);
     history.replaceState(null, "", `#${lastHash}`);
-    copyText(location.href, e.target, "Copy link");
     const long = location.href.length > 8000 ? " It is very long, and some apps cut long links short." : "";
-    say(`Link copied. The diagram text is inside the link, so anyone you send it to can open it, and it is never uploaded.${long}`, "ok");
+    copyText(location.href, button, `Link copied. The diagram text is inside the link, so anyone you send it to can open it, and it is never uploaded.${long}`);
   });
 
   // The direction lives in the text, so it travels with copies and links.
@@ -96,6 +118,7 @@
       const header = lines.findIndex((l) => /^\s*state\s*diagram/i.test(l));
       lines.splice(header + 1, 0, line);
     }
+    record("changing the direction");
     input.value = lines.join("\n");
     update();
     edited();
@@ -104,66 +127,164 @@
   $("download-svg").addEventListener("click", () => {
     if (!good) return;
     download(new Blob([T.toSvgString(good.tree)], { type: "image/svg+xml" }), fileName("svg"));
-    say("SVG downloaded.", "ok");
+    tell("SVG downloaded.", "ok");
   });
 
   $("download-png").addEventListener("click", downloadPng);
+  $("copy-image").addEventListener("click", copyImage);
 
   for (const button of document.querySelectorAll(".copy-example")) {
-    button.addEventListener("click", () => copyText($(button.dataset.copy).textContent, button, "Copy"));
+    button.addEventListener("click", () => copyText($(button.dataset.copy).textContent, button, "Copied the example."));
   }
 
   window.addEventListener("hashchange", () => {
     const hash = location.hash.slice(1);
-    if (hash !== lastHash && /^(sample|t|z)=/.test(hash)) {
-      flushSave();
-      hideNote();
-      loadFromAddress();
-    }
+    if (hash !== lastHash && /^(sample|t|z)=/.test(hash)) loadFromAddress();
   });
 
   // ---------------------------------------------------------------------------
-  // Saved work and the note above the text
+  // Saved work, examples, Undo and the note above the text
+
+  // Puts an example (or a diagram from a link) in the box without saving it.
+  // Returns true when what was in the box can come back with Undo.
+  function showExample(text, label, hash, kind) {
+    flushSave();
+    clearTimeout(timer);
+    const had = record(`loading ${label}`);
+    input.value = text;
+    showing = kind;
+    lastHash = hash;
+    history.replaceState(null, "", hash ? `#${hash}` : location.pathname + location.search);
+    update();
+    showNote(kind);
+    return had;
+  }
 
   // The text is the person's own now: hide the note, and save it shortly
   // after the last change. A sample or share link in the address no longer
   // matches the text, so it comes out of the address, and a refresh brings
   // back these changes instead of the link.
   function edited() {
+    if (showing) adopt();
     hideNote();
     if (T.addressHasState(location.hash, sampleIds)) {
       lastHash = "";
       history.replaceState(null, "", location.pathname + location.search);
     }
     clearTimeout(saveTimer);
-    saveTimer = setTimeout(flushSave, 400);
+    saveTimer = setTimeout(saveNow, 400);
   }
 
-  function flushSave() {
-    if (saveTimer === null) return;
+  // The first change to an example or a shared diagram makes it the
+  // person's work, saved in place of what was saved before. That earlier
+  // work is copied aside first, and Undo brings it back.
+  function adopt() {
+    const kind = showing;
+    showing = null;
+    const earlier = T.backupWork(storage);
+    if (earlier === null) return;
+    pushUndo("your change", earlier, null, "Your earlier work is back.");
+    tell(`${kind === "link" ? "This shared diagram" : "This example"} is now your work. Your earlier work is kept: Undo brings it back.`, "ok");
+  }
+
+  function saveNow() {
     clearTimeout(saveTimer);
     saveTimer = null;
     T.writeWork(storage, input.value);
   }
 
+  function flushSave() {
+    if (saveTimer !== null) saveNow();
+  }
+
   // Back to the empty tool. The empty text is saved too, so a refresh shows
-  // the empty tool rather than the example again.
+  // the empty tool rather than the example again. Undo brings back what was
+  // there: the saved work, when an example was showing over it.
   function startOver() {
     clearTimeout(timer);
+    let had = false;
+    if (showing) {
+      const earlier = T.backupWork(storage);
+      if (earlier !== null) {
+        pushUndo("starting over", earlier, null, "Your earlier work is back.");
+        had = true;
+      } else {
+        had = record("starting over");
+      }
+    } else {
+      had = record("starting over");
+    }
     clearTimeout(saveTimer);
     saveTimer = null;
     input.value = "";
+    showing = null;
     lastHash = "";
     history.replaceState(null, "", location.pathname + location.search);
     update();
     hideNote();
     T.writeWork(storage, "");
     input.focus();
+    if (had) tell("Started over with an empty box. Undo brings back what you had.", "ok");
+  }
+
+  // Shown on an example or a link when work is saved in this browser.
+  function backToWork() {
+    const work = T.readWork(storage);
+    const kind = showing;
+    if (!work) return hideNote();
+    clearTimeout(timer);
+    const had = record("going back to your work");
+    input.value = work.text;
+    showing = null;
+    lastHash = "";
+    history.replaceState(null, "", location.pathname + location.search);
+    update();
+    hideNote();
+    input.focus();
+    tell(`Your work is back.${had ? ` Undo shows the ${kind === "link" ? "shared diagram" : "example"} again.` : ""}`, "ok");
+  }
+
+  // Keeps what's in the box as an Undo step, unless the box is empty.
+  function record(label) {
+    if (!input.value.trim()) return false;
+    pushUndo(label, input.value, showing);
+    return true;
+  }
+
+  function pushUndo(label, text, shown, done) {
+    undoStack.push({ label, text, showing: shown || null, done: done || "" });
+    if (undoStack.length > 50) undoStack.shift();
+    $("undo").disabled = false;
+  }
+
+  // An example or a link comes back as it was, shown but not saved; the
+  // person's own text comes back and is saved again.
+  function undo() {
+    const last = undoStack.pop();
+    $("undo").disabled = !undoStack.length;
+    if (!last) return;
+    clearTimeout(timer);
+    clearTimeout(saveTimer);
+    saveTimer = null;
+    input.value = last.text;
+    showing = last.showing;
+    lastHash = "";
+    history.replaceState(null, "", location.pathname + location.search);
+    update();
+    if (showing) showNote(showing);
+    else {
+      hideNote();
+      saveNow();
+    }
+    tell(last.done || `Undid ${last.label}.`, "ok");
   }
 
   function showNote(kind) {
     if (!NOTES[kind]) return hideNote();
     $("state-note-text").textContent = NOTES[kind];
+    // "Back to my work" only when there is saved work to go back to.
+    const work = kind === "restored" ? null : T.readWork(storage);
+    $("state-note-back").hidden = !(work && work.text.trim() && work.text !== input.value);
     note.hidden = false;
   }
 
@@ -178,6 +299,7 @@
     const text = input.value;
     parsed = T.parse(text);
     showDirection(parsed);
+    showSkipped(text.trim() ? parsed.skipped : []);
 
     if (!text.trim()) {
       good = null;
@@ -187,6 +309,8 @@
     }
     if (parsed.errors.length) {
       showProblems(parsed.errors);
+      // Problems matter more than the message about the last action.
+      messageUntil = 0;
       return say(`${count(parsed.errors.length, "problem")} found.${good ? " The diagram shows the last version without problems." : ""}`, "warn");
     }
     showProblems([]);
@@ -247,6 +371,7 @@
   }
 
   function setDownloads(on) {
+    $("copy-image").disabled = !on;
     $("download-svg").disabled = !on;
     $("download-png").disabled = !on;
   }
@@ -258,22 +383,33 @@
 
   // Problems are listed with their line numbers. The last good diagram stays
   // on screen, marked as out of date, so a typo doesn't make it vanish.
+  // Each problem is a button that puts the cursor on its line.
   function showProblems(errors) {
     const ul = problems.querySelector("ul");
-    ul.replaceChildren();
     problems.hidden = !errors.length;
-    if (!errors.length) return;
-    const shown = errors.slice(0, 6);
+    if (!errors.length) return ul.replaceChildren();
     problems.querySelector("p").textContent = good
-      ? "Fix this to update the diagram. The diagram below is from before the change."
-      : "Fix this to draw the diagram.";
-    for (const err of shown) {
-      const go = h("button", { type: "button", class: "link", "aria-label": `Go to line ${err.line}` }, `Line ${err.line}`);
-      go.addEventListener("click", () => goToLine(err.line));
-      ul.append(h("li", null, go, `: ${err.message}`));
-    }
-    if (errors.length > shown.length) ul.append(h("li", null, `And ${count(errors.length - shown.length, "more problem")}.`));
+      ? "Fix this to update the diagram. The diagram below is from before the change. Press a problem to go to its line."
+      : "Fix this to draw the diagram. Press a problem to go to its line.";
+    lineList(ul, errors.map((err) => ({ line: err.line, text: err.message })), 6, "more problem");
     view.classList.toggle("diagram--stale", !!good);
+  }
+
+  // Lines that were read but not drawn, such as Mermaid's activate. They
+  // don't stop the drawing; the note says what was left out.
+  function showSkipped(list) {
+    const items = list || [];
+    skippedBox.hidden = !items.length;
+    lineList(skippedBox.querySelector("ul"), items.map((s) => ({ line: s.line, text: s.text.length > 60 ? `${s.text.slice(0, 57)}...` : s.text })), 6, "more line");
+  }
+
+  function lineList(ul, items, max, more) {
+    ul.replaceChildren(...items.slice(0, max).map((it) => {
+      const go = h("button", { type: "button", class: "link" }, h("strong", null, `Line ${it.line}`), `: ${it.text}`);
+      go.addEventListener("click", () => goToLine(it.line));
+      return h("li", null, go);
+    }));
+    if (items.length > max) ul.append(h("li", null, `And ${count(items.length - max, more)}.`));
   }
 
   function goToLine(n) {
@@ -310,42 +446,91 @@
   // The PNG is drawn by the browser itself: the SVG goes into an image (as a
   // data: address, which the page's policy allows), the image onto a canvas,
   // and the canvas out as a PNG at twice the size, for sharp text.
+  function makePng() {
+    const { width, height } = good.layout;
+    const svg = T.toSvgString(good.tree);
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => {
+        // Browsers refuse very large canvases, so huge diagrams get scaled less.
+        const scale = Math.max(0.25, Math.min(2, Math.sqrt(16e6 / (width * height))));
+        const canvas = h("canvas", { width: Math.ceil(width * scale), height: Math.ceil(height * scale) });
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("no PNG"))), "image/png");
+      };
+      img.onerror = () => reject(new Error("no PNG"));
+      img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+    });
+  }
+
   function downloadPng() {
     if (!good) return;
-    const { width, height } = good.layout;
     const name = fileName("png");
-    const img = new Image();
-    img.onload = () => {
-      // Browsers refuse very large canvases, so huge diagrams get scaled less.
-      const scale = Math.max(0.25, Math.min(2, Math.sqrt(16e6 / (width * height))));
-      const canvas = h("canvas", { width: Math.ceil(width * scale), height: Math.ceil(height * scale) });
-      const ctx = canvas.getContext("2d");
-      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-      canvas.toBlob((blob) => {
-        if (!blob) return say("The PNG couldn't be made in this browser. Download the SVG instead.", "warn");
-        download(blob, name);
-        say("PNG downloaded.", "ok");
-      }, "image/png");
-    };
-    img.onerror = () => say("The PNG couldn't be made in this browser. Download the SVG instead.", "warn");
-    img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(T.toSvgString(good.tree))}`;
+    makePng().then((blob) => {
+      download(blob, name);
+      tell("PNG downloaded.", "ok");
+    }, () => tell("The PNG couldn't be made in this browser. Download the SVG instead.", "warn"));
+  }
+
+  // The same PNG, on the clipboard, for pasting into a document, slide or
+  // chat. The image is handed over as a promise, so the browser still counts
+  // the copy as part of the click.
+  function copyImage(e) {
+    if (!good) return;
+    const button = e.currentTarget;
+    const cant = "This browser can't copy images. Use Download PNG instead.";
+    if (typeof ClipboardItem !== "function" || !navigator.clipboard || !navigator.clipboard.write) return tell(cant, "warn");
+    let item;
+    try {
+      item = new ClipboardItem({ "image/png": makePng() });
+    } catch (err) {
+      return tell(cant, "warn");
+    }
+    navigator.clipboard.write([item]).then(() => {
+      copied(button);
+      tell("Image copied. Paste it into a document, a slide or a chat.", "ok");
+    }, () => tell("The image couldn't be copied here. Use Download PNG instead.", "warn"));
   }
 
   // ---------------------------------------------------------------------------
   // Helpers
 
+  // The status line describes the diagram as it changes. After a button is
+  // pressed, its message stays for a while instead, so it can be read.
   function say(message, kind) {
+    if (Date.now() < messageUntil) return;
+    show(message, kind);
+  }
+
+  function tell(message, kind) {
+    messageUntil = Date.now() + MESSAGE_FOR;
+    show(message, kind);
+  }
+
+  function show(message, kind) {
     status.className = kind ? `status status--${kind}` : "status";
     status.textContent = message;
   }
 
-  function copyText(text, button, label) {
+  function copyText(text, button, message) {
     const done = () => {
-      button.textContent = "Copied";
-      setTimeout(() => (button.textContent = label), 1500);
+      copied(button);
+      tell(message, "ok");
     };
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, () => fallbackCopy(text, done));
     else fallbackCopy(text, done);
+  }
+
+  // The button itself says "Copied" for a moment, where the eye already is.
+  function copied(button) {
+    if (!copiedTimers.has(button)) button.dataset.label = button.textContent;
+    clearTimeout(copiedTimers.get(button));
+    button.textContent = "Copied";
+    copiedTimers.set(button, setTimeout(() => {
+      button.textContent = button.dataset.label;
+      copiedTimers.delete(button);
+    }, COPIED_FOR));
   }
 
   // Older browsers, and pages opened from a file, may not allow the
@@ -392,9 +577,16 @@
     // when there is something to say. Nothing is painted in between.
     hideNote();
     const plan = T.startPlan(location.hash, storage, sampleIds);
-    if (plan.from === "address") return loadFromAddress();
+    if (plan.from === "address") {
+      // The link wins, and the saved work stays saved: Back to my work, or
+      // Undo, brings it back.
+      const work = T.readWork(storage);
+      if (work && work.text.trim()) pushUndo("opening the link", work.text, null, "Your work is back.");
+      return loadFromAddress();
+    }
     const example = T.SAMPLES.find((s) => s.id === plan.sample);
     input.value = plan.from === "saved" ? plan.text : example ? example.text : "";
+    showing = plan.from === "example" && example ? "example" : null;
     update();
     showNote(plan.note);
   }
@@ -405,16 +597,16 @@
     const sample = (hash.match(/^sample=([\w-]+)$/) || [])[1];
     const found = sample && T.SAMPLES.find((x) => x.id === sample);
     if (found) {
-      input.value = found.text;
-      return update();
+      showExample(found.text, `the sample “${found.label}”`, hash, "example");
+      return;
     }
     try {
       const text = await T.decodeShare(hash);
-      if (text !== null) input.value = text;
-      update();
+      if (text !== null) showExample(text, "the shared diagram", hash, "link");
+      else update();
     } catch (e) {
       update();
-      say(e.message, "warn");
+      tell(e.message, "warn");
     }
   }
 

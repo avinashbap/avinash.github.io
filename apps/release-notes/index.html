@@ -70,6 +70,7 @@
 <main class="wrap">
   <div class="state-note" id="state-note" role="status">
     <p id="state-note-text">This is an example, so you can see how it works. Start over to clear it and use your own.</p>
+    <button type="button" id="state-note-back" hidden>Back to my work</button>
     <button type="button" id="state-note-reset">Start over</button>
   </div>
 
@@ -79,6 +80,7 @@
       <option value="">Try a sample…</option>
     </select>
     <button type="button" id="start-over">Start over</button>
+    <button type="button" id="undo" disabled>Undo</button>
   </div>
 
   <p id="status" class="status" aria-live="polite"></p>
@@ -86,11 +88,12 @@
   <section class="block" aria-labelledby="paste-title">
     <h2 id="paste-title"><span class="step">1</span> Finished items</h2>
     <label for="paste" class="field-label">Paste your items</label>
-    <p class="hint" id="paste-hint">One item per line works. So do rows copied from a backlog export or spreadsheet, as long as the first row names the columns, for example ID, Title and Type. Tabs, commas and semicolons all work. Reading the items again replaces the lines below.</p>
+    <p class="hint" id="paste-hint">One item per line works. So do rows copied from a backlog export or spreadsheet, as long as the first row names the columns, for example ID, Title and Type. Tabs, commas and semicolons all work, and so do cells with line breaks in a CSV file. Make the notes replaces the lines below (Undo brings them back). Add new items keeps your lines and adds only the items that aren't in the list yet, matched by ticket id or wording.</p>
     <textarea id="paste" spellcheck="false" autocomplete="off" autocapitalize="off" aria-describedby="paste-hint"
       placeholder="Add order tracking page&#10;Fix password reset email not arriving&#10;Improve search speed"></textarea>
     <div class="toolbar">
       <button type="button" id="read" class="primary">Make the notes</button>
+      <button type="button" id="add-new">Add new items</button>
     </div>
     <ul id="import-notes" class="notes" aria-label="Notes about the import" hidden></ul>
   </section>
@@ -132,8 +135,9 @@
     <div class="block-head">
       <h2 id="lines-title" tabindex="-1"><span class="step">3</span> Lines</h2>
       <p id="check-status" class="check-status" aria-live="polite"></p>
+      <button type="button" id="next-flag" class="link" hidden>Go to the next technical line</button>
     </div>
-    <p class="hint">Each line shows the group it was put in and the original title underneath. Edit any line; your edits are kept when you change its group. ↺ brings back the rewritten original.</p>
+    <p class="hint">Each line shows the group it was put in and the original title underneath. Edit any line; your edits are kept when you change its group. ↺ brings back the rewritten original. ↑ and ↓ move a line within its group, which is the order it has in the notes. If a flagged word is fine for your readers, press Not technical.</p>
     <ol id="lines" class="lines" aria-label="Release note lines"></ol>
     <div class="toolbar">
       <button type="button" id="add-line">Add a line</button>
@@ -156,9 +160,11 @@
         <option value="csv">CSV for Excel</option>
       </select>
       <button type="button" id="copy">Copy</button>
+      <button type="button" id="copy-formatted">Copy formatted</button>
       <button type="button" id="download">Download</button>
       <button type="button" id="print">Print</button>
     </div>
+    <p class="hint" id="export-hint">Copy formatted keeps the headings and bullets when you paste into Word, Outlook, Confluence, Jira or Teams. The HTML snippet downloads as a web page.</p>
     <label for="export" class="visually-hidden">Export preview</label>
     <textarea id="export" class="export" readonly spellcheck="false"></textarea>
   </section>
@@ -169,10 +175,10 @@
       Release Notes Formatter uses plain rules, not AI. You can read every rule in <code>src/notes.js</code>.
     </p>
     <ul>
-      <li><strong>Sorting.</strong> A type column decides first: bugs and defects are Fixed, features are New, improvements and enhancements are Improved, and tasks, chores and tech debt are Internal. Without one, the words decide: refactor, upgrade or tech debt mean Internal; fix, bug or error mean Fixed; add or new mean New; improve, faster or update mean Improved. Anything else is New.</li>
-      <li><strong>Rewriting.</strong> Ticket ids such as ABC-123 or #45 and prefixes such as “FE:” or “[API]” are taken off. The line is put in sentence case, the first verb is put in the past tense (Fix becomes Fixed), and it ends with a full stop.</li>
+      <li><strong>Sorting.</strong> A type column decides first: bugs and defects are Fixed, features, user stories and backlog items are New, improvements and enhancements are Improved, and tasks, sub-tasks, chores and tech debt are Internal. Without one, the words decide: refactor, upgrade or tech debt mean Internal; fix, bug or error mean Fixed; add or new mean New; improve, faster or update mean Improved. Anything else is New.</li>
+      <li><strong>Rewriting.</strong> Ticket ids such as ABC-123, #45 or [12345] and prefixes such as “FE:” or “[API]” are taken off. A number on its own, as in “2024 tax forms”, is kept. The line is put in sentence case, even when the title was in Title Case, the first verb is put in the past tense (Fix becomes Fixed), and it ends with a full stop. Show, hide, support, allow, let and display say what it does now instead: “Show totals” becomes “Now shows totals.”</li>
       <li><strong>“You can now…”.</strong> When ticked, new items that say who can do what, such as “Allow customers to download invoices”, become “You can now download invoices.”</li>
-      <li><strong>Too technical.</strong> Lines for customers that use words such as API, endpoint, cache, exception or database are flagged, so someone can say what changed for the reader instead.</li>
+      <li><strong>Too technical.</strong> Lines for customers that use words such as API, endpoint, cache, exception or database are flagged, so someone can say what changed for the reader instead. Everyday words are only flagged in technical phrases: “merge request” but not “merge contacts”, “500 error” but not “orders over 500”. Not technical stops the flag on one line.</li>
       <li><strong>Internal items</strong> are hidden from customer notes unless you choose to include them. The CSV export always lists every item.</li>
     </ul>
     <p>

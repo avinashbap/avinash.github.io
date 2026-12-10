@@ -591,6 +591,12 @@ code { font-family: var(--mono); font-size: 0.88em; }
 .cell--A { background: #FCE3E0; color: var(--bad); border-color: #E0A39C; }
 .cell--C { background: var(--warn-bg); color: var(--warn); border-color: #D9B860; }
 .cell--I { background: var(--ok-bg); color: var(--ok); border-color: #93C5A6; }
+.raci tr.flash > *,
+.raci th.flash { animation: flash 1.6s ease-out; }
+@media (prefers-reduced-motion: reduce) {
+  .raci tr.flash > *,
+  .raci th.flash { animation: none; }
+}
 .summary-table td.too-many { color: var(--bad); font-weight: 700; }
 abbr[title] { text-decoration: none; }
 

@@ -2,6 +2,14 @@
  * The page: reads the pasted stories, runs the checks and shows an overview
  * and one card per story. All output is built with DOM methods and
  * textContent, never innerHTML, because pasted text is untrusted.
+ *
+ * Undo: anything that replaces the stories (Start over, a sample, opening a
+ * file, Back to my work) first keeps the text as it was, and the Undo button
+ * brings it back. Typing is left to the browser's own undo (Ctrl+Z).
+ *
+ * Samples are never saved by themselves. The first change to a sample makes
+ * it your work: the stories saved before are kept under a backup key and on
+ * the Undo list, then the change is saved.
  */
 (function () {
   "use strict";
@@ -34,7 +42,14 @@
   let checked = null;
   let timer = null;
   let sayTimer = null;
+  let tellTimer = null;
   let saveTimer = null;
+  // The id of the sample on screen while it's unchanged and unsaved, or null.
+  let sampleOn = null;
+  // Each step is { label, text, sample }: the stories before a change, and
+  // the sample id when they were an unsaved sample.
+  const undoStack = [];
+  const flashTimers = new Map();
 
   // ---------------------------------------------------------------------------
   // Setup
@@ -44,21 +59,19 @@
   input.addEventListener("input", () => {
     clearTimeout(timer);
     timer = setTimeout(update, 250);
-    // The text no longer matches a linked sample, so the address stops
-    // naming one. Otherwise a reload would bring the sample back over your work.
-    if (S.linkedSample(location.hash, S.SAMPLES)) setAddress("");
     changed();
   });
 
+  // A sample isn't saved, so the stories saved in this browser stay as they
+  // were until the sample is changed.
   $("sample").addEventListener("change", (e) => {
     const s = S.SAMPLES.find((x) => x.id === e.target.value);
-    if (s) {
-      input.value = s.text;
-      update();
-      setAddress(`#sample=${s.id}`);
-      changed();
-    }
     e.target.value = "";
+    if (!s) return;
+    flushSave();
+    const kept = keep(`loading the ${s.label.split(":")[0].toLowerCase()} sample`, s.text);
+    showSample(s);
+    tell(`Loaded the sample "${s.label}". It's made up.${kept ? " Undo brings back what you had." : ""}`);
   });
 
   $("file").addEventListener("change", (e) => {
@@ -79,25 +92,33 @@
 
   $("start-over").addEventListener("click", startOver);
   $("state-note-reset").addEventListener("click", startOver);
+  $("state-note-back").addEventListener("click", backToMyWork);
+  $("undo").addEventListener("click", undo);
 
   // A change made less than 400 ms before leaving the page is saved too.
   window.addEventListener("pagehide", () => {
     if (saveTimer) saveNow();
   });
 
-  $("copy").addEventListener("click", copyReport);
+  $("copy").addEventListener("click", (e) => copyReport(e.currentTarget));
+  $("copy-formatted").addEventListener("click", (e) => copyFormatted(e.currentTarget));
   $("download").addEventListener("click", downloadReport);
 
   // ---------------------------------------------------------------------------
 
   function readFile(file) {
-    hideNote();
     const reader = new FileReader();
     reader.onload = () => {
-      input.value = String(reader.result);
+      const text = String(reader.result);
+      clearTimeout(timer);
+      const replaced = keep(`opening ${file.name}`, text);
+      input.value = text;
       update();
-      if (S.linkedSample(location.hash, S.SAMPLES)) setAddress("");
-      changed();
+      hideNote();
+      setAddress("");
+      const earlier = sampleOn ? adopt(`opening ${file.name}`) : false;
+      saveNow();
+      tell(`Opened ${file.name}.${earlier ? " Your earlier work is kept: Undo brings it back." : replaced ? " Undo brings back what you had." : ""}`);
     };
     reader.onerror = () => {
       status.className = "status status--warn";
@@ -126,10 +147,16 @@
   // ---------------------------------------------------------------------------
   // Saving, the note above the input, and Start over
 
-  // Something the user did changed the stories: hide the note and save the
-  // work shortly after the last change. The untouched example is never saved.
+  // Something the user typed changed the stories: hide the note, drop a
+  // sample link from the address (a reload would bring the sample back over
+  // your work) and save shortly after the last change. The untouched example
+  // is never saved.
   function changed() {
     hideNote();
+    setAddress("");
+    if (sampleOn && adopt("editing the example")) {
+      tell("This example is now your work. Your earlier work is kept: Undo brings it back.");
+    }
     clearTimeout(saveTimer);
     saveTimer = setTimeout(saveNow, 400);
   }
@@ -140,9 +167,39 @@
     S.saveWork(store, input.value);
   }
 
+  // Saves a change that's still waiting, and nothing otherwise, so an
+  // untouched sample is never saved.
+  function flushSave() {
+    if (saveTimer) saveNow();
+  }
+
+  // The sample on screen is about to be saved as your work. Stories saved
+  // before are copied to the backup key and put on the Undo list first.
+  // Returns true when there were earlier stories to keep.
+  function adopt(label) {
+    sampleOn = null;
+    const earlier = S.savedText(store);
+    if (!earlier || earlier === input.value) return false;
+    S.backupWork(store, earlier);
+    const top = undoStack[undoStack.length - 1];
+    if (!top || top.sample || top.text !== earlier) pushUndo(label, earlier, null);
+    return true;
+  }
+
+  function showSample(s) {
+    clearTimeout(timer);
+    input.value = s.text;
+    sampleOn = s.id;
+    setAddress(`#sample=${s.id}`);
+    update();
+    showNote("example");
+  }
+
   function showNote(kind) {
     if (!kind) return hideNote();
     $("state-note-text").textContent = S.NOTES[kind];
+    // While a sample shows, offer the way back to stories saved before.
+    $("state-note-back").hidden = !(kind === "example" && sampleOn && S.savedText(store));
     note.hidden = false;
   }
 
@@ -151,20 +208,96 @@
   }
 
   // Back to the empty tool. The empty state is saved straight away, so a
-  // reload shows the empty tool rather than the example again.
+  // reload shows the empty tool rather than the example again. Undo brings
+  // the stories back while the page is open.
   function startOver() {
     clearTimeout(timer);
+    const wasSample = sampleOn;
+    const replaced = keep("starting over", "");
     input.value = "";
     setAddress("");
     update();
     hideNote();
+    const earlier = wasSample ? adopt("starting over") : false;
     saveNow();
+    tell(earlier ? "Started over. Your earlier work is kept: Undo brings it back."
+      : replaced ? `Started over. Undo brings back ${wasSample ? "the example" : "your stories"}.` : "Started over.");
     input.focus();
   }
 
+  // Leaves the sample for the stories saved in this browser.
+  function backToMyWork() {
+    const saved = S.savedText(store);
+    if (!saved) return;
+    clearTimeout(timer);
+    keep("going back to your work", saved);
+    input.value = saved;
+    sampleOn = null;
+    setAddress("");
+    update();
+    hideNote();
+    tell("Back to your work. Undo shows the example again.");
+    input.focus();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Undo
+
+  // Keeps the stories on screen before they're replaced with `next`.
+  // Returns true when there was something to keep.
+  function keep(label, next) {
+    const text = input.value;
+    if (!text.trim() || text === next) return false;
+    pushUndo(label, text, sampleOn);
+    return true;
+  }
+
+  function pushUndo(label, text, sample) {
+    undoStack.push({ label, text, sample: sample || null });
+    if (undoStack.length > 50) undoStack.shift();
+    $("undo").disabled = false;
+  }
+
+  function undo() {
+    const last = undoStack.pop();
+    if (!last) return;
+    clearTimeout(timer);
+    if (last.sample) {
+      // Back to an unsaved sample: what's on screen now is saved first.
+      flushSave();
+      const s = S.SAMPLES.find((x) => x.id === last.sample);
+      input.value = last.text;
+      sampleOn = last.sample;
+      setAddress(s ? `#sample=${s.id}` : "");
+      update();
+      showNote("example");
+    } else {
+      input.value = last.text;
+      sampleOn = null;
+      setAddress("");
+      update();
+      hideNote();
+      saveNow();
+    }
+    const button = $("undo");
+    button.disabled = !undoStack.length;
+    if (button.disabled && document.activeElement === button) input.focus();
+    tell(`Undid ${last.label}.`);
+  }
+
+  // Messages about Undo and samples, shown next to the toolbar.
+  function tell(message) {
+    const box = $("tool-status");
+    box.textContent = message;
+    clearTimeout(tellTimer);
+    tellTimer = setTimeout(() => (box.textContent = ""), 10000);
+  }
+
   // Changing the address can fail on some pages opened from file://. The
-  // tool works the same without it. An empty hash clears the address.
+  // tool works the same without it. An empty hash clears a sample link and
+  // leaves other things after the # alone.
   function setAddress(hash) {
+    if (!hash && !/^#sample=/.test(location.hash)) return;
     try {
       history.replaceState(null, "", hash || location.pathname + location.search);
     } catch (e) {
@@ -266,7 +399,7 @@
     if (c.style === "plain") return h("li", null, ...highlighted(c.lines[0].text, marks[0]));
     // Given/When/Then: one line per step, with the keyword in bold.
     return h("li", { class: "gwt" }, ...c.lines.map((line, j) =>
-      h("span", { class: `gwt__line${j && c.lines[0].keyword.startsWith("Scenario") ? " gwt__line--step" : ""}` },
+      h("span", { class: `gwt__line${j && (c.name || c.lines[0].keyword.startsWith("Scenario")) ? " gwt__line--step" : ""}` },
         ...highlighted(line.text, marks[j], line.keyword))));
   }
 
@@ -294,9 +427,42 @@
           h("p", { class: "finding__title" }, h("span", { class: "finding__icon", "aria-hidden": "true" }, sev.icon), f.title),
           h("p", { class: "finding__reason" }, f.reason),
           f.suggestion ? h("p", { class: "finding__try" }, h("strong", null, "Try this: "), f.suggestion) : "",
-          f.where.length ? h("p", { class: "finding__where" }, `Found in ${f.where.join(", ")}`) : ""))));
+          where(r.story, f)))));
     }
     return box;
+  }
+
+  // Where a finding is. Problems and things worth a look get a "Go to"
+  // button for each place, which selects those lines in the text box.
+  function where(story, f) {
+    if (!f.where.length) return "";
+    const places = f.severity === "good" ? [] : f.where.filter((place) => S.placeLines(story, place));
+    if (!places.length) return h("p", { class: "finding__where" }, `Found in ${f.where.join(", ")}`);
+    return h("p", { class: "finding__where" }, ...places.map((place) => {
+      const go = h("button", { type: "button", class: "link", "aria-label": `Go to ${place} of story ${story.number} in the text box` }, `Go to ${place}`);
+      go.addEventListener("click", () => goTo(story, place));
+      return go;
+    }));
+  }
+
+  function goTo(story, place) {
+    const range = S.textRange(input.value, S.placeLines(story, place));
+    if (!range) return;
+    input.focus();
+    input.setSelectionRange(range.start, range.end);
+    revealSelection(range.start);
+  }
+
+  // Scrolls the text box so the selected lines show, then brings the box
+  // into view. The line's share of the text is close enough for a jump.
+  function revealSelection(start) {
+    const lines = input.value.split("\n").length;
+    const before = input.value.slice(0, start).split("\n").length - 1;
+    const top = (before / Math.max(lines, 1)) * input.scrollHeight;
+    if (top < input.scrollTop || top > input.scrollTop + input.clientHeight - 40) {
+      input.scrollTop = Math.max(0, top - input.clientHeight / 3);
+    }
+    input.scrollIntoView({ block: "nearest" });
   }
 
   function invest(r) {
@@ -324,12 +490,56 @@
     return S.toMarkdown(checked, { date: new Date() });
   }
 
-  function copyReport() {
+  function copyReport(button) {
     if (!checked || !checked.stories.length) return;
-    const text = report();
-    const done = () => say("Report copied as Markdown.");
+    copyText(report(), () => {
+      flash(button);
+      say("Report copied as Markdown.");
+    });
+  }
+
+  // HTML for Word, Outlook, Confluence, Jira and Teams, with plain text
+  // alongside for places that only take text.
+  function copyFormatted(button) {
+    if (!checked || !checked.stories.length) return;
+    const options = { date: new Date() };
+    const plain = S.toPlainText(checked, options);
+    const plainOnly = () => copyText(plain, () => {
+      flash(button);
+      say("Copied as plain text; your browser can't copy formatting.");
+    });
+    if (typeof ClipboardItem === "undefined" || !navigator.clipboard || !navigator.clipboard.write) return plainOnly();
+    let item;
+    try {
+      item = new ClipboardItem({
+        "text/html": new Blob([S.toHtml(checked, options)], { type: "text/html" }),
+        "text/plain": new Blob([plain], { type: "text/plain" }),
+      });
+    } catch (e) {
+      return plainOnly();
+    }
+    navigator.clipboard.write([item]).then(() => {
+      flash(button);
+      say("Report copied with its formatting. Paste it into Word, Outlook, Confluence, Jira or Teams.");
+    }, plainOnly);
+  }
+
+  function copyText(text, done) {
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, () => fallbackCopy(text, done));
     else fallbackCopy(text, done);
+  }
+
+  // Shows "Copied" on the button itself for 2 seconds.
+  function flash(button) {
+    if (!button) return;
+    if (!flashTimers.has(button)) flashTimers.set(button, { label: button.textContent, timer: null });
+    const state = flashTimers.get(button);
+    clearTimeout(state.timer);
+    button.textContent = "Copied";
+    state.timer = setTimeout(() => {
+      button.textContent = state.label;
+      flashTimers.delete(button);
+    }, 2000);
   }
 
   function fallbackCopy(text, done) {
@@ -386,6 +596,7 @@
   hideNote();
   const start = S.startState({ hash: location.hash, storage: store, samples: S.SAMPLES, defaultId: S.DEFAULT_SAMPLE });
   input.value = start.text;
+  sampleOn = start.sampleId;
   update();
   showNote(start.note);
 })();

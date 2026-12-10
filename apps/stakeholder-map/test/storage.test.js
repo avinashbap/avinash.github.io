@@ -77,6 +77,40 @@ test("isBlankWork spots the empty map", () => {
   assert.equal(S.isBlankWork(mine()), false);
 });
 
+test("saveBackup keeps a copy under its own key and leaves the saved work alone", () => {
+  const st = memoryStorage();
+  S.saveWork(st, M.blankMap());
+  assert.equal(S.BACKUP_KEY, `${KEY}.backup`);
+  assert.equal(S.saveBackup(st, mine()), true);
+  assert.deepEqual(S.parseWork(st.data.get(`${KEY}.backup`)), M.normalize(mine()));
+  assert.deepEqual(S.loadWork(st), M.blankMap());
+  assert.equal(S.clearBackup(st), true);
+  assert.equal(st.data.has(`${KEY}.backup`), false);
+});
+
+test("the backup helpers never throw on blocked or missing storage", () => {
+  assert.equal(S.saveBackup(blockedStorage(), mine()), false);
+  assert.equal(S.clearBackup(blockedStorage()), false);
+  assert.equal(S.saveBackup(null, mine()), false);
+  assert.equal(S.clearBackup(null), false);
+});
+
+test("keepableWork gives saved work only when it isn't empty", () => {
+  assert.equal(S.keepableWork(memoryStorage()), null);
+  const st = memoryStorage();
+  S.saveWork(st, M.blankMap());
+  assert.equal(S.keepableWork(st), null);
+  S.saveWork(st, mine());
+  assert.deepEqual(S.keepableWork(st), M.normalize(mine()));
+  assert.equal(S.keepableWork(null), null);
+});
+
+test("people not rated yet are saved and read back as not rated", () => {
+  const st = memoryStorage();
+  S.saveWork(st, { name: "x", people: [M.blankPerson()] });
+  assert.deepEqual(S.loadWork(st).people[0], M.blankPerson());
+});
+
 test("a sample link wins over saved work", () => {
   const st = memoryStorage();
   S.saveWork(st, mine());

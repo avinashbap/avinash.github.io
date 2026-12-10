@@ -71,6 +71,7 @@
   <div class="state-note" id="state-note" role="status">
     <p id="state-note-text">This is an example, so you can see how it works. Start over to clear it and use your own.</p>
     <button type="button" id="state-note-reset">Start over</button>
+    <button type="button" id="state-note-back" hidden>Back to my work</button>
   </div>
 
   <div class="toolbar top-tools" role="toolbar" aria-label="Backlog tools">
@@ -79,16 +80,18 @@
       <option value="">Try a sample…</option>
     </select>
     <button type="button" id="start-over">Start over</button>
+    <button type="button" id="undo" disabled>Undo</button>
     <button type="button" id="paste-toggle" aria-expanded="false" aria-controls="paste-panel">Paste from a spreadsheet</button>
   </div>
 
   <div id="paste-panel" class="panel" hidden>
     <label for="paste">Rows copied from a spreadsheet</label>
-    <p class="hint" id="paste-hint">Put column names in the first row, such as Item, Reach, Impact, Confidence, Effort, Value, Time criticality, Risk reduction, Job size or MoSCoW. Without names, the columns are read as the item, then the current method's values in order. Tabs, commas and semicolons all work. This replaces the items in the list.</p>
+    <p class="hint" id="paste-hint">Put column names in the first row, such as Item, Reach, Impact, Confidence, Effort, Value, Time criticality, Risk reduction, Job size or MoSCoW. Exports from Jira or Azure DevOps work too: Summary or Title is the item, and the Issue key or ID is kept as its Ref. Without names, the columns are read as the item, then the current method's values in order. Tabs, commas and semicolons all work. Replace the list swaps your items for these rows; Add to the list puts them after your items.</p>
     <textarea id="paste" spellcheck="false" autocomplete="off" autocapitalize="off" aria-describedby="paste-hint"
       placeholder="Item&#9;Reach&#9;Impact&#9;Confidence&#9;Effort"></textarea>
     <div class="toolbar">
-      <button type="button" id="paste-import" class="primary">Import these rows</button>
+      <button type="button" id="paste-import" class="primary">Replace the list</button>
+      <button type="button" id="paste-add">Add to the list</button>
       <button type="button" id="paste-cancel">Cancel</button>
     </div>
   </div>
@@ -122,7 +125,7 @@
 
   <section class="block" aria-labelledby="ranking-title">
     <div class="block-head">
-      <h2 id="ranking-title" tabindex="-1"><span class="step">2</span> Ranking</h2>
+      <h2 id="ranking-title" tabindex="-1"><span id="print-title" class="print-title"></span><span class="screen-title"><span class="step">2</span> Ranking</span></h2>
       <p id="rank-status" class="check-status" aria-live="polite"></p>
     </div>
     <div id="ranking"></div>
@@ -139,6 +142,7 @@
         <option value="csv">CSV for Excel</option>
       </select>
       <button type="button" id="copy">Copy</button>
+      <button type="button" id="copy-formatted">Copy formatted</button>
       <button type="button" id="download">Download</button>
       <button type="button" id="print">Print</button>
     </div>
@@ -156,7 +160,8 @@
       <li><strong>WSJF, Weighted Shortest Job First:</strong> the cost of delay (business value + time criticality + risk reduction or opportunity) ÷ job size. Score each column relative to the others on 1, 2, 3, 5, 8, 13, 20.</li>
       <li><strong>MoSCoW:</strong> Must, Should, Could and Won't have this time. Musts should stay under about 60% of the planned effort, so there's room to drop Coulds and Shoulds when things slip.</li>
       <li><strong>Value vs Effort:</strong> value ÷ effort, and a 2×2 chart of quick wins, big bets, fill-ins and money pits.</li>
-      <li><strong>Ties and gaps.</strong> Items with the same score (to 2 decimal places) share a rank and are flagged, so you decide between them. Items missing a value aren't ranked until you fill it in.</li>
+      <li><strong>Ties and gaps.</strong> Items with the same score (to 2 decimal places) share a rank and are flagged, so you decide between them. Items missing a value aren't ranked until you fill it in. Each flag is a button that takes you to the value to fix.</li>
+      <li><strong>Confidence.</strong> Type it as a percentage (80 or 80%) or as a share (0.8). A 1 means 100% when every confidence is written as a share, and 1% when the others are percentages; the 1% case is flagged.</li>
     </ul>
     <p>
       A score is a starting point for a conversation, not the answer. It pairs well with
@@ -178,6 +183,10 @@
       to block every network request the page might try to make, so even a bug couldn't send your backlog anywhere.
       You can see the policy at the top of the page source, check the Network tab in your browser's developer tools,
       or download the code and open it with your Wi-Fi switched off.
+    </p>
+    <p>
+      Opening a sample doesn't touch your saved backlog. While a sample is showing, Back to my work brings your own backlog back.
+      If you change a sample, it becomes your work, and your earlier backlog is kept: Undo brings it back.
     </p>
     <p class="small">The samples are made up. Their items and values only illustrate how the methods work.</p>
   </section>

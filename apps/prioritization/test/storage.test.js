@@ -88,3 +88,41 @@ test("after Start over the blank backlog is saved and reopens empty", () => {
   assert.equal(R.isBlankWork(R.loadWork(s)), true);
   assert.equal(R.startingPoint("", s, SAMPLES, "website-features").from, "empty");
 });
+
+test("backupWork copies non-blank saved work to the backup key", () => {
+  const s = memoryStorage();
+  R.saveWork(s, mine());
+  const earlier = R.backupWork(s);
+  assert.equal(earlier.name, "Mine");
+  assert.equal(R.BACKUP_KEY, KEY + ".backup");
+  assert.deepEqual(R.parseWork(s.data.get(KEY + ".backup")), mine());
+  assert.equal(s.data.get(KEY), s.data.get(KEY + ".backup"));
+});
+
+test("backupWork keeps nothing when there's no saved work or it's blank", () => {
+  const none = memoryStorage();
+  assert.equal(R.backupWork(none), null);
+  assert.equal(none.data.has(KEY + ".backup"), false);
+  const blank = memoryStorage();
+  R.saveWork(blank, R.blankBoard());
+  assert.equal(R.backupWork(blank), null);
+  assert.equal(blank.data.has(KEY + ".backup"), false);
+});
+
+test("backupWork never throws when storage is blocked or full", () => {
+  assert.equal(R.backupWork(blockedStorage()), null);
+  assert.equal(R.backupWork(null), null);
+  const full = memoryStorage();
+  R.saveWork(full, mine());
+  full.setItem = () => {
+    throw new Error("QuotaExceededError");
+  };
+  assert.equal(R.backupWork(full).name, "Mine");
+});
+
+test("a saved Ref survives the round trip", () => {
+  const s = memoryStorage();
+  R.saveWork(s, { name: "", method: "rice", items: [{ ref: "CP-7", name: "Search" }] });
+  assert.equal(R.loadWork(s).items[0].ref, "CP-7");
+  assert.equal(R.parseWork(JSON.stringify({ version: 1, board: { items: [{ name: "old" }] } })).items[0].ref, "");
+});

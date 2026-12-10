@@ -12,6 +12,7 @@
  * API
  *   TYPES, TYPE_LABELS, DEFAULT_ROLES, PLACEHOLDER
  *   splitLines(text)               lines with bullets, numbers and blanks removed
+ *   stripSpeaker(line, roles, repeated)  the line without a "Sarah:" or "John (PM):" prefix
  *   parseRoles(text)               a role list from comma- or line-separated text
  *   classifyLine(line)             the type a line is, or null for plain notes
  *   detectRole(text, roles)        the first role named in the text, or ""
@@ -21,11 +22,21 @@
  *   parseNotes(text, roles)        every line as an item, plain notes included
  *   reclassify(item, type, roles)  the same item as another type
  *   mergeItems(a, b)               one item that keeps both
- *   storyText(item)                "As a ..., I want ..., so that ..."
+ *   storyText(item, opts)          "As a ..., I want ..., so that ...". With
+ *                                  { omitEmptyBenefit: true } a story with no
+ *                                  benefit ends after the goal.
  *   itemText(item)                 one line for any item
  *   missingParts(item)             which placeholders a story still has
  *   counts(items)                  how many of each type
  *   toMarkdown(items, title), toCSV(items), toPlainText(items, title)
+ *   csvRows(items)                 the CSV as rows of cells, header first
+ *   toTSV(items)                   the same rows, tab-separated, for pasting into Excel
+ *   toHTML(items, title)           the stories and notes as a clean HTML fragment
+ *   toHTMLTable(items)             the CSV rows as an HTML table
+ *   formatted(items, title, format)  { html, text } for "Copy formatted"
+ *   leftOut(items, format)         { notes, orphans, total }: lines an export leaves out
+ *   downloadFile(text, format, base) { name, type, body } for a download
+ *   escapeHtml(text)
  *
  * Runs in the browser (window.NotesToStories) and in Node (require).
  */
@@ -59,6 +70,48 @@
       .split(/\r?\n/)
       .map((l) => l.replace(/^\s*(?:[-*•·+>]|\d+[.)]|\[[ xX]?\])\s*/, "").trim())
       .filter((l) => l && !/^#+\s*$/.test(l));
+  }
+
+  // "Sarah:", "Jo Smith:", "John (PM):" at the start of a line say who spoke.
+  // They aren't part of the point, so they're dropped. Words that say what
+  // the line is ("Action:", "Decided:", "Kickoff:") and role names
+  // ("Customer: needs …") are kept.
+  const SPEAKER = /^((?:[A-Z][a-z'’-]+|[A-Z]\.)(?:\s+(?:[A-Z][a-z'’-]+|[A-Z]\.)){0,2})\s*(?:\([^()]{1,40}\))?\s*:\s+(?=\S)/;
+  const NOT_SPEAKERS = new Set(("action actions decision decisions decided agreed question questions note notes todo next " +
+    "agenda attendees attendee summary update updates status topic topics kickoff kick-off goal goals outcome outcomes " +
+    "risk risks issue issues idea ideas problem problems blocker blockers date time owner due subject re fyi context " +
+    "background scope story stories title priority requirement requirements feedback done followup follow-up parking " +
+    "meeting workshop notes demo review retro retrospective standup minutes recap item items answer reply response " +
+    "monday tuesday wednesday thursday friday saturday sunday today tomorrow yesterday " +
+    "january february march april may june july august september october november december " +
+    "customer customers user users admin admins manager managers agent agents staff team everyone someone we they it " +
+    "important urgent warning reminder remember also however update yes no ok okay").split(" "));
+
+  // A name is taken as a speaker when it has a role in brackets, when it
+  // starts more than one line (repeated is the set of those names), or when
+  // at least three words follow it. So "Shipping: TBD" keeps its topic.
+  function stripSpeaker(line, roles, repeated) {
+    const l = String(line || "");
+    const m = l.match(SPEAKER);
+    if (!m || !isSpeakerName(m[1], roles)) return l;
+    const rest = l.slice(m[0].length);
+    const bracketed = /\)\s*:\s*$/.test(m[0]);
+    if (bracketed || (repeated && repeated.has(m[1])) || rest.trim().split(/\s+/).length >= 3) return rest;
+    return l;
+  }
+
+  function isSpeakerName(name, roles) {
+    return !NOT_SPEAKERS.has(name.toLowerCase()) && !NOT_NAMES.test(name) && !(roles && detectRole(name, roles));
+  }
+
+  // Names that start two or more lines, as in a meeting transcript.
+  function repeatedSpeakers(lines) {
+    const seen = new Map();
+    for (const l of lines) {
+      const m = l.match(SPEAKER);
+      if (m) seen.set(m[1], (seen.get(m[1]) || 0) + 1);
+    }
+    return new Set([...seen].filter(([, n]) => n > 1).map(([name]) => name));
   }
 
   function parseRoles(text) {
@@ -194,7 +247,12 @@
 
   function parseNotes(text, roles) {
     const r = roles && roles.length ? roles : DEFAULT_ROLES;
-    return splitLines(text).map((line, i) => makeItem(classifyLine(line) || "note", line, r, `i${i + 1}`));
+    const lines = splitLines(text);
+    const repeated = repeatedSpeakers(lines);
+    return lines.map((raw, i) => {
+      const line = stripSpeaker(raw, r, repeated);
+      return makeItem(classifyLine(line) || "note", line, r, `i${i + 1}`);
+    });
   }
 
   // The words the item holds now, as one line, so a type change keeps them.
@@ -245,12 +303,20 @@
     return /^[aeiou]/i.test(role) ? "an" : "a";
   }
 
-  function storyText(item) {
+  // The three parts of the story sentence, with placeholders for gaps.
+  // benefit is "" when it's empty and opts.omitEmptyBenefit is set.
+  function storyParts(item, opts) {
     const role = (item.role || "").trim();
     const goal = (item.goal || "").trim() || PLACEHOLDER.goal;
-    const benefit = (item.benefit || "").trim() || PLACEHOLDER.benefit;
+    const given = (item.benefit || "").trim();
+    const benefit = given || (opts && opts.omitEmptyBenefit ? "" : PLACEHOLDER.benefit);
     const who = role ? `${article(role)} ${role}` : `a ${PLACEHOLDER.role}`;
-    return `As ${who}, I want ${goal}, so that ${benefit}.`;
+    return { who, goal, benefit };
+  }
+
+  function storyText(item, opts) {
+    const p = storyParts(item, opts);
+    return p.benefit ? `As ${p.who}, I want ${p.goal}, so that ${p.benefit}.` : `As ${p.who}, I want ${p.goal}.`;
   }
 
   function itemText(item) {
@@ -283,17 +349,29 @@
     ["question", "Open questions"],
   ];
 
+  function ofType(items, type) {
+    return (items || []).filter((i) => i.type === type);
+  }
+
+  // One story per paragraph, so Story Checker and other tools read each one
+  // as its own story. Decisions, action items and open questions follow
+  // under one "Notes" heading, which Story Checker reads as notes rather than
+  // as acceptance criteria.
   function toMarkdown(items, title) {
-    const lines = [`# ${title || "Meeting notes"}`];
-    for (const [type, heading] of SECTIONS) {
-      const list = (items || []).filter((i) => i.type === type);
-      if (!list.length) continue;
-      lines.push("", `## ${heading}`, "");
-      list.forEach((it, n) => {
-        if (type === "story") lines.push(`${n + 1}. ${mdEscape(storyText(it))}`);
-        else if (type === "action") lines.push(`- [ ] **${mdEscape(it.owner || PLACEHOLDER.owner)}**: ${mdEscape(it.text)}`);
+    const lines = [`# ${mdEscape(title || "Meeting notes")}`];
+    const stories = ofType(items, "story");
+    if (stories.length) {
+      lines.push("", "## User stories");
+      for (const it of stories) lines.push("", mdEscape(storyText(it)));
+    }
+    const rest = SECTIONS.filter(([type]) => type !== "story" && ofType(items, type).length);
+    if (rest.length) lines.push("", "## Notes");
+    for (const [type, heading] of rest) {
+      lines.push("", `### ${heading}`, "");
+      for (const it of ofType(items, type)) {
+        if (type === "action") lines.push(`- [ ] **${mdEscape(it.owner || PLACEHOLDER.owner)}**: ${mdEscape(it.text)}`);
         else lines.push(`- ${mdEscape(it.text)}`);
-      });
+      }
     }
     return lines.join("\n") + "\n";
   }
@@ -302,29 +380,56 @@
     return String(s).replace(/([\\`*_|<>])/g, "\\$1");
   }
 
+  // A cell a spreadsheet would run as a formula gets a leading ' instead.
+  function guard(v) {
+    const s = String(v === undefined || v === null ? "" : v);
+    return /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
+  }
+
   function csvCell(v) {
-    let s = String(v === undefined || v === null ? "" : v);
-    if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+    const s = guard(v);
     return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   }
 
-  // One row per item, in columns most backlog tools can map on import.
-  function toCSV(items) {
-    const rows = [["Work Item Type", "Title", "Description", "Role", "Goal", "Benefit", "Owner"]];
-    for (const it of items || []) {
-      if (it.type === "note") continue;
-      const type = TYPE_LABELS[it.type];
-      if (it.type === "story") {
-        rows.push([type, shortTitle(it.goal || it.text), storyText(it), it.role, it.goal, it.benefit, ""]);
-      } else {
-        rows.push([type, shortTitle(it.text), it.text, "", "", "", it.type === "action" ? it.owner : ""]);
-      }
-    }
-    return rows.map((r) => r.map(csvCell).join(",")).join("\r\n") + "\r\n";
+  const CSV_TYPES = { story: "User Story", action: "Task" };
+  const CSV_HEADER = ["Work Item Type", "Title", "Description", "Role", "Goal", "Benefit", "Owner", "Notes"];
+
+  // The meeting's decisions and open questions, one per line, for the Notes
+  // column. They aren't work items, so they don't get rows of their own.
+  function meetingNotes(items) {
+    return (items || []).filter((i) => i.type === "decision" || i.type === "question")
+      .map((i) => `${TYPE_LABELS[i.type]}: ${tidy(i.text)}`).join("\n");
   }
 
+  // Stories become User Stories and action items become Tasks, the work item
+  // types Jira and Azure DevOps know. Every row carries the meeting's
+  // decisions and open questions in Notes.
+  function csvRows(items) {
+    const rows = [CSV_HEADER.slice()];
+    const notes = meetingNotes(items);
+    for (const it of items || []) {
+      if (it.type === "story") {
+        rows.push([CSV_TYPES.story, shortTitle(it.goal || it.text), storyText(it, { omitEmptyBenefit: true }), it.role, it.goal, it.benefit, "", notes]);
+      } else if (it.type === "action") {
+        rows.push([CSV_TYPES.action, shortTitle(it.text), it.text, "", "", "", it.owner, notes]);
+      }
+    }
+    return rows;
+  }
+
+  function toCSV(items) {
+    return csvRows(items).map((r) => r.map(csvCell).join(",")).join("\r\n") + "\r\n";
+  }
+
+  // Tab-separated, so Excel pastes it into columns. Tabs and line breaks
+  // inside a cell would start a new cell or row, so they become "; ".
+  function toTSV(items) {
+    return csvRows(items).map((r) => r.map((c) => guard(String(c).replace(/\s*[\t\r\n]+\s*/g, "; "))).join("\t")).join("\n") + "\n";
+  }
+
+  // "to start a return" -> "Start a return"
   function shortTitle(s) {
-    const t = tidy(s);
+    const t = tidy(s).replace(/^to\s+/i, "");
     const cap = t ? t[0].toUpperCase() + t.slice(1) : "";
     return cap.length > 80 ? `${cap.slice(0, 77).trim()}...` : cap;
   }
@@ -332,7 +437,7 @@
   function toPlainText(items, title) {
     const lines = [(title || "Meeting notes").toUpperCase()];
     for (const [type, heading] of SECTIONS) {
-      const list = (items || []).filter((i) => i.type === type);
+      const list = ofType(items, type);
       if (!list.length) continue;
       lines.push("", heading.toUpperCase());
       list.forEach((it, n) => lines.push(`${n + 1}. ${itemText(it)}`));
@@ -340,10 +445,70 @@
     return lines.join("\n") + "\n";
   }
 
+  function escapeHtml(s) {
+    return String(s === undefined || s === null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  }
+
+  // For Word, Outlook, Confluence, Jira and Teams: a heading, then a list per
+  // section, with the story keywords and action owners in bold. Every piece
+  // of text is escaped, so pasted notes can't add markup.
+  function toHTML(items, title) {
+    const out = [`<h2>${escapeHtml(title || "Meeting notes")}</h2>`];
+    for (const [type, heading] of SECTIONS) {
+      const list = ofType(items, type);
+      if (!list.length) continue;
+      const tag = type === "story" ? "ol" : "ul";
+      out.push(`<h3>${escapeHtml(heading)}</h3>`, `<${tag}>${list.map((it) => `<li>${itemHtml(it)}</li>`).join("")}</${tag}>`);
+    }
+    return out.join("\n");
+  }
+
+  function itemHtml(it) {
+    if (it.type === "story") {
+      const p = storyParts(it);
+      return `<b>As</b> ${escapeHtml(p.who)}, <b>I want</b> ${escapeHtml(p.goal)}, <b>so that</b> ${escapeHtml(p.benefit)}.`;
+    }
+    if (it.type === "action") return `<b>${escapeHtml(it.owner || PLACEHOLDER.owner)}</b>: ${escapeHtml(it.text)}`;
+    return escapeHtml(it.text);
+  }
+
+  const CELL = "border:1px solid #999;padding:4px 6px;text-align:left;vertical-align:top";
+
+  function toHTMLTable(items) {
+    const [head, ...rows] = csvRows(items);
+    const cell = (tag, v) => `<${tag} style="${CELL}">${escapeHtml(v).replace(/\n/g, "<br>")}</${tag}>`;
+    return `<table style="border-collapse:collapse"><thead><tr>${head.map((c) => cell("th", c)).join("")}</tr></thead>` +
+      `<tbody>${rows.map((r) => `<tr>${r.map((c) => cell("td", c)).join("")}</tr>`).join("")}</tbody></table>`;
+  }
+
+  // What "Copy formatted" puts on the clipboard. With the CSV format picked
+  // it's a table (tab-separated as plain text, so Excel pastes columns);
+  // otherwise the headed lists, with plain text alongside.
+  function formatted(items, title, format) {
+    if (format === "csv") return { html: toHTMLTable(items), text: toTSV(items) };
+    return { html: toHTML(items, title), text: toPlainText(items, title) };
+  }
+
+  // Lines the export leaves out: Other notes always, and in the CSV the
+  // decisions and open questions when there's no story or task row to carry
+  // them in its Notes column.
+  function leftOut(items, format) {
+    const c = counts(items);
+    const orphans = format === "csv" && !(c.story + c.action) ? c.decision + c.question : 0;
+    return { notes: c.note, orphans, total: c.note + orphans };
+  }
+
+  // A download. CSV starts with a byte order mark, so Excel reads it as UTF-8.
+  function downloadFile(text, format, base) {
+    const f = { md: ["md", "text/markdown"], csv: ["csv", "text/csv"], txt: ["txt", "text/plain"] }[format] || ["txt", "text/plain"];
+    return { name: `${base || "meeting-notes"}.${f[0]}`, type: `${f[1]};charset=utf-8`, body: (format === "csv" ? "\uFEFF" : "") + text };
+  }
+
   return {
     TYPES, TYPE_LABELS, DEFAULT_ROLES, PLACEHOLDER,
-    splitLines, parseRoles, classifyLine, detectRole, parseAction, parseStory,
+    splitLines, stripSpeaker, parseRoles, classifyLine, detectRole, parseAction, parseStory,
     makeItem, parseNotes, reclassify, mergeItems, storyText, itemText,
     missingParts, counts, toMarkdown, toCSV, toPlainText, shortTitle,
+    csvRows, toTSV, toHTML, toHTMLTable, formatted, leftOut, downloadFile, escapeHtml,
   };
 });

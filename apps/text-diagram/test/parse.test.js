@@ -331,3 +331,120 @@ test("parsing makes no network requests", () => {
     global.fetch = original;
   }
 });
+
+// ---------------------------------------------------------------------------
+// Text written for Mermaid and PlantUML
+
+test("Mermaid's participant A as Alice is the id A, shown as Alice", () => {
+  const d = parse("sequenceDiagram\nparticipant A as Alice\nactor B as Bob Smith\nA->>B: Hello\nB-->>A: Hi");
+  assert.deepEqual(d.errors, []);
+  assert.deepEqual(d.participants.map((p) => [p.id, p.label, p.kind]), [["a", "Alice", "participant"], ["b", "Bob Smith", "actor"]]);
+  assert.deepEqual(messages(d).map((m) => [m.from, m.to]), [["a", "b"], ["b", "a"]]);
+  // Without the header too: an unquoted name after "as" is the one shown.
+  assert.equal(parse("participant A as Alice\nA -> B: x").participants[0].label, "Alice");
+});
+
+test("quoted names keep working as before, whichever side of as they are on", () => {
+  const d = parse('participant "Payment service" as Pay\nparticipant Q as "Quality desk"\nparticipant Warehouse team as WH\nPay -> Q: a\nQ -> WH: b');
+  assert.deepEqual(d.errors, []);
+  assert.deepEqual(d.participants.map((p) => [p.id, p.label]), [["pay", "Payment service"], ["q", "Quality desk"], ["wh", "Warehouse team"]]);
+  const s = parse('state diagram\nstate "Waiting for approval" as Waiting\n[*] -> Waiting');
+  assert.deepEqual(s.states.map((x) => [x.id, x.label]), [["waiting", "Waiting for approval"]]);
+});
+
+test("autonumber numbers the messages after it, and can start, step and stop", () => {
+  const d = parse("A -> B: before\nautonumber\nA -> B: one\nB --> A\nautonumber 10 5\nA -> B: ten\nA -> B: fifteen\nautonumber off\nA -> B: after");
+  assert.deepEqual(d.errors, []);
+  assert.deepEqual(messages(d).map((m) => [m.text, m.number]), [
+    ["before", undefined], ["1. one", 1], ["2", 2], ["10. ten", 10], ["15. fifteen", 15], ["after", undefined],
+  ]);
+});
+
+test("activate, deactivate and other styling lines are skipped and listed, and the rest is drawn", () => {
+  const d = parse("sequenceDiagram\nA ->> +B: Hello\nactivate B\nB -->> -A: Hi\ndeactivate B\nskinparam monochrome true\n== Later ==\n...\nA -> B: bye");
+  assert.deepEqual(d.errors, []);
+  assert.equal(messages(d).length, 3);
+  assert.deepEqual(messages(d).map((m) => [m.from, m.to]), [["a", "b"], ["b", "a"], ["a", "b"]], "the + and - of A->>+B are dropped");
+  assert.deepEqual(d.skipped.map((s) => [s.line, s.word]), [[3, "activate"], [5, "deactivate"], [6, "skinparam"], [7, "=="], [8, "..."]]);
+  assert.equal(d.skipped[0].text, "activate B");
+});
+
+test("par/and, critical/option and break are blocks with sections", () => {
+  const d = parse([
+    "par Payment", //          1
+    "  A -> Bank: pay", //     2
+    "and Packing", //          3
+    "  A -> WH: pack", //      4
+    "else Labels", //          5 (PlantUML writes else in par)
+    "  A -> WH: label", //     6
+    "end", //                  7
+    "critical Connect", //     8
+    "  A -> DB: open", //      9
+    "option Timeout", //       10
+    "  A -> A: log", //        11
+    "end", //                  12
+    "break when it fails", //  13
+    "  A -> B: sorry", //      14
+    "end", //                  15
+  ].join("\n"));
+  assert.deepEqual(d.errors, []);
+  assert.deepEqual(d.items.map((b) => [b.type, b.sections.map((s) => [s.condition, s.line, s.items.length])]), [
+    ["par", [["Payment", 1, 1], ["Packing", 3, 1], ["Labels", 5, 1]]],
+    ["critical", [["Connect", 8, 1], ["Timeout", 10, 1]]],
+    ["break", [["when it fails", 13, 1]]],
+  ]);
+});
+
+test("section words outside their block are explained", () => {
+  const d = parse("and nope\noption nope\nalt x\nA -> B: y\nand z\nend\nloop q\nA -> B: w\noption r\nend");
+  assert.deepEqual(d.errors.map((e) => e.line), [1, 2, 5, 9]);
+  assert.match(d.errors[0].message, /"and" has to be inside a "par" block/);
+  assert.match(d.errors[1].message, /"option" has to be inside a "critical" block/);
+  assert.match(d.errors[2].message, /"and" works inside "par" only, and this is inside "alt" from line 3/);
+  assert.match(d.errors[3].message, /"option" works inside "critical" only/);
+});
+
+test("rect and box groups aren't drawn, but their contents are, and their end closes them", () => {
+  const d = parse("alt yes\nrect rgb(200, 220, 255)\nA -> B: inside\nend\nelse no\nA -> B: other\nend\nbox Aqua Team\nparticipant C\nend\nA -> C: hi");
+  assert.deepEqual(d.errors, []);
+  const alt = d.items[0];
+  assert.equal(alt.type, "alt");
+  assert.deepEqual(alt.sections.map((s) => s.items.map((i) => i.text)), [["inside"], ["other"]], "the message inside rect stays in the alt section");
+  assert.equal(d.items[1].text, "hi");
+  assert.deepEqual(d.skipped.map((s) => s.word), ["rect", "box"]);
+  const open = parse("rect x\nA -> B: y");
+  assert.equal(open.errors.length, 1);
+  assert.match(open.errors[0].message, /This "rect" has no matching "end"/);
+  assert.match(parse("rect x\nelse y\nend").errors[0].message, /can't go straight inside "rect"/);
+});
+
+test("Mermaid and PlantUML wrappers, %% comments, code fences and front matter don't stop the drawing", () => {
+  const d = parse("---\ntitle: Ordering\nconfig:\n  theme: base\n---\n%% a comment\n%%{init: {}}%%\nsequenceDiagram\nA->>B: hi");
+  assert.deepEqual(d.errors, []);
+  assert.deepEqual(d.skipped, []);
+  assert.equal(d.title, "Ordering");
+  assert.equal(messages(d).length, 1);
+  const p = parse("@startuml\ntitle Plant\nAlice -> Bob: hi\n@enduml");
+  assert.deepEqual(p.errors, []);
+  assert.equal(p.title, "Plant");
+  const fenced = parse("```mermaid\nstateDiagram-v2\n[*] --> Still\nStill --> Moving\n```");
+  assert.equal(fenced.type, "state");
+  assert.deepEqual(fenced.errors, []);
+  assert.equal(fenced.transitions.length, 2);
+  // A title line still wins over the front matter's title.
+  assert.equal(parse("---\ntitle: Front\n---\ntitle Line\nA -> B").title, "Line");
+});
+
+test("Mermaid state diagram styling is skipped, and comments before the header don't hide it", () => {
+  const d = parse("%% comment first\nstateDiagram-v2\nstate Idle\nIdle --> Busy\nclassDef hot fill:#f00\nclass Busy hot");
+  assert.equal(d.type, "state");
+  assert.deepEqual(d.errors, []);
+  assert.deepEqual(d.skipped.map((s) => s.word), ["classdef", "class"]);
+  assert.match(parse("state diagram\nautonumber\nA -> B").errors[0].message, /works in sequence diagrams only/);
+});
+
+test("other kinds of diagram are named in the message", () => {
+  const d = parse("flowchart LR\nA --> B");
+  assert.equal(d.errors[0].line, 1);
+  assert.match(d.errors[0].message, /can't draw "flowchart"/);
+});

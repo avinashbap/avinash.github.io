@@ -164,6 +164,30 @@ textarea {
 .status--ok { color: var(--ok); }
 .status--warn { color: var(--bad); }
 .status--main:empty { display: none; }
+.status--main .link { margin-left: 0.5rem; }
+
+/* Messages about what a button just did float at the bottom of the window,
+   so they can be read wherever you are on the page. When empty the message
+   stays in the page (with no size), so screen readers keep listening to it. */
+.notice {
+  position: fixed;
+  z-index: 20;
+  left: 50%;
+  bottom: 1rem;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100% - 2rem);
+  margin: 0;
+  padding: 0.6rem 1rem;
+  border-radius: 6px;
+  background: var(--ink);
+  color: #FFFFFF;
+  font-size: 0.92rem;
+  box-shadow: 0 10px 24px -10px rgba(29, 36, 51, 0.6);
+}
+.notice:empty { padding: 0; box-shadow: none; }
+.notice--ok { background: var(--ok); }
+.notice--warn { background: var(--bad); }
 
 .small { font-size: 0.88rem; color: var(--muted); }
 .muted { color: var(--muted); }
@@ -203,7 +227,8 @@ textarea {
 .side__title label { font-weight: 700; font-size: 1.05rem; }
 .side__hint { color: var(--muted); font-size: 0.9rem; }
 
-.side .toolbar { margin-bottom: 0.5rem; }
+.side .toolbar { margin-bottom: 0.35rem; }
+.side__tip { margin: 0 0 0.5rem; font-size: 0.85rem; color: var(--muted); }
 
 .file-badge {
   min-height: 9.5rem;
@@ -227,6 +252,7 @@ textarea {
 .issue--warning { background: var(--warn-bg); color: var(--warn); }
 .issue--info { background: var(--info-bg); color: var(--link); }
 .issue__level { font-weight: 700; }
+.issue .link { margin-left: 0.25rem; color: inherit; }
 
 /* Step 2: matching */
 
@@ -252,6 +278,7 @@ textarea {
 .note p { margin: 0 0 0.4rem; }
 .note p:last-child { margin-bottom: 0; }
 .note button { margin-top: 0.25rem; }
+.note .link { margin-left: 0.4rem; }
 
 .columns { margin: 0 0 1rem; }
 .columns > summary {
@@ -309,6 +336,9 @@ textarea {
   font-weight: 600;
 }
 .verdict--ok { color: var(--ok); }
+
+.results-tools { margin: 0 0 1rem; gap: 0.4rem 0.75rem; }
+.results-tools .small { margin: 0; flex: 1 1 20rem; max-width: 46rem; }
 
 .counts {
   display: grid;

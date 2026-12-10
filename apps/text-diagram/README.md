@@ -11,9 +11,9 @@ Shop --> Customer: Order confirmed
 
 and Text to Diagram draws the picture as you type:
 
-- **Sequence diagrams** show who sends which message to whom, in time order: participants and stick-figure actors, calls and replies, messages to yourself, notes, and `alt`, `opt` and `loop` blocks.
+- **Sequence diagrams** show who sends which message to whom, in time order: participants and stick-figure actors, calls and replies, messages to yourself, numbered messages, notes, and `alt`, `opt`, `loop`, `par`, `critical` and `break` blocks.
 - **State diagrams** show the stages something moves through and the events that move it on: a start dot, states, labeled transitions, loops back to earlier states, and an end dot.
-- **Downloads** as SVG, which stays sharp at any size and opens in most drawing, slide and word-processing apps, or as PNG.
+- **Downloads** as SVG, which stays sharp at any size and opens in most drawing, slide and word-processing apps, or as PNG. **Copy image** puts the PNG on the clipboard.
 
 ## Your data never leaves your computer
 
@@ -29,7 +29,7 @@ You don't have to take that on trust:
 
 ## What it understands
 
-One statement per line. Names can contain spaces, and capital letters don't matter. A line that starts with `#` is a comment.
+One statement per line. Names can contain spaces, and capital letters don't matter. A line that starts with `#` or `%%` is a comment.
 
 | Write | To get |
 | --- | --- |
@@ -37,10 +37,12 @@ One statement per line. Names can contain spaces, and capital letters don't matt
 | `A --> B: text` | A reply: a dashed arrow with an open head |
 | `A -> A: text` | A message to yourself, drawn as a loop |
 | `participant Name`, `actor Name` | A participant box or a stick figure, in the order you declare them. Otherwise participants appear in the order they are first named. |
-| `participant "Long name" as P` | A long name with a short alias |
+| `participant "Long name" as P` | A long name with a short alias. Without quotes, Mermaid's order is used: `participant A as Alice` is the id A, shown as Alice. |
 | `note over A: text`, `note over A, B: text` | A note over one participant, or spanning several |
 | `note left of A: text`, `note right of A: text` | A note beside a participant |
 | `alt condition` ... `else other` ... `end` | Choices. `opt condition` ... `end` is something that may not happen, `loop condition` ... `end` something that repeats. Blocks can nest. |
+| `par first` ... `and second` ... `end` | Things that happen at the same time. `critical action` ... `option other` ... `end` and `break condition` ... `end` work too. |
+| `autonumber` | Numbers the messages after it. `autonumber 10` starts at 10; `autonumber off` stops. |
 | `title Text` | A title above the diagram |
 | `state diagram` as the first line, or any use of `[*]` | A state diagram |
 | `[*] -> Draft`, `Approved -> [*]` | The start dot and the end dot |
@@ -48,7 +50,7 @@ One statement per line. Names can contain spaces, and capital letters don't matt
 | `state "Waiting for approval" as Waiting` | A long state name with a short alias |
 | `direction top-to-bottom` | State diagrams run left to right unless you say otherwise |
 
-Type `\n` in any label to start a new line; long labels also wrap by themselves. `->>` and `-->>` work as well as `->` and `-->`, so text written for other text-to-diagram tools mostly works. Mistakes are listed with their line numbers, and the last diagram without mistakes stays on screen while you fix them.
+Type `\n` in any label to start a new line; long labels also wrap by themselves. `->>` and `-->>` work as well as `->` and `-->`, so text written for other text-to-diagram tools mostly works. Mermaid's `sequenceDiagram` and `stateDiagram-v2` headers, a front-matter title, PlantUML's `@startuml` and `@enduml`, and Markdown code fences are read without a word. Lines that only style a diagram, such as `activate`, `deactivate`, `rect` and `box`, are skipped and listed, and the rest is drawn. Mistakes are listed with their line numbers, and the last diagram without mistakes stays on screen while you fix them.
 
 State diagrams are laid out in layers, by each state's longest distance from the start. Arrows that go back to an earlier state are drawn as curves, and every label gets its own space, so labels, states and arrows don't sit on top of each other.
 
@@ -57,7 +59,8 @@ State diagrams are laid out in layers, by each state's longest distance from the
 - Online: https://avinashba.com/apps/text-diagram/
 - Offline: download the repository (Code, then Download ZIP) and open `apps/text-diagram/index.html`.
 - The first time you open it, it shows the online order sample, so you can see how it works. Start over clears it. After that, it opens with the diagram you had last time, saved in this browser under `avinashba.text-diagram.v1`.
-- A sample or share link in the address always wins over saved work, and opening one doesn't replace your saved diagram until you edit.
+- A sample or share link in the address always wins over saved work, and opening one doesn't replace your saved diagram until you edit. While it shows, Back to my work brings your diagram back. Your first edit makes it your work; the diagram saved before is copied to `avinashba.text-diagram.v1.backup`, and Undo brings it back.
+- Undo takes back Start over, loading a sample or an example, and Back to my work. Inside the text box, Ctrl+Z is the browser's own undo, as usual.
 - Link straight to a sample with `#sample=<id>`, for example `index.html#sample=online-order`. The ids are in [`src/samples.js`](src/samples.js).
 - Copy link makes a link with the diagram text inside it: `#t=` followed by the text in base64url, or `#z=` for longer text, compressed with the browser's built-in `CompressionStream`. Browsers without it make uncompressed links.
 

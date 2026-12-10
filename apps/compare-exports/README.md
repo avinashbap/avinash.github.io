@@ -7,6 +7,7 @@ Load an export from the old system (Before) and the same export from the new sys
 - **A summary**: rows in each file, rows matched, rows only in Before, rows only in After, changed and unchanged rows, and duplicate keys.
 - **Changes per column**, so you can see at a glance which columns changed most.
 - **Every difference**, with each changed cell shown as old value, an arrow, then new value. Filter by kind (changed, only in Before, only in After, key problems), by column, or by key, and export the differences as CSV.
+- **A summary to copy** into a sign-off or cutover report: file names, row counts, the totals, changes per column, the key, the rules switched on and the date. It pastes as tables into Word, Outlook, Confluence, Jira or Teams, and into columns in Excel.
 
 It's built for reconciliation: proving that the new system holds the same data as the old one, and explaining every difference before the old system is switched off.
 
@@ -29,7 +30,8 @@ You don't have to take that on trust:
 | Pairing columns | Columns are paired by name, ignoring case, spaces and punctuation, so `Customer ID` pairs with `customer_id`. You can change any pairing or leave a column out. |
 | Pairing rows | Rows are paired by a key: the column, or columns, that identify each row. The tool suggests a key that's unique in both files. Repeated or blank keys are reported as key problems, never paired by guesswork. |
 | Comparing | By default every character counts. Rules can trim spaces, ignore case, compare numbers as numbers (`1.0` equals `1`, and optionally `1,234.50` equals `1234.5`), treat empty and missing values as equal, and compare dates written in different formats. Changes that a rule would hide are tagged as formatting, so real changes stand out. |
-| Results | Counts, changes per column, a paged table of differences, and a CSV export of the differences. 100,000 rows of 20 columns compare in a few seconds. |
+| Results | Counts, changes per column, a paged table of differences, a CSV export of the differences, and Copy summary. 100,000 rows of 20 columns compare in a few seconds. |
+| Safety | Each side has a Clear button. Clear, Start over, a sample or a file that replaces a side can be undone while the tab is open. Your own file in one side clears the example from the other. Warnings about a row have a Go to row button. An Excel workbook gets a message asking for CSV or a paste. |
 
 ## Use it
 
