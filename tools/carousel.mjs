@@ -43,9 +43,12 @@ function build(file) {
   slides.push(closingSlide(data));
 
   const total = slides.length;
-  const html = page(
-    data.title || slug,
-    slides.map((s, i) => frame(s, i + 1, total, i === total - 1)).join("\n"),
+  const html = resolveImages(
+    page(
+      data.title || slug,
+      slides.map((s, i) => frame(s, i + 1, total, i === total - 1)).join("\n"),
+    ),
+    dirname(file),
   );
 
   const outDir = join(root, "_carousels", "out");
@@ -177,6 +180,37 @@ function page(title, slides) {
   .slide--cover .slide__body { --lh: 104px; }
   .cover__sub { font-size: 44px; color: var(--muted); }
   .cover__sub p { margin: 0; }
+  /* Models: pictures, tables and trees sit on white so the ruled lines don't show through. */
+  .slide__body img {
+    display: block; width: 100%; height: auto; max-height: 680px; object-fit: contain;
+    background: var(--card); border: 2px solid var(--line); border-radius: 16px;
+    padding: 6px; margin: 0 0 calc(var(--lh) * 0.4);
+  }
+  .slide__body table {
+    width: 100%; border-collapse: collapse; background: var(--card);
+    font-family: var(--sans); font-size: 30px; line-height: 1.3;
+    margin: 0 0 calc(var(--lh) * 0.5);
+  }
+  .slide__body th, .slide__body td {
+    text-align: left; vertical-align: top; padding: 16px 14px;
+    border-bottom: 2px solid var(--line);
+  }
+  .slide__body th { border-bottom: 3px solid var(--ink); font-weight: 700; }
+  .slide__body td strong, .tree strong { background: none; }
+  .tree, .tree ul { list-style: none; margin: 0; padding: 0; }
+  .slide__body ul.tree { padding-left: 0; margin: 0 0 calc(var(--lh) * 0.4); }
+  .tree ul { margin-left: 34px; padding-left: 30px; border-left: 4px solid var(--rule); }
+  .tree li { margin: 0; padding: 0 0 12px; }
+  .tree li::marker { content: none; }
+  .node {
+    display: inline-block; font-family: var(--sans); font-size: 30px; line-height: 1.25;
+    padding: 12px 20px; border-radius: 12px; background: var(--card);
+    border: 3px solid var(--link); color: var(--ink);
+  }
+  .node b { display: block; font-size: 21px; letter-spacing: 0.02em; color: var(--muted); font-weight: 700; }
+  .node--outcome { background: var(--tag); }
+  .node--solution { border-color: var(--muted); border-width: 2px; }
+  .node--test { border: 2px dashed var(--heading-rule); background: #FDF1F0; }
   .closing__url { font-family: var(--sans); color: var(--link); }
   .closing__question { font-style: italic; }
   .card__foot {
@@ -217,6 +251,17 @@ function readSiteSettings() {
   const url = (config.match(/^url:\s*"?([^"\n]+)"?/m) || [])[1] || "";
   const author = (config.match(/^author:\s*\n\s+name:\s*(.+)$/m) || [])[1] || "";
   return { host: url.replace(/^https?:\/\//, "").replace(/\/$/, ""), author: author.trim() };
+}
+
+// Pictures: "/assets/..." is read from the site folder, anything else from the
+// folder the carousel's .md file is in. The slide HTML is built in a temp folder,
+// so relative paths would otherwise break.
+function resolveImages(html, mdDir) {
+  return html.replace(/<img([^>]*?) src="([^"]+)"/g, (all, pre, src) => {
+    if (/^(https?:|file:|data:)/.test(src)) return all;
+    const path = src.startsWith("/") ? join(root, src) : resolve(mdDir, src);
+    return `<img${pre} src="${pathToFileURL(path).href}"`;
+  });
 }
 
 function escapeHtml(s) {
