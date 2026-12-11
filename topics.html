@@ -8,7 +8,7 @@ permalink: /topics/
 {% if topics.size > 0 %}
 {% for topic in topics %}
 <section class="topic" id="{{ topic[0] | slugify }}">
-  <h2 class="topic__title"><span class="theme__icon">{% include topic-icon.html topic=topic[0] size=24 %}</span>{{ topic[0] }}</h2>
+  <h2 class="topic__title"><span class="theme__icon">{% assign topic_name = topic[0] %}{% include topic-icon.html topic=topic_name size=24 %}</span>{{ topic[0] }}</h2>
   <ul class="post-list">
     {% for post in topic[1] %}
     <li>
