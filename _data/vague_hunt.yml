@@ -1,0 +1,20 @@
+# "Spot the vague words" on the home page (_includes/vague-hunt.html).
+# Put each vague word or phrase in [brackets]. "better" is a testable version,
+# shown once every vague word in the round is found. Keep it general: no real
+# products, companies or projects.
+- text: The checkout page should load [fast] and be [easy to use].
+  better: The order confirmation appears within 2 seconds, and a first-time customer can pay without help.
+- text: Customers are notified [as soon as possible] when an order ships.
+  better: Customers get an email within 15 minutes of the order's status changing to Shipped.
+- text: The system should handle a [large number of] orders without slowing down [too much].
+  better: With 5,000 orders an hour, every page still responds within 3 seconds.
+- text: Search results should be [relevant] and appear [instantly].
+  better: Results that match every word come first, and they appear within 1 second for up to 10,000 products.
+- text: The report should be [user-friendly] and show the [important] numbers.
+  better: The report shows sales, returns and margin for the chosen week, and opens without any settings to change.
+- text: Passwords are stored [securely] and can be reset in a [reasonable time].
+  better: Passwords are stored hashed, never in plain text, and a reset link arrives within 5 minutes and works for 30 minutes.
+- text: The form should be [simple] and work on [most devices].
+  better: The form has at most 6 fields and works on the current and previous versions of Chrome, Safari, Edge and Firefox, on phones and computers.
+- text: Managers can [quickly] approve requests [where appropriate].
+  better: Managers can approve a request under $1,000 in one click from the request list; larger ones need a second approver.

@@ -105,6 +105,8 @@ Teams often discover during an incident that the tools or access they planned to
 | How do we stop it? | A tested pause and action limits |
 | Who does what when it goes wrong? | A rehearsed runbook |
 
+{% include quiz.html question="Which version of the story gives the agent limits, not just a goal?" a="The agent closes duplicate support tickets." b="The agent closes duplicate support tickets and posts a summary for the team." c="The agent closes duplicate tickets created in the last 30 days, never closes one a customer has replied to, and stops after 50 for a person to review." answer="c" why="It says what the agent must never do and when to stop: the first two questions on the checklist." %}
+
 ## The bigger point
 
 Most incident root causes are requirements that were never written down: limits nobody stated, and assumptions nobody tested. AI agents just find those gaps faster, because they're persistent and inventive in exactly the places we didn't think to look.

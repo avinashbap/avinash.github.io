@@ -71,6 +71,8 @@ A decision table is one of the oldest tools in business analysis, standardized t
 
 Rows with a clear outcome stay as rules. AI only helps in the rows where people currently weigh several factors and use judgment. Filling in the table with the business usually takes an hour, and it often shrinks the AI feature to the part that actually needs it. For a head start, there's a [free decision table template](/templates/decision-table/) with a worked example.
 
+{% include quiz.html question="Orders that are 2 or more days late and under $500 always go with the default carrier. Where does AI help in that row?" a="AI recommends a carrier for each order." b="Nowhere: the outcome is already clear, so it stays a rule." c="AI picks the carrier and reports afterwards." answer="b" why="Rows with a clear outcome stay as rules. AI helps only where people weigh several factors and use judgment." %}
+
 Then decide how much the AI should do in those rows. A simple ladder helps:
 
 1. **Inform**: surface the facts the person needs, in the screen they already use

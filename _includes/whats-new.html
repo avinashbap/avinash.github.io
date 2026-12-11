@@ -1,0 +1,48 @@
+{%- comment -%}
+  "What's new": the latest article, then up to four items from
+  _data/whats_new.yml. Each item carries data-new (its date), so
+  assets/js/site.js marks what's new since the visitor's last visit, and
+  "coming" items carry data-until, so they hide on their day.
+{%- endcomment -%}
+{%- assign latest = site.posts.first -%}
+<section class="whats-new" aria-labelledby="whats-new-title">
+  <h2 class="section-title" id="whats-new-title">What's new</h2>
+  <ol class="whats-new__list">
+    {%- for item in site.data.whats_new %}{% if item.kind == "coming" %}
+    <li class="whats-new__item whats-new__item--coming" data-until="{{ item.date }}">
+      <span class="whats-new__icon">{% include tool-icon.html id="book" size=22 %}</span>
+      <span class="whats-new__body">
+        <span class="whats-new__kicker">Coming {{ item.date | date: "%-d %b" }}</span>
+        <span class="whats-new__title">{{ item.title }}</span>
+        <span class="whats-new__text">{{ item.text }}</span>
+      </span>
+    </li>
+    {%- endif %}{% endfor %}
+    {%- if latest %}
+    <li class="whats-new__item">
+      <span class="whats-new__icon">{% include tool-icon.html id="book" size=22 %}</span>
+      <span class="whats-new__body">
+        <span class="whats-new__kicker">New article, {{ latest.date | date: "%-d %b" }}</span>
+        <a class="whats-new__title" href="{{ latest.url | relative_url }}" data-new="{{ latest.date | date: '%Y-%m-%d' }}">{{ latest.title | smartify }}</a>
+        <span class="whats-new__text">{{ latest.description | strip_html | truncatewords: 20 }}</span>
+      </span>
+    </li>
+    {%- endif %}
+    {%- assign shown = 0 %}
+    {%- for item in site.data.whats_new %}{% if item.kind != "coming" and shown < 4 %}{% assign shown = shown | plus: 1 %}
+    <li class="whats-new__item">
+      {%- assign item_icon = item.icon | default: "check" %}
+      <span class="whats-new__icon">{% include tool-icon.html id=item_icon size=22 %}</span>
+      <span class="whats-new__body">
+        <span class="whats-new__kicker">{% if item.kind == "tool" %}Tools{% else %}Site{% endif %}, {{ item.date | date: "%-d %b" }}</span>
+        {%- if item.url %}
+        <a class="whats-new__title" href="{{ item.url | relative_url }}" data-new="{{ item.date }}">{{ item.title }}</a>
+        {%- else %}
+        <span class="whats-new__title" data-new="{{ item.date }}">{{ item.title }}</span>
+        {%- endif %}
+        <span class="whats-new__text">{{ item.text }}</span>
+      </span>
+    </li>
+    {%- endif %}{% endfor %}
+  </ol>
+</section>

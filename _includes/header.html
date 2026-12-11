@@ -8,7 +8,7 @@
     <a href="{{ '/templates/' | relative_url }}"{% if page.url contains '/templates/' %} aria-current="page"{% endif %}>Templates</a>
     <a href="{{ '/tools/' | relative_url }}"{% if page.url == '/tools/' %} aria-current="page"{% endif %}>Tools</a>
     <a href="{{ '/about/' | relative_url }}"{% if page.url == '/about/' %} aria-current="page"{% endif %}>About</a>
-    <a class="site-nav__search" href="{{ '/search/' | relative_url }}" aria-label="Search"{% if page.url == '/search/' %} aria-current="page"{% endif %}><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" width="20" height="20"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M15.5 15.5 21 21" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></a>
+    <a class="site-nav__search" href="{{ '/search/' | relative_url }}" aria-label="Search (press /)" data-search-script="{{ '/assets/js/search.js' | relative_url }}?v={{ site.time | date: '%s' }}" data-search-index="{{ '/search.json' | relative_url }}?v={{ site.time | date: '%s' }}"{% if page.url == '/search/' %} aria-current="page"{% endif %}><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" width="20" height="20"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M15.5 15.5 21 21" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></a>
     <a class="site-nav__cta" href="{{ site.linkedin }}">Follow on LinkedIn</a>
     {%- comment -%} Light, Dark or Auto (follows the device). Shown by assets/js/theme.js; without JavaScript the device setting applies. {%- endcomment %}
     <div class="theme-toggle" id="theme-toggle" role="group" aria-label="Theme" hidden>

@@ -6,24 +6,11 @@
 // Every word you type must match the start of a word in an entry, so
 // "refine" finds "refinement". Matches in the title count most, then tags,
 // then the description, then the article text.
+//
+// The same matching also serves the quick search in the header (assets/js/
+// site.js), which loads the list from /search.json: window.AvinashSearch.
 (function () {
   "use strict";
-
-  var data = document.getElementById("search-data");
-  var input = document.getElementById("search-input");
-  var form = input && input.form;
-  var status = document.getElementById("search-status");
-  var list = document.getElementById("search-results");
-  var ideas = document.getElementById("search-ideas");
-  if (!data || !input || !status || !list) return;
-
-  var entries = [];
-  try {
-    entries = JSON.parse(data.textContent).filter(Boolean).map(prepare);
-  } catch (e) {
-    status.textContent = "Search isn't available right now. Try the topics page instead.";
-    return;
-  }
 
   var STOP = ["a", "an", "and", "are", "as", "at", "be", "by", "do", "for", "from", "how", "i", "in", "is", "it", "my", "of", "on", "or", "the", "to", "what", "when", "why", "with", "you", "your"];
   var MAX = 30;
@@ -111,6 +98,8 @@
     return { ts: ts, results: results, partial: partial };
   }
 
+  var entries = [];
+
   function rank(ts, needAll) {
     return entries
       .map(function (e, i) { return { e: e, s: score(e, ts, needAll), i: i }; })
@@ -160,6 +149,29 @@
       pos = m[1];
     });
     if (pos < text.length) el.appendChild(document.createTextNode(text.slice(pos)));
+  }
+
+  // Loads a list once; later calls keep the first one
+  function use(list) {
+    if (!entries.length) entries = (list || []).filter(Boolean).map(prepare);
+    return entries.length;
+  }
+
+  window.AvinashSearch = { use: use, search: search, snippet: snippet, highlight: highlight };
+
+  var data = document.getElementById("search-data");
+  var input = document.getElementById("search-input");
+  var form = input && input.form;
+  var status = document.getElementById("search-status");
+  var list = document.getElementById("search-results");
+  var ideas = document.getElementById("search-ideas");
+  if (!data || !input || !status || !list) return;
+
+  try {
+    use(JSON.parse(data.textContent));
+  } catch (e) {
+    status.textContent = "Search isn't available right now. Try the topics page instead.";
+    return;
   }
 
   function show(query) {

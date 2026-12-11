@@ -1,0 +1,31 @@
+{%- comment -%}
+  "Spot the vague words": a short game on the home page. Each round is a
+  requirement from _data/vague_hunt.yml; tap the words a tester couldn't
+  check, then see a testable version. Runs in assets/js/play.js. Without
+  JavaScript it shows the first round with the vague words marked.
+{%- endcomment -%}
+{%- assign rounds = site.data.vague_hunt -%}
+<section class="play" id="play" aria-labelledby="play-title" data-hunt>
+  <div class="play__head">
+    {% include mascot.html size=72 mood="think" %}
+    <div>
+      <h2 class="play__title" id="play-title">Spot the vague words</h2>
+      <p class="play__lede">Requirements fail on words nobody can test. Tap the ones a tester couldn't check. {{ rounds.size }} short rounds.</p>
+    </div>
+  </div>
+  <div class="play__board">
+    <p class="play__progress" data-hunt-progress>Round 1 of {{ rounds.size }}</p>
+    <p class="play__sentence" data-hunt-sentence>{{ rounds.first.text | replace: "[", "<mark>" | replace: "]", "</mark>" }}</p>
+    <p class="play__status" data-hunt-status role="status" aria-live="polite"></p>
+    <div class="play__better" data-hunt-better hidden>
+      <p class="play__better-label">Testable</p>
+      <p class="play__better-text" data-hunt-better-text></p>
+    </div>
+    <div class="play__actions">
+      <button type="button" class="play__button" data-hunt-next hidden>Next round</button>
+      <a class="play__link" href="{{ '/apps/story-checker/' | relative_url }}">Check your own stories in Story Checker <span aria-hidden="true">&rarr;</span></a>
+    </div>
+  </div>
+  <script type="application/json" data-hunt-rounds>{{ rounds | jsonify }}</script>
+</section>
+<script src="{{ '/assets/js/play.js' | relative_url }}?v={{ site.time | date: '%s' }}" defer></script>

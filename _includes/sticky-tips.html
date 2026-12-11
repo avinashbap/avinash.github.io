@@ -1,0 +1,16 @@
+{%- comment -%}
+  Sticky with a speech bubble of tips from _data/tips.yml. Without
+  JavaScript the first tip shows. assets/js/site.js turns the tips every few
+  seconds (not with reduced motion), and clicking Sticky or "Next tip" shows
+  the next one.
+{%- endcomment -%}
+{%- assign tips = site.data.tips -%}
+<aside class="sticky-tips" aria-label="A tip from Sticky">
+  <button type="button" class="sticky-tips__buddy" data-tip-next aria-label="Next tip">{% include mascot.html size=112 %}</button>
+  <div class="sticky-tips__bubble">
+    <p class="sticky-tips__name">Sticky's tip</p>
+    <p class="sticky-tips__text" data-tip-text aria-live="polite">{{ tips.first }}</p>
+    <button type="button" class="sticky-tips__next" data-tip-next hidden>Next tip <span aria-hidden="true">&rarr;</span></button>
+  </div>
+  <script type="application/json" data-tips>{{ tips | jsonify }}</script>
+</aside>

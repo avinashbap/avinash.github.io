@@ -43,25 +43,6 @@ noindex: true
 </noscript>
 
 <script type="application/json" id="search-data">
-[
-{%- for post in site.posts %}
-{"type":"Article","title":{{ post.title | smartify | jsonify }},"url":{{ post.url | relative_url | jsonify }},"description":{{ post.description | default: post.excerpt | strip_html | strip_newlines | jsonify }},"tags":{{ post.tags | jsonify }},"text":{{ post.content | strip_html | strip_newlines | truncatewords: 150, "" | jsonify }}},
-{%- endfor %}
-{%- for term in site.glossary %}
-{"type":"Glossary","title":{{ term.title | jsonify }},"url":{{ term.url | relative_url | jsonify }},"description":{{ term.description | jsonify }},"tags":[],"text":{{ term.content | strip_html | strip_newlines | truncatewords: 80, "" | jsonify }}},
-{%- endfor %}
-{%- for tool in site.data.tools %}
-{"type":"Tool","title":{{ tool.name | jsonify }},"url":{{ tool.demo | relative_url | jsonify }},"description":{{ tool.tagline | append: " " | append: tool.summary | jsonify }},"tags":{{ tool.kicker | split: " · " | jsonify }},"text":{{ tool.covers | jsonify }}},
-{%- endfor %}
-{%- for p in site.pages %}
-  {%- if p.title and p.description and p.sitemap != false and p.url != page.url %}
-    {%- unless p.url contains "." %}
-      {%- if p.url contains "/templates/" and p.url != "/templates/" %}{% assign kind = "Template" %}{% else %}{% assign kind = "Page" %}{% endif %}
-{"type":{{ kind | jsonify }},"title":{{ p.title | jsonify }},"url":{{ p.url | relative_url | jsonify }},"description":{{ p.description | strip_newlines | jsonify }},"tags":[],"text":""},
-    {%- endunless %}
-  {%- endif %}
-{%- endfor %}
-null
-]
+{% include search-entries.json %}
 </script>
 <script src="{{ '/assets/js/search.js' | relative_url }}?v={{ site.time | date: '%s' }}" defer></script>

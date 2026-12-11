@@ -1,0 +1,19 @@
+{%- comment -%}
+  "Pick up where you left off", for returning visitors: the article they were
+  part-way through (or the next unread one), the tools they used last and
+  their My workspace project. Everything comes from this browser's own
+  storage, read by assets/js/continue.js; nothing is sent anywhere. Hidden
+  until there's something to show, so first-time visitors never see it.
+{%- endcomment -%}
+<section class="continue" id="continue" aria-labelledby="continue-title" hidden>
+  <h2 class="continue__title" id="continue-title">Welcome back. Pick up where you left off</h2>
+  <ul class="continue__list" id="continue-list"></ul>
+  <div hidden id="continue-icons"><span data-icon="book">{% include tool-icon.html id="book" size=22 %}</span><span data-icon="plan">{% include tool-icon.html id="plan" size=22 %}</span></div>
+  <script type="application/json" id="continue-data">
+  {"posts":[{%- for post in site.posts %}{"url":{{ post.url | relative_url | jsonify }},"title":{{ post.title | smartify | jsonify }}}{% unless forloop.last %},{% endunless %}{% endfor %}],
+   "tools":[{%- for tool in site.data.tools %}{"id":{{ tool.id | jsonify }},"name":{{ tool.name | jsonify }},"url":{{ tool.demo | relative_url | jsonify }}}{% unless forloop.last %},{% endunless %}{% endfor %}],
+   "workspace":{{ '/apps/workspace/' | relative_url | jsonify }}}
+  </script>
+</section>
+<script src="{{ '/apps/shared/icons.js' | relative_url }}" defer></script>
+<script src="{{ '/assets/js/continue.js' | relative_url }}?v={{ site.time | date: '%s' }}" defer></script>

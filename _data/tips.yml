@@ -1,0 +1,12 @@
+# Short tips Sticky (the cartoon sticky note on the home page) says in turn.
+# Keep each under about 90 characters, general, and about BA or product work.
+- Swap "fast" for a number someone can measure, like "within 2 seconds".
+- Every rule needs a scenario on each side of it, and one right on the line.
+- Ask "what happens if this goes wrong?" before you write the happy path.
+- A story waiting for a decision is not waiting for an analyst.
+- If nobody can say who uses a report, ask if anyone still needs it.
+- Write what the system must never do, not only what it should do.
+- One action per When. Two actions means two scenarios.
+- A decision table finds the gaps a paragraph hides.
+- Retiring a feature is the cheapest feature you'll ever ship.
+- Watch someone do the job. They'll skip the step they do every day.

@@ -33,6 +33,63 @@
     }
   }
 
+  // How far through the article: a thin bar at the top of the screen, and
+  // "avinashba.progress.v1" ({ address: { p: 0-100, at } }, the 20 most
+  // recent) for "Continue reading" on the home page.
+  if (article) trackProgress(article);
+
+  function trackProgress(el) {
+    var PKEY = "avinashba.progress.v1";
+    var prose = el.querySelector(".prose") || el;
+    var bar = document.createElement("div");
+    bar.className = "read-progress";
+    bar.setAttribute("aria-hidden", "true");
+    document.body.appendChild(bar);
+    var best = 0;
+    var queued = false;
+    var saveTimer = 0;
+
+    function measure() {
+      queued = false;
+      var r = prose.getBoundingClientRect();
+      var total = r.height - window.innerHeight * 0.6;
+      var p = total > 0 ? (window.innerHeight * 0.4 - r.top) / total : 1;
+      p = Math.max(0, Math.min(1, p));
+      bar.style.transform = "scaleX(" + p.toFixed(4) + ")";
+      var pct = Math.round(p * 100);
+      if (pct > best + 2 || (pct >= 90 && best < 90)) {
+        best = pct;
+        window.clearTimeout(saveTimer);
+        saveTimer = window.setTimeout(save, 400);
+      }
+    }
+
+    function save() {
+      var url = el.getAttribute("data-read-url");
+      if (!url) return;
+      try {
+        var all = JSON.parse(localStorage.getItem(PKEY) || "{}");
+        if (!all || typeof all !== "object" || Array.isArray(all)) all = {};
+        var old = all[url] && typeof all[url].p === "number" ? all[url].p : 0;
+        // A reader who finished keeps "finished" if they come back to skim
+        all[url] = { p: old >= 90 && best < 90 ? old : best, at: Date.now() };
+        var keys = Object.keys(all).sort(function (a, b) { return (all[b].at || 0) - (all[a].at || 0); });
+        keys.slice(20).forEach(function (k) { delete all[k]; });
+        localStorage.setItem(PKEY, JSON.stringify(all));
+      } catch (e) { /* storage off: no "Continue reading" */ }
+    }
+
+    function queue() {
+      if (queued) return;
+      queued = true;
+      window.requestAnimationFrame(measure);
+    }
+
+    window.addEventListener("scroll", queue, { passive: true });
+    window.addEventListener("resize", queue);
+    measure();
+  }
+
   var cards = document.querySelectorAll("[data-read-card]");
   if (!cards.length) return;
   var note = document.getElementById("reading-note");

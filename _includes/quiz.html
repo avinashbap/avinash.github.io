@@ -1,0 +1,35 @@
+{%- comment -%}
+  A one-question check inside an article. Readers pick an answer and see why;
+  Sticky reacts. Without JavaScript the options show as a list and the answer
+  sits behind "Show the answer".
+
+    {% include quiz.html
+       question="Which of these can a tester check?"
+       a="The page loads fast." b="The page loads within 2 seconds." c="The page feels quick."
+       answer="b"
+       why="Only the second gives a number someone can measure." %}
+
+  a to d    the options (two to four; plain text, one line each)
+  answer    the letter of the right one
+  why       one or two sentences, shown after any pick
+{%- endcomment -%}
+{%- assign quiz_letters = "a,b,c,d" | split: "," -%}
+<figure class="quiz" data-quiz data-answer="{{ include.answer }}">
+  <div class="quiz__head">
+    {%- include mascot.html size=52 mood="think" -%}
+    <p class="quiz__kicker">Quick check</p>
+  </div>
+  <p class="quiz__question">{{ include.question }}</p>
+  <ol class="quiz__options" type="a">
+    {%- for letter in quiz_letters %}{% assign option = include[letter] %}{% if option %}
+    <li><button type="button" class="quiz__option" data-letter="{{ letter }}" disabled>{{ option }}</button></li>
+    {%- endif %}{% endfor %}
+  </ol>
+  <p class="quiz__result" role="status" aria-live="polite"></p>
+  <details class="quiz__answer">
+    <summary>Show the answer</summary>
+    <p>{% for letter in quiz_letters %}{% if letter == include.answer %}{{ include[letter] }}{% endif %}{% endfor %} {{ include.why }}</p>
+  </details>
+  <p class="quiz__why" hidden>{{ include.why }}</p>
+</figure>
+<script src="{{ '/assets/js/play.js' | relative_url }}?v={{ site.time | date: '%s' }}" defer></script>

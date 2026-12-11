@@ -13,6 +13,10 @@ layout: default
   </div>
 </section>
 
+{% include sticky-tips.html %}
+
+{% include continue.html %}
+
 {%- comment -%} Three ways in: the latest article, a first tool, the glossary {%- endcomment %}
 {%- assign latest = site.posts.first %}
 {%- assign start_tool = site.data.tools | where: "id", "notes-to-stories" | first %}
@@ -52,6 +56,8 @@ layout: default
     </li>
   </ul>
 </nav>
+
+{% include whats-new.html %}
 
 <p class="intro">
   I lead business analysis for ERP and e-commerce modernization, and I spent the
@@ -103,13 +109,15 @@ layout: default
   <p class="home-tools__all"><a href="{{ '/tools/' | relative_url }}">See all {{ site.data.tools.size }} free tools</a></p>
 </section>
 
+{% include vague-hunt.html %}
+
 <section aria-labelledby="writing">
   <h2 class="section-title" id="writing">Writing</h2>
   {% if site.posts.size > 0 %}
   <ul class="post-list">
     {% for post in site.posts %}
     <li>
-      <a class="post-list__title" href="{{ post.url | relative_url }}">{{ post.title | smartify }}</a>
+      <a class="post-list__title" href="{{ post.url | relative_url }}" data-new="{{ post.date | date: '%Y-%m-%d' }}">{{ post.title | smartify }}</a>
       <p class="meta">
         {%- if post.tags.first %}<span class="meta__topic">{% include topic-icon.html topic=post.tags.first size=16 %}{{ post.tags.first }}</span> {% endif %}
         <time datetime="{{ post.date | date_to_xmlschema }}">{{ post.date | date: "%-d %B %Y" }}</time>,

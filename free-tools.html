@@ -94,7 +94,7 @@ permalink: /tools/
     <img class="tool-card__shot" src="{{ tool.image | relative_url }}" alt="{{ tool.image_alt | strip_newlines | escape }}" width="1200" height="900"{% unless first_card %} loading="lazy"{% endunless %}>
     <div class="tool-card__body">
       <p class="tool-card__kicker">{{ tool.kicker }}</p>
-      <h2 id="{{ tool.id }}-name"><a href="{{ tool.demo | relative_url }}"><span class="tool-card__icon">{% include tool-icon.html id=tool.id size=28 %}</span>{{ tool.name }}</a></h2>
+      <h2 id="{{ tool.id }}-name"><a href="{{ tool.demo | relative_url }}"{% if tool.updated %} data-new="{{ tool.updated | date: '%Y-%m-%d' }}" data-new-label="Updated"{% endif %}><span class="tool-card__icon">{% include tool-icon.html id=tool.id size=28 %}</span>{{ tool.name }}</a></h2>
       <p class="tool-card__tagline">{{ tool.tagline }}</p>
       <p>{{ tool.summary | escape }}</p>
       <p class="tool-card__covers">{{ tool.covers | escape }}</p>

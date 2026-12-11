@@ -1,0 +1,38 @@
+{%- comment -%}
+  Sticky, the site's cartoon sticky note. Inline SVG, so it costs no request,
+  and its colours follow the light and dark themes. Animations are CSS only
+  (assets/css/main.css, "Sticky"), and they stop when the device asks for
+  reduced motion.
+
+    {% include mascot.html %}                  120 px, waving
+    {% include mascot.html size=64 mood="think" %}
+
+  size   width and height in px (default 120)
+  mood   wave (default), think or happy: the starting pose. assets/js/site.js
+         and assets/js/play.js switch it with the classes mascot--happy,
+         mascot--think and mascot--wave.
+{%- endcomment -%}
+{%- assign mascot_size = include.size | default: 120 -%}
+<svg class="mascot mascot--{{ include.mood | default: 'wave' }}" viewBox="0 0 120 120" width="{{ mascot_size }}" height="{{ mascot_size }}" aria-hidden="true" focusable="false">
+  <ellipse class="mascot__shadow" cx="60" cy="112" rx="30" ry="5"/>
+  <g class="mascot__body">
+    <path class="mascot__arm mascot__arm--left" d="M24 66 C14 68 10 76 12 84"/>
+    <g class="mascot__arm-wave">
+      <path class="mascot__arm" d="M96 62 C106 56 110 46 108 36"/>
+      <g transform="translate(103 18) rotate(20)"><rect class="mascot__pencil" x="0" y="0" width="7" height="22" rx="1.5"/><path class="mascot__pencil-tip" d="M0 22 L3.5 30 L7 22 Z"/></g>
+    </g>
+    <path class="mascot__note" d="M26 22 H86 a6 6 0 0 1 6 6 V78 L74 96 H32 a6 6 0 0 1 -6 -6 V28 a6 6 0 0 1 6 -6 Z"/>
+    <path class="mascot__fold" d="M92 78 H78 a4 4 0 0 0 -4 4 V96 Z"/>
+    <path class="mascot__line" d="M36 34 H62"/>
+    <g class="mascot__eyes">
+      <ellipse class="mascot__eye" cx="46" cy="54" rx="4.2" ry="5.4"/>
+      <ellipse class="mascot__eye" cx="72" cy="54" rx="4.2" ry="5.4"/>
+      <circle class="mascot__glint" cx="47.4" cy="52" r="1.4"/>
+      <circle class="mascot__glint" cx="73.4" cy="52" r="1.4"/>
+    </g>
+    <circle class="mascot__cheek" cx="38" cy="66" r="4"/>
+    <circle class="mascot__cheek" cx="80" cy="66" r="4"/>
+    <path class="mascot__mouth" d="M51 66 Q59 75 67 66"/>
+    <path class="mascot__leg" d="M46 96 V106 M66 96 V106"/>
+  </g>
+</svg>

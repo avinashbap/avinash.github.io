@@ -1,0 +1,20 @@
+{%- comment -%}
+  Little's Law with the reader's own numbers: stories waiting, new stories a
+  week and sign-offs a week give today's average wait and the queue in four
+  weeks. Runs in assets/js/play.js; without JavaScript the worked example in
+  the article still says it.
+{%- endcomment -%}
+<figure class="mini-tool" data-wait-calc>
+  <div class="mini-tool__head">
+    <span class="mini-tool__icon">{% include tool-icon.html id="backlog-wait" size=24 %}</span>
+    <p class="mini-tool__title">Try it with your numbers</p>
+  </div>
+  <div class="mini-tool__fields">
+    <label>Stories waiting today<input type="number" inputmode="numeric" min="0" max="9999" value="30" data-wait="waiting"></label>
+    <label>New stories a week<input type="number" inputmode="numeric" min="0" max="999" value="10" data-wait="in"></label>
+    <label>Signed off a week<input type="number" inputmode="numeric" min="0" max="999" value="10" data-wait="out"></label>
+  </div>
+  <div class="mini-tool__out mini-tool__out--wait" data-wait-out role="status" aria-live="polite"></div>
+  <p class="mini-tool__note">An average, not a promise for any one story. For a fuller picture, use the <a href="{{ '/apps/backlog-wait/' | relative_url }}">Backlog Wait Calculator</a>.</p>
+</figure>
+<script src="{{ '/assets/js/play.js' | relative_url }}?v={{ site.time | date: '%s' }}" defer></script>

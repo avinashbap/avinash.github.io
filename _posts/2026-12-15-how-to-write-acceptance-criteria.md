@@ -113,6 +113,8 @@ Being specific about the message matters. "An error is shown" passes even if the
 
 If nobody can give you the number, you've found a question for refinement, which is exactly what criteria are supposed to do.
 
+{% include mini-checker.html %}
+
 ## A quick checklist
 
 Before a story goes to refinement, check its criteria against these:

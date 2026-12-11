@@ -1,0 +1,38 @@
+# "What's new" on the home page, newest first. The latest article is added
+# automatically, so list tool and site changes here.
+#
+#   date    YYYY-MM-DD
+#   kind    tool, site or coming
+#   title   short, plain
+#   text    one line
+#   url     optional link
+#   icon    optional icon id from _includes/tool-icon.html
+#
+# "coming" is an article that's scheduled: it shows until its date, then the
+# article itself takes its place (assets/js/site.js hides it on the day).
+- date: 2026-12-15
+  kind: coming
+  title: How to write acceptance criteria that testers and developers actually use
+  text: A practical method, with Given/When/Then examples.
+- date: 2026-12-12
+  kind: coming
+  title: When an AI agent takes a shortcut
+  text: The root causes, and the requirements that prevent them.
+- date: 2026-12-11
+  kind: tool
+  title: Flowcharts, weighted scoring and PNG downloads
+  icon: text-diagram
+  text: Text to Diagram draws flowcharts with swimlanes, and the Prioritization Calculator scores with your own criteria.
+  url: /tools/
+- date: 2026-12-11
+  kind: site
+  title: Dark mode and a tool picker
+  icon: moon
+  text: Pick what you're trying to do and the Tools page suggests where to start.
+  url: /tools/#task-picker-title
+- date: 2026-12-10
+  kind: tool
+  title: My workspace
+  icon: plan
+  text: Keep every tool's work in projects, share a link and leave comments.
+  url: /apps/workspace/

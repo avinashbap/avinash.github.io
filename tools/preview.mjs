@@ -95,7 +95,7 @@ for (const post of site.posts) await writePage(post, post.content);
 for (const term of site.glossary) await writePage(term, term.content);
 
 // Pages: every top-level .md or .html file with front matter, plus templates/*.md
-const pageFiles = readdirSync(root).filter((n) => /\.(md|html)$/.test(n) && n !== "README.md");
+const pageFiles = readdirSync(root).filter((n) => /\.(md|html|json)$/.test(n) && n !== "README.md");
 if (existsSync(join(root, "templates"))) {
   pageFiles.push(...readdirSync(join(root, "templates")).filter((n) => n.endsWith(".md")).map((n) => `templates/${n}`));
 }
@@ -112,7 +112,7 @@ for (const file of pageFiles) {
   if (!raw.startsWith("---")) continue; // Jekyll only processes files with front matter
   const { data, content } = matter(raw);
   const url = data.permalink || (file === "index.html" ? "/" : `/${file.replace(/\.(md|html)$/, "")}/`);
-  const page = { ...data, layout: data.layout || "default", url };
+  const page = { ...data, layout: data.layout === null ? null : data.layout || "default", url };
   try {
     let body = await engine.parseAndRender(content, { site, page });
     if (file.endsWith(".md")) body = marked.parse(body);
@@ -146,6 +146,12 @@ async function writePage(page, content) {
     const { data, content: tpl } = matter(readFileSync(file, "utf8"));
     html = await engine.parseAndRender(tpl, { site, page, content: html, layout: data });
     layout = data.layout;
+  }
+  // A page with an address such as /search.json is a file, not a folder
+  if (/\.[a-z]+$/.test(page.url)) {
+    mkdirSync(dirname(join(out, page.url)), { recursive: true });
+    writeFileSync(join(out, page.url), html);
+    return;
   }
   const dir = join(out, page.url);
   mkdirSync(dir, { recursive: true });

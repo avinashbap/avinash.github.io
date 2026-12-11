@@ -52,6 +52,8 @@ Another analyst gets stories to review faster, but sign-off doesn't speed up, so
 
 Try it with your own numbers: count the stories waiting for review today, and divide the number signed off in the last four weeks by four. It's an average, not a promise for any one story, but it's usually enough to change the conversation with stakeholders.
 
+{% include wait-calc.html %}
+
 ## Three changes that help
 
 ### 1. Give every story one visible path

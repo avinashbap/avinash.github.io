@@ -1,0 +1,27 @@
+{%- comment -%}
+  A small Story Checker inside an article: edit the example, press Check, see
+  the verdict and the first findings. Uses the Story Checker's own rules
+  (apps/story-checker/src), so it gives the same answer as the full tool.
+  Nothing is uploaded. Runs in assets/js/play.js.
+{%- endcomment -%}
+<figure class="mini-tool" data-mini-checker>
+  <div class="mini-tool__head">
+    <span class="mini-tool__icon">{% include tool-icon.html id="story-checker" size=24 %}</span>
+    <p class="mini-tool__title">Try it: check these criteria</p>
+  </div>
+  <label class="mini-tool__label" for="mini-checker-text">Edit the story and its criteria, then press Check.</label>
+  <textarea class="mini-tool__text" id="mini-checker-text" rows="6" spellcheck="false">As a customer, I want to check out quickly so that I don't give up on my cart.
+Acceptance criteria:
+- Checkout should be fast.
+- Given a saved card, when I place the order, then I see the order confirmation.</textarea>
+  <div class="mini-tool__actions">
+    <button type="button" class="mini-tool__button" data-mini-run disabled>Check</button>
+    <a class="mini-tool__more" href="{{ '/apps/story-checker/' | relative_url }}">Open the full Story Checker <span aria-hidden="true">&rarr;</span></a>
+  </div>
+  <div class="mini-tool__out" data-mini-out role="status" aria-live="polite"></div>
+  <noscript><p class="mini-tool__note">This check needs JavaScript. The <a href="{{ '/apps/story-checker/' | relative_url }}">Story Checker</a> does the same.</p></noscript>
+</figure>
+<script src="{{ '/apps/story-checker/src/rules.js' | relative_url }}" defer></script>
+<script src="{{ '/apps/story-checker/src/parse.js' | relative_url }}" defer></script>
+<script src="{{ '/apps/story-checker/src/check.js' | relative_url }}" defer></script>
+<script src="{{ '/assets/js/play.js' | relative_url }}?v={{ site.time | date: '%s' }}" defer></script>
