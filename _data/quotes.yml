@@ -1,0 +1,134 @@
+# "Worth remembering" on the home page (_includes/quote-card.html).
+# Every quote was copied word for word from the page in url and checked
+# against that page on 11 Dec 2026. Add only quotes you've read on the
+# person's own page; keep them short and about BA or product work.
+#
+#   text, name, role, source (page title), url, year, topic
+
+- text: "Outcomes require humility, and knowledge of the craft of product, especially product discovery, where we are working to quickly discover a solution that can generate the necessary outcome."
+  name: Marty Cagan
+  role: "Founder, SVPG"
+  source: "Predictability vs Outcomes"
+  url: https://www.svpg.com/predictability-vs-outcomes/
+  year: 2026
+  topic: product
+
+- text: "Whenever we put a solution in our delivery backlog, we are making a bet. Discovery helps us reduce the risk of that bet."
+  name: Teresa Torres
+  role: "Author of Continuous Discovery Habits"
+  source: "Opportunity Solution Trees: Visualize Your Discovery to Stay Aligned and Drive Outcomes"
+  url: https://www.producttalk.org/opportunity-solution-trees/
+  year: 2023
+  topic: discovery
+
+- text: "A story’s behaviour is simply its acceptance criteria: if the system fulfils all the acceptance criteria, it’s behaving correctly; if it doesn’t, it isn’t."
+  name: Dan North
+  role: "Originator of behaviour-driven development"
+  source: "Introducing BDD"
+  url: https://dannorth.net/blog/introducing-bdd/
+  year: 2006
+  topic: requirements
+
+- text: "No matter how much discussion or how much documentation we produce, we can’t be as certain as we need to be about what is to be done."
+  name: Ron Jeffries
+  role: "Co-author of Extreme Programming Installed"
+  source: "Essential XP: Card, Conversation, Confirmation"
+  url: https://ronjeffries.com/xprog/articles/expcardconversationconfirmation/
+  year: 2001
+  topic: requirements
+
+- text: "Replacements seem easy to specify, but often it's hard to figure out the details of existing behavior."
+  name: Martin Fowler
+  role: "Author, martinfowler.com"
+  source: "Strangler Fig"
+  url: https://martinfowler.com/bliki/StranglerFigApplication.html
+  year: 2024
+  topic: modernization
+
+- text: "Building is the easy part of the product development process. Figuring out what to build and how we are going to build it is the hard part."
+  name: Melissa Perri
+  role: "Author of Escaping the Build Trap"
+  source: "The Build Trap"
+  url: https://melissaperri.com/blog/2014/08/05/the-build-trap
+  year: 2014
+  topic: product
+
+- text: "Knowing when to use AI turns out to be a form of wisdom, not just technical knowledge."
+  name: Ethan Mollick
+  role: "Professor at the Wharton School"
+  source: "15 Times to use AI, and 5 Not to"
+  url: https://www.oneusefulthing.org/p/15-times-to-use-ai-and-5-not-to
+  year: 2024
+  topic: ai
+
+- text: "A substantial backlog is not necessarily a complete backlog. And a complete-looking backlog is not necessarily a good one."
+  name: Mike Cohn
+  role: "Founder, Mountain Goat Software"
+  source: "AI Can Write Backlog Items. It Can’t Create Shared Understanding"
+  url: https://www.mountaingoatsoftware.com/agile/ai-can-write-backlog-items-it-cant-create-shared-understanding
+  year: 2026
+  topic: ai
+
+- text: "Once you have the right examples any tool works, and if you don’t have the right examples then no tool will save you."
+  name: Gojko Adzic
+  role: "Author of Specification by Example"
+  source: "Specification by Example, 10 years later"
+  url: https://gojko.net/2020/03/17/sbe-10-years.html
+  year: 2020
+  topic: requirements
+
+- text: "I would say that for AI it boils down to amplifying the bad habits, and creating leverage for the good habits."
+  name: John Cutler
+  role: "Author of The Beautiful Mess"
+  source: "TBM 445: The Feature Factory: A 10-Year Retrospective"
+  url: https://cutlefish.substack.com/p/tbm-445-the-feature-factory-a-10
+  year: 2026
+  topic: ai
+
+- text: "Teams accumulate code faster than they accumulate trust. That gap — code without trust — is where projects fail."
+  name: Kent Beck
+  role: "Creator of Extreme Programming"
+  source: "Trust Is the Binding Constraint"
+  url: https://newsletter.kentbeck.com/p/trust-is-the-binding-constraint
+  year: 2026
+  topic: flow
+
+- text: "Because highly agentic coding accelerates the writing of software to a given product specification, deciding what to build is the new bottleneck, especially in early-stage projects."
+  name: Andrew Ng
+  role: "The Batch, DeepLearning.AI"
+  source: "How to Get Through the Product Management Bottleneck"
+  url: https://www.deeplearning.ai/the-batch/how-to-get-through-the-product-management-bottleneck/
+  year: 2025
+  topic: ai
+
+- text: "Product discovery still involves building, but it is a very different type of building, known as build to learn."
+  name: Marty Cagan
+  role: "Founder, SVPG"
+  source: "AI and the Future of the Product Role"
+  url: https://www.svpg.com/ai-and-the-future-of-the-product-role/
+  year: 2026
+  topic: discovery
+
+- text: "Decision-making research tells us when we compare and contrast our options, we make better decisions."
+  name: Teresa Torres
+  role: "Author of Continuous Discovery Habits"
+  source: "Opportunity Solution Trees: Visualize Your Discovery to Stay Aligned and Drive Outcomes"
+  url: https://www.producttalk.org/opportunity-solution-trees/
+  year: 2023
+  topic: decisions
+
+- text: "To embark on a modernization activity, we need to be crystal clear about our desired outcomes."
+  name: Martin Fowler
+  role: "Author, martinfowler.com"
+  source: "Strangler Fig"
+  url: https://martinfowler.com/bliki/StranglerFigApplication.html
+  year: 2024
+  topic: modernization
+
+- text: "Every problem is a nested solution to a higher-order problem."
+  name: John Cutler
+  role: "Author of The Beautiful Mess"
+  source: "TBM 445: The Feature Factory: A 10-Year Retrospective"
+  url: https://cutlefish.substack.com/p/tbm-445-the-feature-factory-a-10
+  year: 2026
+  topic: discovery

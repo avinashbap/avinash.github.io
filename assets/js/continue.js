@@ -124,5 +124,21 @@
     item("plan", "My workspace", name + ": " + used.length + (used.length === 1 ? " tool" : " tools") + " with work", data.workspace);
   }
 
+  // 4. The BA path (/ba-path/), once started
+  var path = read("avinashba.path.v1", null);
+  var pathUrl = data.path || "/ba-path/";
+  if (path && typeof path.pct === "number" && path.next) {
+    var pbar = document.createElement("span");
+    pbar.className = "continue__bar";
+    pbar.setAttribute("role", "img");
+    pbar.setAttribute("aria-label", path.pct + "% of the BA path done");
+    var pfill = document.createElement("span");
+    pfill.style.width = path.pct + "%";
+    pbar.appendChild(pfill);
+    item("plan", "Your BA path, " + path.pct + "% done. Next:", path.next.title, pathUrl, pbar);
+    var go = document.querySelector("[data-path-go]");
+    if (go) go.textContent = "Continue the path (" + path.pct + "%)";
+  }
+
   if (list.children.length) panel.hidden = false;
 })();

@@ -93,8 +93,47 @@
     start();
   });
 
+  // --- 3b. Quotes (_includes/quote-card.html): a random one, then the next
+  Array.prototype.forEach.call(document.querySelectorAll("[data-quotes]"), function (box) {
+    var list = [];
+    try { list = JSON.parse(box.querySelector("[data-quote-list]").textContent) || []; } catch (e) { list = []; }
+    if (!list.length) return;
+    var text = box.querySelector("[data-quote-text]");
+    var name = box.querySelector("[data-quote-name]");
+    var role = box.querySelector("[data-quote-role]");
+    var link = box.querySelector("[data-quote-link]");
+    var button = box.querySelector("[data-quote-next]");
+    // A shuffled order, so every quote shows once before any repeats
+    var order = list.map(function (_, i) { return i; });
+    for (var i = order.length - 1; i > 0; i--) {
+      var j = Math.floor(Math.random() * (i + 1));
+      var t = order[i]; order[i] = order[j]; order[j] = t;
+    }
+    var at = 0;
+    function put(q, animate) {
+      text.textContent = q.text;
+      text.setAttribute("cite", q.url);
+      name.textContent = q.name;
+      role.textContent = q.role || "";
+      link.textContent = q.source + (q.year ? ", " + q.year : "");
+      link.href = q.url;
+      if (animate && !still) {
+        box.classList.remove("is-new");
+        void box.offsetWidth;
+        box.classList.add("is-new");
+      }
+    }
+    put(list[order[0]], false);
+    if (list.length < 2 || !button) return;
+    button.hidden = false;
+    button.addEventListener("click", function () {
+      at = (at + 1) % order.length;
+      put(list[order[at]], true);
+    });
+  });
+
   // --- 4. Fade up on scroll ------------------------------------------------
-  var REVEAL = ".entry-tile, .home-tool, .post-list > li, .tool-card, .before-after, .next-step__item, .reading-card, .whats-new__item, .flow-strip, .play, .quiz, .mini-tool, .continue__item, .task-list, .tool-stage__title";
+  var REVEAL = ".quote-card, .entry-tile, .home-tool, .post-list > li, .tool-card, .before-after, .next-step__item, .reading-card, .whats-new__item, .flow-strip, .play, .quiz, .mini-tool, .continue__item, .task-list, .tool-stage__title";
   if (!still && "IntersectionObserver" in window) {
     var fold = window.innerHeight;
     var seen = new IntersectionObserver(function (entries) {

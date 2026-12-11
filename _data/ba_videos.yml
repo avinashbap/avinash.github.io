@@ -1,0 +1,105 @@
+# "Videos worth watching" on /ba-interview-prep/. Each title and channel was
+# copied from YouTube's own oEmbed answer for the link, on 11 Dec 2026, to be
+# sure the video exists. Check again (or swap) if one disappears.
+#
+#   title, channel   exactly as YouTube gives them
+#   url              the watch link
+#   topic            role, interview, elicitation, stories, modelling,
+#                    stakeholders, agile, data or ai
+#   why              one plain sentence, ours
+
+- title: "What is a Business Analyst and what do they do?"
+  channel: "Jeremy Aschenbrenner (The BA Guide)"
+  url: https://www.youtube.com/watch?v=8z8uKPEwRdo
+  topic: role
+  why: "A short, plain description of the BA job that helps you answer the opening question in most interviews."
+
+- title: "Business Analysis Explained in Under 10 Minutes"
+  channel: "David McLachlan"
+  url: https://www.youtube.com/watch?v=STVRW9UzS48
+  topic: role
+  why: "Gives a quick overview of what business analysis covers, so you can connect the terms you will hear in interviews."
+
+- title: "[Top 80] Business Analyst Interview Questions and Answers"
+  channel: "ThePrefectBA"
+  url: https://www.youtube.com/watch?v=YxNMzdYoXR0
+  topic: interview
+  why: "A long question bank, best worked through a section at a time."
+
+- title: "Business Analysis Job Interview Advice by Adaptive US and IIBA"
+  channel: "International Institute of Business Analysis (IIBA)"
+  url: https://www.youtube.com/watch?v=8iHpDAYVHuE
+  topic: interview
+  why: "A webinar from IIBA, a professional body for business analysts, on what hiring managers look for."
+
+- title: "Requirement Gathering Techniques For A Business Analyst"
+  channel: "Stefano - The Agile Business Analyst"
+  url: https://www.youtube.com/watch?v=8EBWxW5Cn1g
+  topic: elicitation
+  why: "Walks through the common ways to gather requirements, which interviewers often ask you to name and compare."
+
+- title: "How To Elicit Requirements"
+  channel: "International Institute of Business Analysis (IIBA)"
+  url: https://www.youtube.com/watch?v=rCPNygPxEa0
+  topic: elicitation
+  why: "A longer session on running elicitation well, for when you want more depth than a list of techniques."
+
+- title: "User Stories Explained: What They Are, How to Write Them, and Why They Work"
+  channel: "Mountain Goat Software: Agile & Scrum Mastery"
+  url: https://www.youtube.com/watch?v=6q5-cVeNjCE
+  topic: stories
+  why: "Mike Cohn, author of User Stories Applied, explains how to write user stories and why teams use them."
+
+- title: "User Stories and Acceptance Criteria EXAMPLE (Agile Story Tutorial)"
+  channel: "The Business Analysis Doctor - IIBA Certification"
+  url: https://www.youtube.com/watch?v=q26147zlcMU
+  topic: stories
+  why: "Shows a worked example of a story with acceptance criteria, which is a common take-home or whiteboard task."
+
+- title: "The Only BPMN Tutorial You Will Ever Need To Watch (For Beginners)"
+  channel: "Stefano - The Agile Business Analyst"
+  url: https://www.youtube.com/watch?v=Eutdbh03W5k
+  topic: modelling
+  why: "Covers the core BPMN symbols so you can read and draw a basic process map."
+
+- title: "UML use case diagrams: Everything you need to know"
+  channel: "Lucid Software"
+  url: https://www.youtube.com/watch?v=4emxjxonNRI
+  topic: modelling
+  why: "Explains actors, use cases and relationships, the parts of a use case diagram you may be asked to sketch."
+
+- title: "The Basics of Stakeholder Management"
+  channel: "PMC Lounge"
+  url: https://www.youtube.com/watch?v=fDLZvEtjrrQ
+  topic: stakeholders
+  why: "Introduces how to identify and manage stakeholders, which comes up in most behavioural BA questions."
+
+- title: "A Brief Overview of the Scrum Framework"
+  channel: "Scrum.org"
+  url: https://www.youtube.com/watch?v=gy1c4_YixCo
+  topic: agile
+  why: "A short summary of the Scrum roles, events and artifacts, from Scrum.org."
+
+- title: "What is Agile? | Atlassian Answered"
+  channel: "Atlassian"
+  url: https://www.youtube.com/watch?v=4Ugsu2n2cLE
+  topic: agile
+  why: "Explains agile in simple terms, so you can describe how BA work fits into agile teams."
+
+- title: "Beginner's Video: Basic SQL Skills for Functional Business Analysts"
+  channel: "Business Analysis Guide"
+  url: https://www.youtube.com/watch?v=3zuh2Eu9Fa4
+  topic: data
+  why: "Teaches the basic SQL a non-technical BA needs to check data and answer simple questions on their own."
+
+- title: "Learn SQL Beginner to Advanced in Under 4 Hours"
+  channel: "Alex The Analyst"
+  url: https://www.youtube.com/watch?v=OT1RErkfLNQ
+  topic: data
+  why: "A free, structured SQL course for when you want to go past the basics and practise queries."
+
+- title: "AI in Business for Business Analysts: It’s Not Just About Tools"
+  channel: "Dr. Raj Ramesh"
+  url: https://www.youtube.com/watch?v=Wt4WU3Il8Jo
+  topic: ai
+  why: "Looks at how AI changes BA work beyond tool lists, which helps if an interviewer asks about AI."

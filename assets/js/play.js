@@ -163,6 +163,8 @@
       next.textContent = "Play again";
       next.hidden = false;
       round = rounds.length;
+      // For the BA path's "Play" step (assets/js/path.js)
+      try { localStorage.setItem("avinashba.play.v1", JSON.stringify({ hunt: true, at: Date.now() })); } catch (e) { /* storage off */ }
     }
 
     next.addEventListener("click", function () {

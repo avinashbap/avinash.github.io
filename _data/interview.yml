@@ -1,0 +1,446 @@
+# Interview prep for new business analysts (/ba-interview-prep/).
+#
+# path       the learning path, in order. links: [text, url] pairs on this site.
+# categories the question groups, in the order they show.
+# questions  each one: id (stable, used to remember "I can answer this"),
+#            cat, q, testing (what the interviewer listens for), how (how to
+#            shape the answer), example (a short model answer, general: no
+#            real companies or projects), links (optional [text, url]).
+#
+# Keep everything general and true for most BA roles.
+
+path:
+  - id: role
+    title: "Understand the role"
+    text: >-
+      A business analyst helps an organisation change for the better: finding
+      the real need, shaping a solution with the people involved, and making
+      sure it delivers value. IIBA's six core concepts are a useful frame:
+      change, need, solution, stakeholder, value and context.
+    do: "Explain in two sentences what a BA does, in your own words, to a friend outside IT."
+    links:
+      - [Start here, /start-here/]
+      - [Glossary, /glossary/]
+  - id: techniques
+    title: "Learn the core techniques"
+    text: >-
+      Elicitation (interviews, workshops, observation, document analysis),
+      process models, user stories with acceptance criteria, decision tables
+      and simple prioritisation. You don't need all of them on day one, but
+      you should be able to show each.
+    do: "Interview a friend about a task they do every week and write down the steps and the exceptions."
+    links:
+      - [User story, /glossary/user-story/]
+      - [Acceptance criteria, /glossary/acceptance-criteria/]
+      - [Decision table, /glossary/decision-table/]
+  - id: agile
+    title: "Know how agile teams work"
+    text: >-
+      Most BA roles sit in Scrum or Kanban teams. Know what refinement is,
+      what "ready" means for a story, how a sprint runs and how a backlog is
+      ordered, and where the BA adds value in each.
+    do: "Write a Definition of Ready for an imaginary team and explain each line."
+    links:
+      - [Backlog refinement, /glossary/backlog-refinement/]
+      - [Definition of Ready, /glossary/definition-of-ready/]
+  - id: data
+    title: "Get comfortable with data"
+    text: >-
+      Many BA interviews include a data question. Basic SQL (SELECT, WHERE,
+      JOIN, GROUP BY), spreadsheet skills and reading a simple data model go
+      a long way, along with comparing two exports to find what changed.
+    do: "Take any public spreadsheet and answer three questions about it with filters and a pivot table."
+    links:
+      - [Compare Two Exports, /apps/compare-exports/]
+      - [Gap analysis, /glossary/gap-analysis/]
+  - id: portfolio
+    title: "Show your work"
+    text: >-
+      A small portfolio beats a list of skills. Pick one everyday problem and
+      produce a stakeholder map, three user stories with acceptance criteria,
+      a process diagram and a short prioritised backlog. Bring it to the
+      interview and talk through your choices.
+    do: "Build the four pieces with the free tools on this site, then download them as PNG or Markdown."
+    links:
+      - [Stakeholder Map, /apps/stakeholder-map/]
+      - [Story Checker, /apps/story-checker/]
+      - [Text to Diagram, /apps/text-diagram/]
+      - [Prioritization Calculator, /apps/prioritization/]
+
+categories:
+  - id: role
+    label: "The role"
+  - id: requirements
+    label: "Requirements"
+  - id: stories
+    label: "Stories and criteria"
+  - id: agile
+    label: "Agile"
+  - id: people
+    label: "Stakeholders"
+  - id: process
+    label: "Process and data"
+  - id: scenario
+    label: "Scenarios"
+  - id: ai
+    label: "AI and the BA"
+
+questions:
+  # --- The role -------------------------------------------------------------
+  - id: what-ba-does
+    cat: role
+    q: "What does a business analyst do?"
+    testing: "Whether you see the role as finding and solving the right problem, not just writing documents."
+    how: "Start with the purpose, then the activities, then the outcome. Keep it to under a minute."
+    example: >-
+      A BA helps a team change something for the better. I find out what
+      problem people actually have, work with them on what would solve it,
+      write it down so it can be built and tested, and check afterwards
+      that it made the difference we expected.
+  - id: why-ba
+    cat: role
+    q: "Why do you want to be a business analyst?"
+    testing: "Real motivation, and whether your past experience points this way."
+    how: "Link one or two moments from your past work where you did BA-like things to what you enjoy about them."
+    example: >-
+      In my last role I kept ending up as the person who explained what the
+      customers needed to the people building it. I enjoyed untangling the
+      problem more than anything else, so I want to do it properly, with the
+      techniques to back it up.
+  - id: ba-vs-po
+    cat: role
+    q: "How is a business analyst different from a product owner or project manager?"
+    testing: "That you understand who decides what, and where the BA fits."
+    how: "One line each on what they own, then how they work together. Avoid saying one is more important."
+    example: >-
+      The product owner decides what gets built and in what order. The
+      project manager owns time, cost and delivery. The BA makes sure what's
+      asked for is understood, clear and testable, and helps the product
+      owner make good decisions. On some teams one person does two of these.
+  - id: good-ba
+    cat: role
+    q: "What makes a good business analyst?"
+    testing: "Self-awareness, and whether you value listening and clarity."
+    how: "Pick three qualities and back each with a short example of you doing it."
+    example: >-
+      Curiosity, so you ask "why" until you reach the real need. Clear
+      writing, so developers and testers don't have to guess. And calm with
+      disagreement, because most good requirements come out of a
+      disagreement handled well.
+
+  # --- Requirements ---------------------------------------------------------
+  - id: elicit
+    cat: requirements
+    q: "How do you gather requirements?"
+    testing: "That you know several techniques and choose between them."
+    how: "Name three or four techniques and say when you'd use each. Mention checking back with people."
+    example: >-
+      It depends on the people and the problem. Interviews for depth with
+      one person, workshops when several groups need to agree, observation
+      when people do a task so often they forget the steps, and existing
+      documents or data to check what really happens. Then I play it back to
+      make sure I understood.
+    links:
+      - [Interview Question Builder, /apps/interview-questions/]
+  - id: functional
+    cat: requirements
+    q: "What's the difference between functional and non-functional requirements?"
+    testing: "Basic vocabulary, and that you'd make non-functional ones measurable."
+    how: "Define both with one example each, then say how you'd make the non-functional one testable."
+    example: >-
+      Functional requirements say what the system does, like "a customer can
+      cancel an order before it ships". Non-functional ones say how well it
+      does it, like speed, security or availability. "Fast" isn't enough: I'd
+      write "the order list loads within 2 seconds for 10,000 orders".
+  - id: unclear
+    cat: requirements
+    q: "What do you do when a stakeholder can't explain what they want?"
+    testing: "Patience and practical techniques beyond \"ask again\"."
+    how: "Move from words to examples. Show something concrete and let them react."
+    example: >-
+      I stop asking for requirements and ask about their work instead: what
+      happened last time this went wrong, what they do today, what a good day
+      looks like. Then I sketch something rough. People find it much easier
+      to react to a sketch than to describe a system from nothing.
+  - id: changing
+    cat: requirements
+    q: "How do you handle requirements that keep changing?"
+    testing: "That you see change as normal but managed, not as a failure."
+    how: "Accept change, then explain how you keep it visible and decided by the right person."
+    example: >-
+      Some change is healthy: we learn as we go. I keep the impact visible,
+      what it affects, what it costs and what moves out, and let the product
+      owner decide. What I avoid is quiet change that nobody agreed to.
+  - id: traceability
+    cat: requirements
+    q: "How do you make sure nothing gets missed between requirements and testing?"
+    testing: "Awareness of traceability and review."
+    how: "Mention linking requirements to tests, and reviewing with testers early."
+    example: >-
+      I link each requirement to the stories that deliver it and the tests
+      that check it, so a gap shows up as an empty cell. And I bring a tester
+      into refinement, because they spot missing cases faster than anyone.
+    links:
+      - [Traceability matrix, /glossary/requirements-traceability-matrix/]
+
+  # --- Stories and criteria -----------------------------------------------------
+  - id: good-story
+    cat: stories
+    q: "What makes a good user story?"
+    testing: "Knowledge of the format and of INVEST, and that the story is about value."
+    how: "Give the format, then a few qualities (INVEST), then a quick example."
+    example: >-
+      It names who it's for, what they want to do and why: "As a returning
+      customer, I want to reorder a past order, so that I can restock
+      quickly." It should be small, valuable on its own and testable, which
+      is what the INVEST checklist is for.
+    links:
+      - [User story, /glossary/user-story/]
+      - [Story Checker, /apps/story-checker/]
+  - id: write-ac
+    cat: stories
+    q: "How do you write acceptance criteria?"
+    testing: "That your criteria are testable and cover more than the happy path."
+    how: "Mention Given/When/Then or rules, edges and unhappy paths, and numbers instead of vague words."
+    example: >-
+      I start with the rules, then write a scenario for each side of each
+      rule, including what happens when something goes wrong. I use
+      Given/When/Then where it helps, and I replace words like "fast" or
+      "easy" with something a tester can check.
+    links:
+      - [Acceptance criteria, /glossary/acceptance-criteria/]
+      - [Acceptance Criteria Generator, /apps/acceptance-criteria-generator/]
+  - id: split
+    cat: stories
+    q: "A story is too big for one sprint. What do you do?"
+    testing: "Practical splitting patterns that keep each piece valuable."
+    how: "Name two or three ways to split and pick the one that still delivers something usable."
+    example: >-
+      I split it so each piece is still useful to someone: by workflow step,
+      by type of user, by business rule, or simple case first and exceptions
+      later. I avoid splitting by layer, like "database story" and "screen
+      story", because neither is useful alone.
+    links:
+      - [Story Splitter, /apps/story-splitter/]
+  - id: ready
+    cat: stories
+    q: "When is a story ready for development?"
+    testing: "Knowledge of a Definition of Ready and of not over-documenting."
+    how: "List what \"ready\" usually means and say it's agreed with the team."
+    example: >-
+      When the team understands it well enough to start without guessing: a
+      clear goal, testable acceptance criteria, known dependencies and a size
+      that fits a sprint. The team agrees the list, so it isn't one person's
+      opinion.
+    links:
+      - [Definition of Ready, /glossary/definition-of-ready/]
+  - id: story-vs-usecase
+    cat: stories
+    q: "What's the difference between a user story and a use case?"
+    testing: "That you know both and can choose."
+    how: "One line on each, then when you'd use which."
+    example: >-
+      A user story is a short placeholder for a conversation, refined with
+      criteria. A use case describes the full interaction, with the main
+      flow and alternatives, step by step. I'd use a use case for a complex
+      flow with many branches, and stories to plan and deliver it in pieces.
+
+  # --- Agile ---------------------------------------------------------------------
+  - id: ba-in-scrum
+    cat: agile
+    q: "Where does a BA fit in a Scrum team?"
+    testing: "That you know the events and add value without becoming a bottleneck."
+    how: "Walk through the sprint: refinement, planning, during the sprint, review."
+    example: >-
+      Mostly ahead of the sprint, getting stories ready in refinement with the
+      product owner. In planning I answer questions about the detail. During
+      the sprint I clear up questions fast, and in the review I check the
+      result against what the business needed.
+  - id: refinement
+    cat: agile
+    q: "What happens in backlog refinement?"
+    testing: "Practical understanding, not just a definition."
+    how: "Purpose, who attends, what comes out."
+    example: >-
+      The team looks at upcoming stories, asks questions, splits the big
+      ones, adds criteria and gives rough sizes. The point is that nothing
+      surprises anyone in sprint planning.
+    links:
+      - [Backlog refinement, /glossary/backlog-refinement/]
+  - id: prioritise
+    cat: agile
+    q: "How do you help prioritise a backlog?"
+    testing: "That you know a method or two and that the product owner decides."
+    how: "Name a method, say what information you bring, and who makes the call."
+    example: >-
+      I bring the facts: value, effort, risk and what depends on what. Methods
+      like MoSCoW or a simple value-versus-effort score help structure the
+      conversation, but the product owner makes the final call.
+    links:
+      - [Prioritization Calculator, /apps/prioritization/]
+  - id: waterfall-agile
+    cat: agile
+    q: "How does the BA role change between waterfall and agile?"
+    testing: "Flexibility, without dismissing either."
+    how: "Contrast the timing and the size of documentation."
+    example: >-
+      In waterfall most analysis happens up front and is signed off in one
+      document. In agile it happens continuously, just ahead of the work, in
+      smaller pieces. The skills are the same; the timing and the amount
+      written down change.
+
+  # --- Stakeholders (behavioural: use STAR) -------------------------------------
+  - id: conflict
+    cat: people
+    q: "Tell me about a time two stakeholders wanted different things."
+    testing: "How you handle conflict: facts, a shared goal, the right decision maker."
+    how: "Use STAR. Show that you found the goal both shared and got a decision from the right person."
+    example: >-
+      Situation: two teams wanted the same screen to work differently. Task:
+      get a decision before the sprint. Action: I put both options side by
+      side with what each cost and who it helped, and asked the product owner
+      to decide in one short meeting. Result: we chose one, and the other
+      team's need went into a later story.
+  - id: difficult
+    cat: people
+    q: "How do you work with a stakeholder who doesn't have time for you?"
+    testing: "Respect for their time and creative ways to get what you need."
+    how: "Show that you make it easy for them, not that you chase harder."
+    example: >-
+      I make each conversation short and specific: a draft to react to, three
+      questions, ten minutes. I also find who else knows the work, because
+      the busiest person is rarely the only one who can answer.
+  - id: said-no
+    cat: people
+    q: "Tell me about a time you had to say no to a stakeholder."
+    testing: "That you can push back politely with reasons and an alternative."
+    how: "Use STAR. Say no to the request, not the person, and offer another way."
+    example: >-
+      A manager asked to add a feature a week before release. I showed what it
+      would push out and the risk of adding it late, and offered to put it
+      first in the next release. They agreed once they saw the trade-off.
+  - id: mistake
+    cat: people
+    q: "Tell me about a mistake you made and what you learned."
+    testing: "Honesty and learning, not perfection."
+    how: "Pick a real but recoverable mistake. Spend most of the time on what you changed afterwards."
+    example: >-
+      I once wrote requirements from what a manager told me without watching
+      the people who do the work. A key step was missing. Since then I always
+      observe the task at least once before I write it down.
+  - id: map
+    cat: people
+    q: "How do you identify and manage stakeholders?"
+    testing: "That you think beyond the obvious people."
+    how: "Mention finding them, mapping influence and interest, and adjusting how you engage."
+    example: >-
+      I list everyone the change touches, including support teams and people
+      downstream, then map them by influence and interest. High-influence
+      people get involved in decisions; others get regular updates in the
+      form they prefer.
+    links:
+      - [Stakeholder Map, /apps/stakeholder-map/]
+
+  # --- Process and data -----------------------------------------------------------
+  - id: process-map
+    cat: process
+    q: "How would you document a business process?"
+    testing: "Modelling skills and that you capture exceptions."
+    how: "Name the notation, swimlanes, and the exceptions and handoffs."
+    example: >-
+      I'd draw it as a flow with swimlanes, one per role, so the handoffs are
+      visible. I'd start with the normal path, then add the exceptions and the
+      decisions, because that's where most problems live. BPMN if the team
+      uses it, a simple flowchart if not.
+    links:
+      - [Text to Diagram, /apps/text-diagram/]
+  - id: as-is
+    cat: process
+    q: "What's the difference between as-is and to-be analysis?"
+    testing: "Gap analysis thinking."
+    how: "Define both and explain the gap between them."
+    example: >-
+      As-is is how the work happens today; to-be is how it should work after
+      the change. The gap between them is the list of changes needed, in
+      process, system and people, and it becomes the basis of the
+      requirements.
+    links:
+      - [Gap analysis, /glossary/gap-analysis/]
+  - id: sql
+    cat: process
+    q: "How comfortable are you with SQL and data?"
+    testing: "Honesty, and that you can answer a business question with data."
+    how: "Be honest about your level, then give an example of a question you answered with data."
+    example: >-
+      I can write the queries I need to check a requirement or investigate a
+      problem: filtering, joining two tables, counting by group. For example,
+      I checked how many orders actually used a feature before we decided to
+      rebuild it.
+  - id: decision-table
+    cat: process
+    q: "When would you use a decision table?"
+    testing: "Knowledge of a precise technique for complex rules."
+    how: "Describe the situation, then the benefit."
+    example: >-
+      When an outcome depends on several conditions, like a discount that
+      depends on customer type, order size and season. A table shows every
+      combination, so the missing ones become obvious instead of being found
+      in testing.
+    links:
+      - [Decision table, /glossary/decision-table/]
+      - [Decision Table Builder, /apps/decision-table-builder/]
+
+  # --- Scenarios ----------------------------------------------------------------
+  - id: first-30
+    cat: scenario
+    q: "You join a new team next week. What do you do in your first 30 days?"
+    testing: "That you learn before you change things."
+    how: "Learn the people, the work, the system, then deliver something small."
+    example: >-
+      Week one, meet the people and understand the goals. Week two, watch the
+      work being done and read the backlog. Week three, pick up a small piece
+      of analysis and deliver it well. Week four, share what I've noticed and
+      suggest one improvement.
+  - id: vague-request
+    cat: scenario
+    q: "A manager says, \"We need a dashboard.\" What do you ask first?"
+    testing: "Whether you dig for the decision behind the request."
+    how: "Ask about the decision and the people, before any charts."
+    example: >-
+      What decision will the dashboard help you make, and how often? Who will
+      look at it? What do you do today without it? The answers often show
+      the real need is a simple alert or a weekly report, not a dashboard.
+  - id: late-change
+    cat: scenario
+    q: "Testing finds that a requirement was misunderstood two days before release. What do you do?"
+    testing: "Calm, facts first, and letting the right person decide."
+    how: "Find out the impact, present options, let the decision maker choose, then learn from it."
+    example: >-
+      First I'd understand the gap and who it affects. Then I'd lay out the
+      options, such as fix now, release with a workaround, or delay, with the
+      risk of each, and let the product owner decide. Afterwards I'd look at
+      how the misunderstanding happened so it doesn't repeat.
+
+  # --- AI and the BA --------------------------------------------------------------
+  - id: ai-ba
+    cat: ai
+    q: "How is AI changing the business analyst role?"
+    testing: "A balanced view, and that you've tried the tools."
+    how: "Say what AI speeds up, what still needs a person, and how you use it."
+    example: >-
+      AI speeds up drafting: summaries, first versions of stories, test
+      ideas. It doesn't know the business's unwritten rules or what people
+      will accept, so the judgment and the conversations stay with the BA. I
+      use it for first drafts and check everything it writes.
+  - id: ai-feature
+    cat: ai
+    q: "How would you write requirements for an AI feature?"
+    testing: "That you think about decisions, checking and failure, not just output."
+    how: "Start from the decision it supports, then how people check it and what happens when it's wrong."
+    example: >-
+      I'd start from the decision it helps someone make, and write criteria
+      for how they can check its suggestion, what it must never do, and what
+      happens when it's unsure or wrong. Then how we'll measure that people
+      actually use it.
+    links:
+      - [Human in the loop, /glossary/human-in-the-loop/]

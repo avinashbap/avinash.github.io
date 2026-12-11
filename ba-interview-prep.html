@@ -1,0 +1,166 @@
+---
+layout: page
+title: Business analyst interview prep
+description: Free interview prep for new and aspiring business analysts. A five-step learning path, 32 common BA interview questions with what the interviewer is listening for and model answers, a practice mode and videos worth watching.
+permalink: /ba-interview-prep/
+---
+{%- comment -%}
+  Content: _data/interview.yml (path, categories, questions) and
+  _data/ba_videos.yml (videos, each checked to exist). Practice mode and the
+  "I can answer this" ticks run in assets/js/interview.js and are kept in
+  this browser only (avinashba.interview.v1). Without JavaScript every
+  question still shows, with its answer behind "How to answer".
+{%- endcomment -%}
+{%- assign iv = site.data.interview -%}
+<div class="prep-hero">
+  {% include mascot.html size=96 %}
+  <p class="lede">
+    Moving into business analysis, or going for your first BA job? This page
+    is the preparation I'd give a new analyst on my team: what to learn, in
+    what order, and how to answer the {{ iv.questions.size }} questions that
+    come up most in BA interviews.
+  </p>
+</div>
+
+<p class="prep-callout">
+  {% include tool-icon.html id="plan" size=22 %}
+  Want a structured route, not just a list? <a href="{{ '/ba-path/' | relative_url }}">The BA path</a>
+  turns this page, the tools and the videos into eight missions with objectives, and keeps your progress.
+</p>
+
+<nav class="prep-jump" aria-label="On this page">
+  <a href="#path">Learning path</a>
+  <a href="#practice">Practice</a>
+  <a href="#questions">All questions</a>
+  <a href="#star">Answering with STAR</a>
+  {%- if site.data.ba_videos and site.data.ba_videos.size > 0 %}
+  <a href="#videos">Videos</a>
+  {%- endif %}
+</nav>
+
+<section class="prep-section" aria-labelledby="path">
+  <h2 id="path">Your learning path, in five steps</h2>
+  <ol class="prep-path">
+    {%- for step in iv.path %}
+    <li class="prep-path__step">
+      <span class="prep-path__num" aria-hidden="true">{{ forloop.index }}</span>
+      <div class="prep-path__body">
+        <h3 class="prep-path__title">{{ step.title }}</h3>
+        <p>{{ step.text }}</p>
+        <p class="prep-path__do"><strong>Try this:</strong> {{ step.do }}</p>
+        {%- if step.links %}
+        <ul class="prep-links">
+          {%- for link in step.links %}
+          <li><a href="{{ link[1] | relative_url }}">{{ link[0] }}</a></li>
+          {%- endfor %}
+        </ul>
+        {%- endif %}
+      </div>
+    </li>
+    {%- endfor %}
+  </ol>
+</section>
+
+<section class="prep-section prep-practice" id="practice" aria-labelledby="practice-title" data-practice hidden>
+  <h2 id="practice-title">Practice like it's the real thing</h2>
+  <p>Pick a topic, read the question, and answer out loud before you look. Two minutes is a good length for most answers.</p>
+  <div class="prep-practice__topics" role="group" aria-label="Topic">
+    <button type="button" class="prep-chip" data-topic="all" aria-pressed="true">All topics</button>
+    {%- for cat in iv.categories %}
+    <button type="button" class="prep-chip" data-topic="{{ cat.id }}" aria-pressed="false">{{ cat.label }}</button>
+    {%- endfor %}
+  </div>
+  <div class="prep-card" data-card>
+    <div class="prep-card__top">
+      <span class="prep-card__cat" data-card-cat></span>
+      <span class="prep-card__timer" data-timer aria-live="off">2:00</span>
+    </div>
+    <p class="prep-card__q" data-card-q></p>
+    <div class="prep-card__actions">
+      <button type="button" class="play__button" data-timer-start>Start 2-minute timer</button>
+      <button type="button" class="prep-card__ghost" data-reveal>Show how to answer</button>
+    </div>
+    <div class="prep-card__answer" data-card-answer hidden>
+      <p><strong>They're listening for:</strong> <span data-card-testing></span></p>
+      <p><strong>How to answer:</strong> <span data-card-how></span></p>
+      <p class="prep-card__example"><strong>A model answer:</strong> <span data-card-example></span></p>
+      <p class="prep-card__note">Use it to check your answer, not to memorise. Your own example always beats a perfect script.</p>
+    </div>
+    <div class="prep-card__foot">
+      <label class="prep-card__know"><input type="checkbox" data-know> I can answer this</label>
+      <button type="button" class="prep-card__next" data-next>Next question <span aria-hidden="true">&rarr;</span></button>
+    </div>
+  </div>
+  <p class="prep-practice__score" data-score role="status" aria-live="polite"></p>
+</section>
+
+<section class="prep-section" aria-labelledby="questions">
+  <h2 id="questions">All {{ iv.questions.size }} questions</h2>
+  <p>Grouped by topic. Open a question to see what the interviewer is listening for, how to shape your answer and a short model answer.</p>
+  {%- for cat in iv.categories %}
+  <h3 class="prep-cat" id="q-{{ cat.id }}">{{ cat.label }}</h3>
+  {%- for item in iv.questions %}{% if item.cat == cat.id %}
+  <details class="prep-q" id="{{ item.id }}" data-q="{{ item.id }}">
+    <summary><span class="prep-q__text">{{ item.q }}</span><span class="prep-q__tick" aria-hidden="true"></span></summary>
+    <div class="prep-q__body">
+      <p><strong>They're listening for:</strong> {{ item.testing }}</p>
+      <p><strong>How to answer:</strong> {{ item.how }}</p>
+      <p class="prep-q__example"><strong>A model answer:</strong> {{ item.example }}</p>
+      {%- if item.links %}
+      <ul class="prep-links">
+        {%- for link in item.links %}
+        <li><a href="{{ link[1] | relative_url }}">{{ link[0] }}</a></li>
+        {%- endfor %}
+      </ul>
+      {%- endif %}
+    </div>
+  </details>
+  {%- endif %}{% endfor %}
+  {%- endfor %}
+</section>
+
+<section class="prep-section" aria-labelledby="star">
+  <h2 id="star">Answering "Tell me about a time…" with STAR</h2>
+  <p>Behavioural questions ask for a real example. STAR keeps the answer short and complete:</p>
+  <ol class="prep-star">
+    <li><strong>Situation:</strong> where you were and what was going on, in one or two sentences.</li>
+    <li><strong>Task:</strong> what you had to achieve.</li>
+    <li><strong>Action:</strong> what <em>you</em> did. Most of your answer goes here.</li>
+    <li><strong>Result:</strong> what happened, with a number if you have one, and what you learned.</li>
+  </ol>
+  <p>Prepare five stories before any interview: a conflict, a mistake, a time you said no, a time you found the real problem, and a time you made something simpler. Most behavioural questions fit one of them. No BA experience yet? Use examples from any job where you worked out what people needed.</p>
+</section>
+
+{%- if site.data.ba_videos and site.data.ba_videos.size > 0 %}
+<section class="prep-section" aria-labelledby="videos">
+  <h2 id="videos">Videos worth watching</h2>
+  <p>A short list from people who explain BA work well. Links open on YouTube.</p>
+  <ul class="prep-videos">
+    {%- for v in site.data.ba_videos %}
+    <li class="prep-video">
+      <a class="prep-video__link" href="{{ v.url }}" rel="noopener">
+        <span class="prep-video__play" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M8 5.5v13l11-6.5z" fill="currentColor"/></svg></span>
+        <span class="prep-video__body">
+          <span class="prep-video__title">{{ v.title }}</span>
+          <span class="prep-video__channel">{{ v.channel }}</span>
+          <span class="prep-video__why">{{ v.why }}</span>
+        </span>
+      </a>
+    </li>
+    {%- endfor %}
+  </ul>
+</section>
+{%- endif %}
+
+<section class="prep-section prep-next" aria-labelledby="prep-next">
+  <h2 id="prep-next">Keep going</h2>
+  <ul class="prep-links prep-links--big">
+    <li><a href="{{ '/glossary/' | relative_url }}">Learn the terms in the glossary</a></li>
+    <li><a href="{{ '/tools/' | relative_url }}">Build a portfolio with the free tools</a></li>
+    <li><a href="{{ '/#play' | relative_url }}">Play "Spot the vague words"</a></li>
+    <li><a href="{{ '/start-here/' | relative_url }}">Read the articles, in order</a></li>
+  </ul>
+</section>
+
+<script type="application/json" id="interview-data">{"categories":{{ iv.categories | jsonify }},"questions":{{ iv.questions | jsonify }}}</script>
+<script src="{{ '/assets/js/interview.js' | relative_url }}?v={{ site.time | date: '%s' }}" defer></script>

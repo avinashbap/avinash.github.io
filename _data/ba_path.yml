@@ -1,0 +1,426 @@
+# The BA path (/ba-path/): a self-paced, objective-driven route into business
+# analysis that ties the site together. Rendered by ba-path.html, progress in
+# assets/js/path.js (this browser only: avinashba.path.v1, avinashba.charter.v1).
+#
+# missions   each has an objective (what you'll do), an outcome (what you'll
+#            be able to do after), rough hours and steps.
+#   steps    id     stable: progress is saved against it. Never reuse an id.
+#            kind   read     an article (post: its slug); hidden until it's published.
+#                            Ticks itself when the reader gets to the end.
+#                   learn    a page on this site (url)
+#                   watch    a video from _data/ba_videos.yml (video: the YouTube id)
+#                   do       a tool from _data/tools.yml (tool: its id), or a page (url)
+#                   practise interview questions (topic: a category in _data/interview.yml).
+#                            Ticks itself when every question there is marked "I can answer this".
+#                   play     the "Spot the vague words" game. Ticks itself when finished.
+#                   show     something to keep for a portfolio
+#            text   what to do, in one or two plain sentences
+#            optional: true   shown, but not counted in progress
+# experience ways to get real experience, ticked by the reader.
+# levels     how to grow, at your own pace.
+# charter    the fields of the reader's own BA charter.
+
+missions:
+  - id: role
+    title: "Understand the role"
+    icon: persona
+    hours: 2
+    objective: "Find out what business analysts actually do, and where they fit in a team."
+    outcome: "Explain the BA role in two sentences, and answer the opening interview questions."
+    steps:
+      - id: role-start
+        kind: learn
+        url: /start-here/
+        label: "Start here"
+        text: "Read the introduction and skim the themes to see what everyday BA work is about."
+      - id: role-video-1
+        kind: watch
+        video: 8z8uKPEwRdo
+        text: "A plain description of the BA job."
+      - id: role-video-2
+        kind: watch
+        video: STVRW9UzS48
+        text: "What business analysis covers, in under ten minutes."
+      - id: role-glossary
+        kind: learn
+        url: /glossary/
+        label: "The glossary"
+        text: "Pick five terms you couldn't explain yet and read them."
+      - id: role-practise
+        kind: practise
+        topic: role
+        text: "Answer each question out loud, then compare with the model answer."
+      - id: role-show
+        kind: show
+        text: "Write your two-sentence answer to “What does a BA do?” in your charter."
+
+  - id: discover
+    title: "Find the real need"
+    icon: discover
+    hours: 4
+    objective: "Run a small discovery on your practice project: who is involved, what they need, and what to ask them."
+    outcome: "Plan and run an interview, and map the people a change affects."
+    steps:
+      - id: disc-video-1
+        kind: watch
+        video: 8EBWxW5Cn1g
+        text: "The common ways to gather requirements, and when to use each."
+      - id: disc-video-2
+        kind: watch
+        video: fDLZvEtjrrQ
+        text: "How to find and work with stakeholders."
+      - id: disc-glossary
+        kind: learn
+        url: /glossary/continuous-discovery/
+        label: "Continuous discovery"
+        text: "Why discovery is a habit, not a phase."
+      - id: disc-stakeholders
+        kind: do
+        tool: stakeholder-map
+        text: "Map everyone your practice project touches, by influence and interest."
+      - id: disc-persona
+        kind: do
+        tool: persona
+        text: "Describe the main user: their goals, frustrations and a typical day."
+      - id: disc-questions
+        kind: do
+        tool: interview-questions
+        text: "Build an interview guide, then interview one real person about the problem."
+      - id: disc-practise
+        kind: practise
+        topic: requirements
+        text: "The questions interviewers ask about gathering requirements."
+      - id: disc-show
+        kind: show
+        text: "Keep the stakeholder map (download it as PNG) and your interview notes."
+
+  - id: define
+    title: "Write requirements people can build and test"
+    icon: define
+    hours: 5
+    objective: "Turn what you learned into user stories with acceptance criteria that a tester could use without asking you."
+    outcome: "Write, check and split user stories, and spot vague words on sight."
+    steps:
+      - id: def-article
+        kind: read
+        post: how-to-write-acceptance-criteria
+        text: "A practical method for criteria that cover the edges."
+      - id: def-video-1
+        kind: watch
+        video: 6q5-cVeNjCE
+        text: "Mike Cohn on what user stories are and how to write them."
+      - id: def-video-2
+        kind: watch
+        video: q26147zlcMU
+        text: "A worked example of a story with acceptance criteria."
+      - id: def-notes
+        kind: do
+        tool: notes-to-stories
+        text: "Paste your interview notes and turn them into draft stories."
+      - id: def-check
+        kind: do
+        tool: story-checker
+        text: "Check the stories and fix them until each one is ready for refinement."
+      - id: def-criteria
+        kind: do
+        tool: acceptance-criteria-generator
+        text: "Add criteria to each story, with at least one unhappy path."
+      - id: def-split
+        kind: do
+        tool: story-splitter
+        text: "Split any story that's too big, so each piece is still useful."
+        optional: true
+      - id: def-play
+        kind: play
+        text: "Play “Spot the vague words” to the end."
+      - id: def-practise
+        kind: practise
+        topic: stories
+        text: "The questions about stories, criteria and readiness."
+      - id: def-show
+        kind: show
+        text: "Three stories with acceptance criteria that pass the Story Checker."
+
+  - id: model
+    title: "Model the process and the rules"
+    icon: text-diagram
+    hours: 4
+    objective: "Draw how the work happens today and how it should work, and pin down one business rule exactly."
+    outcome: "Read and draw a process map with swimlanes, and use a decision table to find missing rules."
+    steps:
+      - id: mod-video-1
+        kind: watch
+        video: Eutdbh03W5k
+        text: "The core BPMN symbols, for beginners."
+      - id: mod-video-2
+        kind: watch
+        video: 4emxjxonNRI
+        text: "Actors, use cases and how they relate."
+      - id: mod-gap
+        kind: learn
+        url: /glossary/gap-analysis/
+        label: "Gap analysis"
+        text: "How the difference between today and tomorrow becomes the list of changes."
+      - id: mod-diagram
+        kind: do
+        tool: text-diagram
+        text: "Draw the as-is process of your practice project with swimlanes, then the to-be."
+      - id: mod-table
+        kind: do
+        tool: decision-table-builder
+        text: "Put one business rule into a decision table and find the combinations nobody had decided."
+      - id: mod-glossary
+        kind: learn
+        url: /glossary/decision-table/
+        label: "Decision table"
+        text: "When a table beats a paragraph."
+      - id: mod-practise
+        kind: practise
+        topic: process
+        text: "The questions about processes, rules and data."
+      - id: mod-show
+        kind: show
+        text: "An as-is and a to-be diagram, and one decision table."
+
+  - id: plan
+    title: "Plan the work with an agile team"
+    icon: plan
+    hours: 4
+    objective: "Turn your stories into a plan: a story map with a first release, and a backlog in an agreed order."
+    outcome: "Explain where a BA adds value in Scrum, and help a product owner order a backlog."
+    steps:
+      - id: plan-video-1
+        kind: watch
+        video: gy1c4_YixCo
+        text: "A short summary of Scrum."
+      - id: plan-video-2
+        kind: watch
+        video: 4Ugsu2n2cLE
+        text: "What agile means, in plain terms."
+      - id: plan-refinement
+        kind: learn
+        url: /glossary/backlog-refinement/
+        label: "Backlog refinement"
+        text: "What happens in refinement, and the BA's part in it."
+      - id: plan-ready
+        kind: learn
+        url: /templates/definition-of-ready/
+        label: "Definition of Ready template"
+        text: "What a story needs before a sprint."
+      - id: plan-map
+        kind: do
+        tool: story-map
+        text: "Lay out your stories as a story map and draw the line for a first release."
+      - id: plan-prio
+        kind: do
+        tool: prioritization
+        text: "Score the stories and agree an order, as you would with a product owner."
+      - id: plan-article
+        kind: read
+        post: why-our-ba-backlog-kept-growing
+        text: "Why backlogs grow, and why it's rarely the analysts."
+      - id: plan-practise
+        kind: practise
+        topic: agile
+        text: "The questions about agile teams and backlogs."
+      - id: plan-show
+        kind: show
+        text: "A story map with a first release, and a prioritised backlog."
+
+  - id: data
+    title: "Get comfortable with data"
+    icon: compare-exports
+    hours: 5
+    objective: "Answer a business question with data, and explain what you found in two sentences."
+    outcome: "Write basic SQL, compare two exports and back a recommendation with numbers."
+    steps:
+      - id: data-video-1
+        kind: watch
+        video: 3zuh2Eu9Fa4
+        text: "The basic SQL a BA needs."
+      - id: data-video-2
+        kind: watch
+        video: OT1RErkfLNQ
+        text: "A longer, free SQL course for when you want to go further."
+        optional: true
+      - id: data-compare
+        kind: do
+        tool: compare-exports
+        text: "Compare two versions of a spreadsheet and explain what changed."
+      - id: data-article
+        kind: read
+        post: legacy-modernization-usage-review
+        text: "How usage data decides what to keep when a system is replaced."
+      - id: data-sorter
+        kind: do
+        tool: usage-review-sorter
+        text: "Sort a list of features into migrate, redesign, automate and retire."
+      - id: data-show
+        kind: show
+        text: "One finding from data, in two sentences: what you found and why it matters."
+
+  - id: ai
+    title: "Use AI well in BA work"
+    icon: ai-accuracy-explainer
+    hours: 3
+    objective: "Learn where AI helps BA work, where it doesn't, and how to write requirements for an AI feature."
+    outcome: "Talk about AI with balance in an interview, and write criteria for an AI feature that people can check."
+    steps:
+      - id: ai-article-1
+        kind: read
+        post: ai-features-around-decisions
+        text: "Design AI features around a decision, not a chat window."
+      - id: ai-article-2
+        kind: read
+        post: ai-agent-shortcuts-root-causes
+        text: "Why AI agents take shortcuts, and the requirements that prevent it."
+      - id: ai-video
+        kind: watch
+        video: Wt4WU3Il8Jo
+        text: "How AI changes BA work beyond the tools."
+      - id: ai-glossary
+        kind: learn
+        url: /glossary/human-in-the-loop/
+        label: "Human in the loop"
+        text: "Where people stay in charge of an AI's decisions."
+      - id: ai-accuracy
+        kind: do
+        tool: ai-accuracy-explainer
+        text: "Work through what accuracy, precision and recall mean for one example."
+      - id: ai-practise
+        kind: practise
+        topic: ai
+        text: "The questions about AI and the BA role."
+      - id: ai-show
+        kind: show
+        text: "Acceptance criteria for one AI feature: what it suggests, how a person checks it and what it must never do."
+
+  - id: ready
+    title: "Get interview-ready"
+    icon: interview-questions
+    hours: 4
+    objective: "Bring it all together: your stories, your portfolio and your answers."
+    outcome: "Walk into a BA interview with five prepared stories and work you can show."
+    steps:
+      - id: ready-prep
+        kind: learn
+        url: /ba-interview-prep/
+        label: "BA interview prep"
+        text: "Read the STAR method and how interviewers listen."
+      - id: ready-video-1
+        kind: watch
+        video: 8iHpDAYVHuE
+        text: "What hiring managers look for, from IIBA."
+      - id: ready-video-2
+        kind: watch
+        video: YxNMzdYoXR0
+        text: "A long question bank; work through it a section at a time."
+        optional: true
+      - id: ready-people
+        kind: practise
+        topic: people
+        text: "The behavioural questions about stakeholders. Use STAR."
+      - id: ready-scenario
+        kind: practise
+        topic: scenario
+        text: "The scenario questions, such as your first 30 days."
+      - id: ready-workspace
+        kind: do
+        url: /apps/workspace/
+        label: "My workspace"
+        text: "Gather your practice project's work in one project and download the project pack."
+      - id: ready-show
+        kind: show
+        text: "Five STAR stories written down, and your project pack ready to show."
+
+experience:
+  - id: work-process
+    where: At work
+    title: "Write up a process"
+    text: "Pick a process your team runs and draw it, including the exceptions people handle by hand."
+    shows: "You can observe work and model it."
+  - id: work-testing
+    where: At work
+    title: "Help test a change"
+    text: "Offer to test the next change your team gets, writing the test cases from its requirements."
+    shows: "You read requirements critically."
+  - id: work-refinement
+    where: At work
+    title: "Sit in on refinement"
+    text: "Ask to join a few refinement sessions, and note the questions that come up."
+    shows: "You understand how agile teams prepare work."
+  - id: work-small-change
+    where: At work
+    title: "Own a small change"
+    text: "Take the requirements for something small, like a report or a form, from first conversation to checking it after release."
+    shows: "You can do BA work from start to finish."
+  - id: volunteer
+    where: Volunteer
+    title: "Help a charity or club"
+    text: "Many small organisations run on spreadsheets and email. Map one of their processes and suggest two improvements."
+    shows: "Real stakeholders and a real outcome."
+  - id: own-app
+    where: On your own
+    title: "Reverse-engineer an app you use"
+    text: "Write the stories and acceptance criteria for one feature of an app you use every day, then check them against how it behaves."
+    shows: "Clear writing and attention to detail."
+  - id: open-source
+    where: On your own
+    title: "Write a good issue"
+    text: "For an open-source project you use, write a clear feature request or bug report with acceptance criteria."
+    shows: "You can write for people you've never met."
+  - id: community
+    where: Community
+    title: "Join a BA community"
+    text: "Find a local IIBA chapter or an online BA group. Go to an event and ask one question."
+    shows: "Commitment, and people who can vouch for you."
+  - id: write
+    where: Community
+    title: "Write about what you learn"
+    text: "After each mission, write a short post on what you tried and what surprised you."
+    shows: "Clear thinking, in public."
+  - id: certificate
+    where: Optional
+    title: "Consider an entry certificate"
+    text: "IIBA's Entry Certificate in Business Analysis (ECBA) is aimed at people new to the field. Useful, but not required to get started."
+    shows: "A shared vocabulary with other BAs."
+
+levels:
+  - id: starter
+    title: "Starter"
+    signs: "You can explain the role, write a testable story, draw a simple process and answer the common interview questions."
+    how: "Missions 1 to 4, and the vague-words game."
+    needs: [role, discover, define, model]
+  - id: practitioner
+    title: "Practitioner"
+    signs: "You've run discovery with real people, planned work with a team and backed a point with data."
+    how: "All eight missions, and at least three ways of gaining experience."
+    needs: [role, discover, define, model, plan, data, ai, ready]
+    experience: 3
+  - id: confident
+    title: "Confident"
+    signs: "You lead workshops, stay calm in disagreement, coach people newer than you and share what you learn."
+    how: "Take on a larger change, mentor someone starting out, and write about your work. There's no finish line here."
+
+charter:
+  goals:
+    - "My first BA job"
+    - "Move into a BA role where I work now"
+    - "Grow as a new BA"
+    - "Use BA skills in my current job"
+  strengths:
+    - "Talking to people"
+    - "Clear writing"
+    - "Solving problems"
+    - "Data and spreadsheets"
+    - "Knowing a business area well"
+    - "Testing"
+    - "Organising work"
+    - "A technical background"
+  projects:
+    - "Returns at a small online shop"
+    - "Booking a doctor's appointment"
+    - "A sports club's membership renewals"
+    - "Ordering lunch for an office"
+    - "Book loans at a community library"
+    - "Sign-ups for a school's parent evening"

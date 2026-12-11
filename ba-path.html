@@ -1,0 +1,289 @@
+---
+layout: page
+title: "The BA path: become a business analyst"
+description: A free, self-paced path into business analysis. Write your own BA charter, work through eight missions using articles, tools, videos and interview practice, find ways to gain real experience and grow at your own pace.
+permalink: /ba-path/
+---
+{%- comment -%}
+  Content: _data/ba_path.yml (missions, experience, levels, charter), with
+  videos from _data/ba_videos.yml, tools from _data/tools.yml, questions
+  from _data/interview.yml and articles from _posts (a "read" step stays
+  hidden until its article is published).
+
+  Without JavaScript the four stages show one after another as a guide.
+  assets/js/path.js turns them into a step-by-step workflow, keeps the
+  charter and the ticks in this browser (avinashba.charter.v1,
+  avinashba.path.v1), ticks some steps by itself and works out the next step.
+{%- endcomment -%}
+{%- assign bp = site.data.ba_path -%}
+{%- assign kinds = "read:Read,learn:Learn,watch:Watch,do:Do,practise:Practise,play:Play,show:Show it" | split: "," -%}
+
+<div class="path-hero">
+  {% include mascot.html size=96 %}
+  <p class="lede">
+    A self-paced route into business analysis. Write your own charter, then
+    work through eight missions, each with a clear objective, using the
+    articles, tools, videos and interview practice on this site. Everything
+    you write and tick stays in your browser.
+  </p>
+</div>
+
+<div class="path-dash" data-path-dash hidden>
+  <div class="path-dash__ring" data-ring style="--pct: 0">
+    <span class="path-dash__pct" data-pct>0%</span>
+  </div>
+  <div class="path-dash__body">
+    <p class="path-dash__count" data-count></p>
+    <p class="path-dash__level" data-level></p>
+    <button type="button" class="play__button path-dash__next" data-next-step>Start with your charter</button>
+  </div>
+</div>
+
+<nav class="path-stages" aria-label="The four stages of the path">
+  <a class="path-stages__link" href="#charter" data-stage-link="charter"><span class="path-stages__num">1</span> Charter</a>
+  <a class="path-stages__link" href="#missions" data-stage-link="missions"><span class="path-stages__num">2</span> Missions</a>
+  <a class="path-stages__link" href="#experience" data-stage-link="experience"><span class="path-stages__num">3</span> Experience</a>
+  <a class="path-stages__link" href="#grow" data-stage-link="grow"><span class="path-stages__num">4</span> Grow</a>
+</nav>
+
+{%- comment -%} ===== 1. Charter ===== {%- endcomment %}
+<section class="path-stage" id="charter" data-stage="charter" aria-labelledby="charter-title">
+  <h2 id="charter-title">1. Write your BA charter</h2>
+  <p>A project charter says why a project exists, what it will deliver and how everyone will know it worked. Write one for your own move into business analysis. It takes about ten minutes, and it shapes the rest of the path: the areas you pick are marked in the missions, and your hours give you an estimate.</p>
+
+  <form class="charter-form" data-charter-form novalidate>
+    <div class="charter-form__grid">
+      <label class="charter-field">Your name <span class="charter-field__hint">optional, for your own copy</span>
+        <input type="text" name="name" autocomplete="name" maxlength="80">
+      </label>
+      <label class="charter-field">By when
+        <input type="month" name="by">
+      </label>
+    </div>
+
+    <label class="charter-field">Where I am now <span class="charter-field__hint">your current role or background, in a sentence or two</span>
+      <textarea name="now" rows="2" maxlength="600"></textarea>
+    </label>
+    <label class="charter-field">Why business analysis <span class="charter-field__hint">a moment from your past work where you did BA-like things helps</span>
+      <textarea name="why" rows="2" maxlength="600"></textarea>
+    </label>
+
+    <fieldset class="charter-field">
+      <legend>My goal</legend>
+      <div class="charter-chips">
+        {%- for g in bp.charter.goals %}
+        <label class="charter-chip"><input type="radio" name="goal" value="{{ g }}"><span>{{ g }}</span></label>
+        {%- endfor %}
+      </div>
+    </fieldset>
+
+    <label class="charter-field">How I'd explain the BA role <span class="charter-field__hint">two sentences in your own words; mission 1 helps</span>
+      <textarea name="pitch" rows="2" maxlength="600"></textarea>
+    </label>
+
+    <fieldset class="charter-field">
+      <legend>Strengths I bring</legend>
+      <div class="charter-chips">
+        {%- for s in bp.charter.strengths %}
+        <label class="charter-chip"><input type="checkbox" name="strengths" value="{{ s }}"><span>{{ s }}</span></label>
+        {%- endfor %}
+      </div>
+    </fieldset>
+
+    <fieldset class="charter-field">
+      <legend>Where I want the most practice <span class="charter-field__hint">these missions get marked “Your focus”</span></legend>
+      <div class="charter-chips">
+        {%- for m in bp.missions %}
+        <label class="charter-chip"><input type="checkbox" name="focus" value="{{ m.id }}"><span>{{ m.title }}</span></label>
+        {%- endfor %}
+      </div>
+    </fieldset>
+
+    <label class="charter-field">My practice project <span class="charter-field__hint">an everyday problem you'll analyse through the missions</span>
+      <textarea name="project" rows="2" maxlength="600"></textarea>
+    </label>
+    <p class="charter-ideas" data-project-ideas hidden>Ideas:
+      {%- for idea in bp.charter.projects %}
+      <button type="button" class="charter-idea" data-idea="{{ idea }}">{{ idea }}</button>
+      {%- endfor %}
+    </p>
+
+    <div class="charter-form__grid">
+      <label class="charter-field">Hours a week I can give
+        <input type="number" name="hours" min="1" max="40" step="1" inputmode="numeric" value="4">
+      </label>
+      <label class="charter-field">Who can support me <span class="charter-field__hint">a mentor, a BA you know, a colleague</span>
+        <input type="text" name="support" maxlength="160">
+      </label>
+    </div>
+
+    <label class="charter-field">How I'll know it's working <span class="charter-field__hint">for example: three portfolio pieces, five mock interviews, a first BA interview</span>
+      <textarea name="success" rows="2" maxlength="600"></textarea>
+    </label>
+
+    <div class="charter-form__actions" data-charter-actions hidden>
+      <button type="submit" class="play__button">See my charter</button>
+      <span class="charter-form__saved" data-saved role="status" aria-live="polite"></span>
+    </div>
+    <noscript><p class="charter-field__hint">The charter needs JavaScript to save and print. You can still use the fields as a checklist.</p></noscript>
+  </form>
+
+  <article class="charter-card" data-charter-card hidden aria-labelledby="charter-card-title">
+    <p class="charter-card__kicker">Business analyst charter</p>
+    <h3 class="charter-card__title" id="charter-card-title" data-c="title">My move into business analysis</h3>
+    <dl class="charter-card__list" data-c="list"></dl>
+    <div class="charter-card__actions">
+      <button type="button" class="prep-card__ghost" data-charter-edit>Edit</button>
+      <button type="button" class="prep-card__ghost" data-charter-print>Print or save as PDF</button>
+      <button type="button" class="prep-card__ghost" data-charter-download>Download (Markdown)</button>
+    </div>
+  </article>
+
+  <p class="path-stage__nav"><a class="play__button" href="#missions" data-stage-go="missions">Next: the missions <span aria-hidden="true">&rarr;</span></a></p>
+</section>
+
+{%- comment -%} ===== 2. Missions ===== {%- endcomment %}
+<section class="path-stage" id="missions" data-stage="missions" aria-labelledby="missions-title">
+  <h2 id="missions-title">2. Work through the missions</h2>
+  <p>Eight missions, each with an objective and an outcome. Do them in order, or start with the ones your charter says need most practice. Use your practice project in every “Do” step, so by the end you have a small portfolio. Steps marked <span class="step-auto" aria-hidden="true">&#8635;</span><span class="visually-hidden">with a circular arrow</span> tick themselves when you finish them.</p>
+
+  <ol class="missions">
+  {%- for mission in bp.missions %}
+    {%- assign mission_num = forloop.index %}
+    <li class="mission" id="mission-{{ mission.id }}" data-mission="{{ mission.id }}" data-hours="{{ mission.hours }}">
+      <details class="mission__box" data-mission-box>
+        <summary class="mission__head">
+          <span class="mission__num" aria-hidden="true">{{ mission_num }}</span>
+          <span class="mission__icon">{% include tool-icon.html id=mission.icon size=26 %}</span>
+          <span class="mission__main">
+            <span class="mission__kicker">Mission {{ mission_num }}<span class="mission__focus" data-focus hidden>Your focus</span><span class="mission__done" data-done hidden>Complete</span></span>
+            <span class="mission__title">{{ mission.title }}</span>
+            <span class="mission__objective">{{ mission.objective }}</span>
+            <span class="mission__meta">About {{ mission.hours }} hours<span data-mission-count></span></span>
+            <span class="mission__bar" aria-hidden="true"><span data-mission-bar></span></span>
+          </span>
+        </summary>
+        <div class="mission__body">
+          <p class="mission__outcome"><strong>After this mission you can:</strong> {{ mission.outcome }}</p>
+          <ol class="steps">
+          {%- for step in mission.steps %}
+            {%- assign step_title = "" -%}
+            {%- assign step_href = "" -%}
+            {%- assign step_auto = "" -%}
+            {%- assign step_go = "Open" -%}
+            {%- assign step_show = true -%}
+            {%- if step.kind == "read" -%}
+              {%- assign step_show = false -%}
+              {%- for p in site.posts -%}{%- if p.slug == step.post -%}
+                {%- assign step_show = true -%}{%- assign step_title = p.title | smartify -%}{%- assign step_href = p.url | relative_url -%}{%- assign step_auto = p.url | relative_url -%}
+              {%- endif -%}{%- endfor -%}
+              {%- assign step_go = "Read the article" -%}
+            {%- elsif step.kind == "watch" -%}
+              {%- assign step_show = false -%}
+              {%- for v in site.data.ba_videos -%}{%- if v.url contains step.video -%}
+                {%- assign step_show = true -%}{%- assign step_title = v.title -%}{%- assign step_href = v.url -%}{%- assign step_channel = v.channel -%}
+              {%- endif -%}{%- endfor -%}
+              {%- assign step_go = "Watch on YouTube" -%}
+            {%- elsif step.kind == "do" and step.tool -%}
+              {%- assign step_tool = site.data.tools | where: "id", step.tool | first -%}
+              {%- assign step_title = step_tool.name -%}{%- assign step_href = step_tool.demo | relative_url -%}
+              {%- assign step_go = "Open the tool" -%}
+            {%- elsif step.kind == "practise" -%}
+              {%- assign step_cat = site.data.interview.categories | where: "id", step.topic | first -%}
+              {%- assign step_title = "Interview questions: " | append: step_cat.label -%}
+              {%- assign step_href = "/ba-interview-prep/?topic=" | append: step.topic | append: "#practice" | relative_url -%}
+              {%- assign step_auto = step.topic -%}
+              {%- assign step_go = "Practise" -%}
+            {%- elsif step.kind == "play" -%}
+              {%- assign step_title = "Spot the vague words" -%}
+              {%- assign step_href = "/#play" | relative_url -%}
+              {%- assign step_auto = "hunt" -%}
+              {%- assign step_go = "Play" -%}
+            {%- elsif step.kind == "show" -%}
+              {%- assign step_title = "Keep it for your portfolio" -%}
+            {%- else -%}
+              {%- assign step_title = step.label -%}{%- assign step_href = step.url | relative_url -%}
+            {%- endif -%}
+            {%- if step_show %}
+            <li class="step step--{{ step.kind }}" data-step="{{ step.id }}" data-kind="{{ step.kind }}"{% if step_auto != "" %} data-auto="{{ step_auto }}"{% endif %}{% if step.optional %} data-optional{% endif %}>
+              <label class="step__check"><input type="checkbox" data-step-check disabled><span class="visually-hidden">Done: {{ step_title }}</span></label>
+              <div class="step__body">
+                <p class="step__top">
+                  {%- for k in kinds %}{% assign kv = k | split: ":" %}{% if kv.first == step.kind %}<span class="step__kind">{{ kv.last }}</span>{% endif %}{% endfor %}
+                  {%- if step.optional %}<span class="step__optional">Optional</span>{% endif %}
+                  {%- if step_auto != "" %}<span class="step-auto" title="Ticks itself when you finish">&#8635;</span>{% endif %}
+                </p>
+                <p class="step__title">{{ step_title }}{% if step.kind == "watch" %} <span class="step__channel">{{ step_channel }}</span>{% endif %}</p>
+                <p class="step__text">{{ step.text }}</p>
+                {%- if step_href != "" %}
+                <a class="step__go" href="{{ step_href }}" target="_blank" rel="noopener">{{ step_go }}<span class="visually-hidden"> (opens in a new tab)</span> <span aria-hidden="true">&#8599;</span></a>
+                {%- endif %}
+              </div>
+            </li>
+            {%- endif %}
+          {%- endfor %}
+          </ol>
+        </div>
+      </details>
+    </li>
+  {%- endfor %}
+  </ol>
+
+  <p class="path-stage__nav"><a class="prep-card__ghost" href="#charter" data-stage-go="charter"><span aria-hidden="true">&larr;</span> Charter</a> <a class="play__button" href="#experience" data-stage-go="experience">Next: real experience <span aria-hidden="true">&rarr;</span></a></p>
+</section>
+
+{%- comment -%} ===== 3. Experience ===== {%- endcomment %}
+<section class="path-stage" id="experience" data-stage="experience" aria-labelledby="experience-title">
+  <h2 id="experience-title">3. Gain real experience</h2>
+  <p>Employers want to hear what you've done, not only what you've learned. You don't need a BA title to do BA work. Pick two or three of these, do them alongside the missions, and tick them off. Each one gives you a story for your interviews.</p>
+  <ul class="exp-list">
+    {%- for e in bp.experience %}
+    <li class="exp" data-exp="{{ e.id }}">
+      <label class="exp__check"><input type="checkbox" data-exp-check disabled><span class="visually-hidden">Done: {{ e.title }}</span></label>
+      <div class="exp__body">
+        <p class="exp__where">{{ e.where }}</p>
+        <p class="exp__title">{{ e.title }}</p>
+        <p class="exp__text">{{ e.text }}</p>
+        <p class="exp__shows"><strong>It shows:</strong> {{ e.shows }}</p>
+      </div>
+    </li>
+    {%- endfor %}
+  </ul>
+  <p class="path-stage__nav"><a class="prep-card__ghost" href="#missions" data-stage-go="missions"><span aria-hidden="true">&larr;</span> Missions</a> <a class="play__button" href="#grow" data-stage-go="grow">Next: grow at your pace <span aria-hidden="true">&rarr;</span></a></p>
+</section>
+
+{%- comment -%} ===== 4. Grow ===== {%- endcomment %}
+<section class="path-stage" id="grow" data-stage="grow" aria-labelledby="grow-title">
+  <h2 id="grow-title">4. Grow at your own pace</h2>
+  <p>There's no deadline on this path. These three levels help you see where you are and what to do next. Move up when the signs are true for you, not when a calendar says so.</p>
+  <ol class="levels">
+    {%- for lv in bp.levels %}
+    <li class="level" data-level-id="{{ lv.id }}" data-needs="{{ lv.needs | join: ' ' }}" data-exp-needed="{{ lv.experience | default: 0 }}">
+      <p class="level__badge" data-level-badge hidden></p>
+      <h3 class="level__title">{{ forloop.index }}. {{ lv.title }}</h3>
+      <p><strong>Signs you're here:</strong> {{ lv.signs }}</p>
+      <p><strong>How to get there:</strong> {{ lv.how }}</p>
+    </li>
+    {%- endfor %}
+  </ol>
+
+  <div class="path-summary">
+    <h3>Take your path with you</h3>
+    <p>Download your charter and everything you've ticked as a Markdown file, to keep, print or share with a mentor.</p>
+    <button type="button" class="play__button" data-summary-download disabled>Download my path</button>
+  </div>
+  <p class="path-stage__nav"><a class="prep-card__ghost" href="#experience" data-stage-go="experience"><span aria-hidden="true">&larr;</span> Experience</a> <a class="prep-card__ghost" href="{{ '/ba-interview-prep/' | relative_url }}">BA interview prep <span aria-hidden="true">&rarr;</span></a></p>
+</section>
+
+<div class="path-toast" data-toast role="status" aria-live="polite" hidden>
+  {% include mascot.html size=56 mood="happy" %}
+  <p data-toast-text></p>
+</div>
+
+{%- comment -%} Question ids per topic, for the practise steps that tick themselves {%- endcomment %}
+<script type="application/json" id="path-data">
+{"missions":[{%- for m in bp.missions %}{"id":{{ m.id | jsonify }},"title":{{ m.title | jsonify }},"hours":{{ m.hours }}}{% unless forloop.last %},{% endunless %}{% endfor %}],
+ "topics":{ {%- for cat in site.data.interview.categories %}{% assign cq = site.data.interview.questions | where: "cat", cat.id | map: "id" %}{{ cat.id | jsonify }}:{{ cq | jsonify }}{% unless forloop.last %},{% endunless %}{% endfor %} },
+ "levels":[{%- for lv in bp.levels %}{"id":{{ lv.id | jsonify }},"title":{{ lv.title | jsonify }}}{% unless forloop.last %},{% endunless %}{% endfor %}]}
+</script>
+<script src="{{ '/assets/js/path.js' | relative_url }}?v={{ site.time | date: '%s' }}" defer></script>

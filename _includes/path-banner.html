@@ -1,0 +1,21 @@
+{%- comment -%}
+  The BA path on the home page. assets/js/continue.js swaps the button text
+  for the reader's progress once they've started.
+{%- endcomment -%}
+<section class="path-banner" aria-labelledby="path-banner-title">
+  <div class="path-banner__body">
+    <p class="path-banner__kicker">New to business analysis?</p>
+    <h2 class="path-banner__title" id="path-banner-title">Follow the BA path</h2>
+    <p class="path-banner__text">Write your own charter, then work through eight missions, from understanding the role to getting interview-ready, using the articles, tools and videos on this site. At your own pace, and your progress is saved in your browser.</p>
+    <p class="path-banner__actions">
+      <a class="play__button path-banner__go" href="{{ '/ba-path/' | relative_url }}" data-path-go>Start the path</a>
+      <a class="path-banner__link" href="{{ '/ba-interview-prep/' | relative_url }}">Or jump to interview prep</a>
+    </p>
+  </div>
+  <ol class="path-banner__steps" aria-label="The four stages">
+    <li><span>1</span>Charter</li>
+    <li><span>2</span>Missions</li>
+    <li><span>3</span>Experience</li>
+    <li><span>4</span>Grow</li>
+  </ol>
+</section>

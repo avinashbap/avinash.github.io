@@ -19,6 +19,18 @@
   title: When an AI agent takes a shortcut
   text: The root causes, and the requirements that prevent them.
 - date: 2026-12-11
+  kind: site
+  title: The BA path
+  text: Write your own BA charter, then work through eight missions with the articles, tools and videos here.
+  url: /ba-path/
+  icon: plan
+- date: 2026-12-11
+  kind: site
+  title: Interview prep for new business analysts
+  text: A learning path, 32 common interview questions with model answers, and a practice mode.
+  url: /ba-interview-prep/
+  icon: interview-questions
+- date: 2026-12-11
   kind: tool
   title: Flowcharts, weighted scoring and PNG downloads
   icon: text-diagram

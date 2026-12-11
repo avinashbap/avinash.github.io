@@ -1,0 +1,22 @@
+{%- comment -%}
+  "Worth remembering": one quote from _data/quotes.yml, linked to where the
+  person said it. Every quote is copied word for word from that page. The
+  page shows the first quote; assets/js/site.js picks one at random on load
+  and "Another quote" shows the next, without reloading.
+{%- endcomment -%}
+{%- assign quotes = site.data.quotes -%}
+{%- if quotes and quotes.size > 0 %}
+{%- assign q = quotes.first %}
+<section class="quote-card" aria-labelledby="quote-title" data-quotes>
+  <h2 class="quote-card__title" id="quote-title">Worth remembering</h2>
+  <figure class="quote-card__figure">
+    <blockquote class="quote-card__text" data-quote-text cite="{{ q.url }}">{{ q.text }}</blockquote>
+    <figcaption class="quote-card__who">
+      <span class="quote-card__name" data-quote-name>{{ q.name }}</span><span class="quote-card__role" data-quote-role>{{ q.role }}</span>
+      <a class="quote-card__source" data-quote-link href="{{ q.url }}" rel="noopener">{{ q.source }}{% if q.year %}, {{ q.year }}{% endif %}</a>
+    </figcaption>
+  </figure>
+  <button type="button" class="quote-card__next" data-quote-next hidden>Another quote <span aria-hidden="true">&#8635;</span></button>
+  <script type="application/json" data-quote-list>{{ quotes | jsonify }}</script>
+</section>
+{%- endif %}
