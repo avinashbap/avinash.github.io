@@ -1,22 +1,29 @@
 <a class="skip-link" href="#main">Skip to content</a>
-<header class="site-header wrap">
+<header class="site-header wrap" data-site-header>
   <a class="site-name" href="{{ '/' | relative_url }}">Avinash Palakurthy</a>
+  {%- comment -%}
+    On phones and tablets assets/js/site.js folds the links into a Menu button
+    (the panel is .site-nav__links). Without JavaScript every link shows.
+  {%- endcomment %}
   <nav class="site-nav" aria-label="Main">
-    <a href="{{ '/start-here/' | relative_url }}"{% if page.url == '/start-here/' %} aria-current="page"{% endif %}>Start here</a>
-    <a href="{{ '/ba-path/' | relative_url }}"{% if page.url == '/ba-path/' or page.url == '/ba-interview-prep/' %} aria-current="page"{% endif %}>BA path</a>
-    <a href="{{ '/' | relative_url }}"{% if page.url == '/' or page.layout == 'post' %} aria-current="page"{% endif %}>Writing</a>
-    <a href="{{ '/play/' | relative_url }}"{% if page.url contains '/play/' %} aria-current="page"{% endif %}>Play</a>
-    <a href="{{ '/glossary/' | relative_url }}"{% if page.url == '/glossary/' or page.layout == 'term' %} aria-current="page"{% endif %}>Glossary</a>
-    <a href="{{ '/templates/' | relative_url }}"{% if page.url contains '/templates/' %} aria-current="page"{% endif %}>Templates</a>
-    <a href="{{ '/tools/' | relative_url }}"{% if page.url == '/tools/' %} aria-current="page"{% endif %}>Tools</a>
-    <a href="{{ '/about/' | relative_url }}"{% if page.url == '/about/' %} aria-current="page"{% endif %}>About</a>
-    <a class="site-nav__search" href="{{ '/search/' | relative_url }}" aria-label="Search (press /)" data-search-script="{{ '/assets/js/search.js' | relative_url }}?v={{ site.time | date: '%s' }}" data-search-index="{{ '/search.json' | relative_url }}?v={{ site.time | date: '%s' }}"{% if page.url == '/search/' %} aria-current="page"{% endif %}><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" width="20" height="20"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M15.5 15.5 21 21" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></a>
-    <a class="site-nav__cta" href="{{ site.linkedin }}">Follow on LinkedIn</a>
-    {%- comment -%} Light, Dark or Auto (follows the device). Shown by assets/js/theme.js; without JavaScript the device setting applies. {%- endcomment %}
-    <div class="theme-toggle" id="theme-toggle" role="group" aria-label="Theme" hidden>
-      <button type="button" data-theme-set="light" aria-pressed="false" title="Light">{% include tool-icon.html id="sun" size=18 %}<span class="visually-hidden">Light</span></button>
-      <button type="button" data-theme-set="dark" aria-pressed="false" title="Dark">{% include tool-icon.html id="moon" size=18 %}<span class="visually-hidden">Dark</span></button>
-      <button type="button" data-theme-set="auto" aria-pressed="true" title="Auto: follows your device">{% include tool-icon.html id="auto" size=18 %}<span class="visually-hidden">Auto</span></button>
+    <div class="site-nav__links" id="site-menu">
+      <a href="{{ '/start-here/' | relative_url }}"{% if page.url == '/start-here/' %} aria-current="page"{% endif %}>Start here</a>
+      <a href="{{ '/ba-path/' | relative_url }}"{% if page.url == '/ba-path/' or page.url == '/ba-interview-prep/' %} aria-current="page"{% endif %}>BA path</a>
+      <a href="{{ '/' | relative_url }}"{% if page.url == '/' or page.layout == 'post' %} aria-current="page"{% endif %}>Writing</a>
+      <a href="{{ '/play/' | relative_url }}"{% if page.url contains '/play/' %} aria-current="page"{% endif %}>Play</a>
+      <a href="{{ '/glossary/' | relative_url }}"{% if page.url == '/glossary/' or page.layout == 'term' %} aria-current="page"{% endif %}>Glossary</a>
+      <a href="{{ '/templates/' | relative_url }}"{% if page.url contains '/templates/' %} aria-current="page"{% endif %}>Templates</a>
+      <a href="{{ '/tools/' | relative_url }}"{% if page.url == '/tools/' %} aria-current="page"{% endif %}>Tools</a>
+      <a href="{{ '/about/' | relative_url }}"{% if page.url == '/about/' %} aria-current="page"{% endif %}>About</a>
+      <a class="site-nav__cta" href="{{ site.linkedin }}">Follow on LinkedIn</a>
+      {%- comment -%} Light, Dark or Auto (follows the device). Shown by assets/js/theme.js; without JavaScript the device setting applies. {%- endcomment %}
+      <div class="theme-toggle" id="theme-toggle" role="group" aria-label="Theme" hidden>
+        <button type="button" data-theme-set="light" aria-pressed="false" title="Light">{% include tool-icon.html id="sun" size=18 %}<span class="visually-hidden">Light</span></button>
+        <button type="button" data-theme-set="dark" aria-pressed="false" title="Dark">{% include tool-icon.html id="moon" size=18 %}<span class="visually-hidden">Dark</span></button>
+        <button type="button" data-theme-set="auto" aria-pressed="true" title="Auto: follows your device">{% include tool-icon.html id="auto" size=18 %}<span class="visually-hidden">Auto</span></button>
+      </div>
     </div>
+    <a class="site-nav__search" href="{{ '/search/' | relative_url }}" aria-label="Search (press /)" data-search-script="{{ '/assets/js/search.js' | relative_url }}?v={{ site.time | date: '%s' }}" data-search-index="{{ '/search.json' | relative_url }}?v={{ site.time | date: '%s' }}"{% if page.url == '/search/' %} aria-current="page"{% endif %}><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" width="20" height="20"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M15.5 15.5 21 21" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></a>
+    <button type="button" class="site-menu" aria-expanded="false" aria-controls="site-menu" data-menu-button hidden><svg class="site-menu__icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path class="site-menu__open" d="M4 7h16M4 12h16M4 17h16"/><path class="site-menu__close" d="M6 6l12 12M18 6 6 18"/></svg><span data-menu-label>Menu</span></button>
   </nav>
 </header>

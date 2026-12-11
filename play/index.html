@@ -4,7 +4,11 @@ title: Games and activities
 description: Short, free games for business analysts and anyone learning the role. A daily challenge, a stakeholder inbox, prioritising under pressure, five whys, meeting bingo, a comic and a sticker book.
 lede: "Short games about the everyday work of a business analyst. Light, but every one teaches something you can use on Monday."
 permalink: /play/
+# Laptops: the daily challenge beside your progress, and the games four to a row
+wide: true
 ---
+<div class="play-hub">
+<div class="play-hub__side">
 <div class="play-stats">
   <a class="play-stat" href="{{ '/play/daily/' | relative_url }}" data-game-key="daily">
     <span class="play-stat__icon">{% include tool-icon.html id="gantt-chart" size=24 %}</span>
@@ -17,8 +21,14 @@ permalink: /play/
     <span class="play-stat__value"><span data-sticker-count>0</span> of {{ site.data.stickers.size }} collected</span>
   </a>
 </div>
+<div class="play-hub__buddy" aria-hidden="true">
+  {% include mascot.html size=96 mood="happy" %}
+  <p class="play-hub__say">A little every day goes a long way. Each game teaches one thing you can use at work.</p>
+</div>
+</div>
 
 {% include daily-card.html %}
+</div>
 
 <h2 class="section-title">All the games</h2>
 <ul class="game-grid">

@@ -1,7 +1,9 @@
 ---
 layout: default
 ---
-<article class="post" data-read-url="{{ page.url | relative_url }}">
+{%- comment -%} An article with two or more sections gets the side panel on laptops {%- endcomment %}
+{%- assign section_count = content | split: '<h2' | size | minus: 1 %}
+<article class="post{% if section_count >= 2 %} post--rail{% endif %}" data-read-url="{{ page.url | relative_url }}">
   <header class="post-header">
     {%- if page.tags and page.tags.size > 0 %}
     <p class="post-kicker"><a href="{{ '/topics/' | relative_url }}#{{ page.tags.first | slugify }}">{% include topic-icon.html topic=page.tags.first size=20 %}<span>{{ page.tags.first }}</span></a></p>
@@ -14,6 +16,14 @@ layout: default
     </p>
   </header>
 
+  {%- comment -%}
+    On laptops an article with sections sits beside a side panel (.post-rail):
+    its contents, how far you've read and Sticky reading along.
+    assets/js/reading.js fills in the contents from the article's headings.
+    Smaller screens don't show it.
+  {%- endcomment %}
+  <div class="post-body">
+  <div class="post-main">
   <div class="prose">
 {{ content }}
   </div>
@@ -64,5 +74,32 @@ layout: default
   {% include subscribe.html %}
 
   {% include comments.html %}
+  </div>
+
+  {%- if section_count >= 2 %}
+  {%- assign words = content | strip_html | number_of_words %}
+  {%- assign minutes = words | divided_by: 200.0 | ceil %}
+  {%- if minutes < 1 %}{% assign minutes = 1 %}{% endif %}
+  <aside class="post-rail" aria-label="In this article" data-post-rail data-minutes="{{ minutes }}">
+    <div class="post-rail__inner">
+      <p class="post-rail__title">On this page</p>
+      <div class="post-rail__progress">
+        <span class="post-rail__bar" aria-hidden="true"><span data-rail-bar></span></span>
+        <span class="post-rail__left" data-rail-left>{{ minutes }} min read</span>
+      </div>
+      <ol class="post-rail__toc" data-rail-toc></ol>
+      <ul class="post-rail__jumps">
+        <li><a href="#next-step-title" data-rail-jump>Put this into practice</a></li>
+        <li><a href="#up-next-title" data-rail-jump>Up next</a></li>
+        <li><a href="#main">Back to the top</a></li>
+      </ul>
+      <div class="post-rail__buddy">
+        {% include mascot.html size=56 mood="think" %}
+        <p class="post-rail__say" data-rail-say>Reading along with you.</p>
+      </div>
+    </div>
+  </aside>
+  {%- endif %}
+  </div>
 </article>
 <script src="{{ '/assets/js/reading.js' | relative_url }}?v={{ site.time | date: '%s' }}" defer></script>

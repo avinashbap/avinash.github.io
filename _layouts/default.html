@@ -5,7 +5,8 @@
 </head>
 <body>
 {% include header.html %}
-<main id="main" class="wrap">
+{%- comment -%} Laptops: articles get a side panel (wrap--post); pages with wide: true use the full frame (wrap--wide). {%- endcomment %}
+<main id="main" class="wrap{% if page.layout == 'post' %} wrap--post{% elsif page.wide %} wrap--wide{% endif %}">
 {{ content }}
 </main>
 {% include footer.html %}

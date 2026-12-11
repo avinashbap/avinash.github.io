@@ -1,6 +1,10 @@
 ---
 layout: default
+# Laptops: the full frame, with sections paired side by side (assets/css/main.css,
+# "Laptop and phone layouts"). On phones everything stacks in this order.
+wide: true
 ---
+<div class="home-hero">
 <section class="story" aria-labelledby="story-title">
   <h1 class="story__head" id="story-title">
     Avinash Palakurthy
@@ -13,9 +17,14 @@ layout: default
   </div>
 </section>
 
+<div class="home-hero__side">
 {% include sticky-tips.html %}
 
 {% include continue.html %}
+
+{% include path-banner.html %}
+</div>
+</div>
 
 {%- comment -%} Three ways in: the latest article, a first tool, the glossary {%- endcomment %}
 {%- assign latest = site.posts.first %}
@@ -57,12 +66,8 @@ layout: default
   </ul>
 </nav>
 
-{% include path-banner.html %}
-
-{% include whats-new.html %}
-
-{% include quote-card.html %}
-
+<div class="home-pair">
+<div class="home-pair__main">
 <p class="intro">
   I lead business analysis for ERP and e-commerce modernization, and I spent the
   first part of my career building US healthcare software. Here I write
@@ -70,6 +75,12 @@ layout: default
   everyday delivery work. <a href="{{ '/about/' | relative_url }}">More about me</a>,
   or <a href="{{ site.linkedin }}">connect on LinkedIn</a>.
 </p>
+
+{% include whats-new.html %}
+</div>
+
+{% include quote-card.html %}
+</div>
 
 <section class="home-tools" aria-labelledby="home-tools-title">
   <h2 class="section-title" id="home-tools-title">Free tools</h2>
@@ -113,10 +124,13 @@ layout: default
   <p class="home-tools__all"><a href="{{ '/tools/' | relative_url }}">See all {{ site.data.tools.size }} free tools</a></p>
 </section>
 
+<div class="home-pair home-pair--even">
 {% include daily-card.html more=true %}
 
 {% include vague-hunt.html %}
+</div>
 
+<div class="home-pair home-pair--writing">
 <section aria-labelledby="writing">
   <h2 class="section-title" id="writing">Writing</h2>
   {% if site.posts.size > 0 %}
@@ -139,3 +153,4 @@ layout: default
 </section>
 
 {% include subscribe.html %}
+</div>

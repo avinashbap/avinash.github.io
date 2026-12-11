@@ -33,6 +33,73 @@
     }
   }
 
+  // The side panel on laptops (_layouts/post.html): contents from the
+  // article's headings, the section you're in, and time left. It follows the
+  // same progress as the bar below, through onRead.
+  var onRead = null;
+  var rail = document.querySelector("[data-post-rail]");
+  if (article && rail) buildRail(rail, article);
+
+  function buildRail(panel, el) {
+    var prose = el.querySelector(".prose");
+    var heads = prose ? Array.prototype.slice.call(prose.querySelectorAll("h2")) : [];
+    if (!heads.length) return;
+    var toc = panel.querySelector("[data-rail-toc]");
+    var bar = panel.querySelector("[data-rail-bar]");
+    var left = panel.querySelector("[data-rail-left]");
+    var say = panel.querySelector("[data-rail-say]");
+    var buddy = panel.querySelector(".mascot");
+    var minutes = parseInt(panel.getAttribute("data-minutes"), 10) || 1;
+
+    // Headings get an id if they have none (kramdown adds them; other
+    // renderers may not)
+    var links = heads.map(function (h, i) {
+      if (!h.id) {
+        var base = h.textContent.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "section-" + (i + 1);
+        var id = base;
+        var n = 2;
+        while (document.getElementById(id)) id = base + "-" + n++;
+        h.id = id;
+      }
+      var li = document.createElement("li");
+      var a = document.createElement("a");
+      a.href = "#" + h.id;
+      a.textContent = h.textContent.trim();
+      li.appendChild(a);
+      toc.appendChild(li);
+      return a;
+    });
+
+    Array.prototype.forEach.call(panel.querySelectorAll("[data-rail-jump]"), function (a) {
+      if (!document.getElementById(a.getAttribute("href").slice(1))) a.parentNode.hidden = true;
+    });
+
+    var mood = "";
+    function setMood(next, text) {
+      if (mood === next) return;
+      mood = next;
+      if (buddy) buddy.setAttribute("class", "mascot mascot--" + next);
+      if (say) say.textContent = text;
+    }
+
+    onRead = function (p) {
+      var line = window.innerHeight * 0.3;
+      var current = -1;
+      heads.forEach(function (h, i) { if (h.getBoundingClientRect().top <= line) current = i; });
+      links.forEach(function (a, i) {
+        a.classList.toggle("is-past", i < current);
+        if (i === current) a.setAttribute("aria-current", "location");
+        else a.removeAttribute("aria-current");
+      });
+      if (bar) bar.style.transform = "scaleX(" + p.toFixed(4) + ")";
+      var rest = Math.ceil(minutes * (1 - p));
+      if (left) left.textContent = p >= 0.98 ? "Finished" : p <= 0.02 ? minutes + " min read" : rest + " min left";
+      if (p >= 0.9) setMood("happy", "You made it to the end. Nice work!");
+      else if (p >= 0.5) setMood("wave", "Past halfway. Keep going!");
+      else setMood("think", "Reading along with you.");
+    };
+  }
+
   // How far through the article: a thin bar at the top of the screen, and
   // "avinashba.progress.v1" ({ address: { p: 0-100, at } }, the 20 most
   // recent) for "Continue reading" on the home page.
@@ -57,6 +124,7 @@
       var p = total > 0 ? (window.innerHeight * 0.4 - r.top) / total : 1;
       p = Math.max(0, Math.min(1, p));
       bar.style.transform = "scaleX(" + p.toFixed(4) + ")";
+      if (onRead) onRead(p);
       var pct = Math.round(p * 100);
       if (pct > best + 2 || (pct >= 90 && best < 90)) {
         best = pct;

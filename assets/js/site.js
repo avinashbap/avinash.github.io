@@ -1,6 +1,8 @@
 // Small touches on every page. Everything stays in this browser; nothing is
 // sent anywhere.
 //
+//  0. The menu on phones, tablets and small laptops: below 72rem the
+//     header's links fold into a Menu button.
 //  1. "New" and "Updated" badges: elements with data-new="YYYY-MM-DD" get a
 //     badge when that date is after the visitor's previous visit
 //     (avinashba.visit.v1 { prev, last }; a visit ends after 30 minutes away).
@@ -25,6 +27,45 @@
     var d = new Date();
     return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
   }
+
+  // --- 0. The menu on phones and tablets (_includes/header.html) -----------
+  // Escape, a click outside the header or a wider window closes it. Without
+  // JavaScript every link shows, as before.
+  (function () {
+    var header = document.querySelector("[data-site-header]");
+    var button = header && header.querySelector("[data-menu-button]");
+    var panel = document.getElementById("site-menu");
+    if (!button || !panel || !window.matchMedia) return;
+    var label = button.querySelector("[data-menu-label]");
+    var small = window.matchMedia("(max-width: 71.99rem)");
+    header.classList.add("has-menu");
+    button.hidden = false;
+
+    function setOpen(open, focusButton) {
+      header.classList.toggle("is-open", open);
+      button.setAttribute("aria-expanded", open ? "true" : "false");
+      if (label) label.textContent = open ? "Close" : "Menu";
+      if (open) {
+        var first = panel.querySelector("a");
+        if (first) first.focus();
+      } else if (focusButton) {
+        button.focus();
+      }
+    }
+
+    button.addEventListener("click", function () {
+      setOpen(!header.classList.contains("is-open"), false);
+    });
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "Escape" && header.classList.contains("is-open")) setOpen(false, true);
+    });
+    document.addEventListener("click", function (e) {
+      if (header.classList.contains("is-open") && !header.contains(e.target)) setOpen(false, false);
+    });
+    var wider = function () { if (!small.matches && header.classList.contains("is-open")) setOpen(false, false); };
+    if (small.addEventListener) small.addEventListener("change", wider);
+    else if (small.addListener) small.addListener(wider);
+  })();
 
   // --- 1. Badges ---------------------------------------------------------
   var VISIT = "avinashba.visit.v1";
