@@ -94,6 +94,11 @@
     return h("a", { href: P.toolHref(toolId, projectId, protocol), class: cls || null }, text);
   }
 
+  // A tool or stage icon from ../shared/icons.js, or nothing if it didn't load.
+  function icon(id, size) {
+    return (window.AvinashIcons && window.AvinashIcons.make(id, size)) || null;
+  }
+
   // ---------------------------------------------------------------------------
   // Start
 
@@ -339,9 +344,9 @@
       toolLink("story-checker", projectId, "Story Checker"),
       "."),
       h("div", { class: "stages" }, ...W.STAGES.map((s) => h("section", { class: "stage", "aria-labelledby": `empty-${s.id}` },
-        h("h4", { id: `empty-${s.id}`, class: "stage__title" }, s.label),
+        h("h4", { id: `empty-${s.id}`, class: "stage__title" }, icon(s.id, 20), s.label),
         h("p", { class: "stage__hint" }, s.hint),
-        h("ul", { class: "stage__tools" }, ...W.TOOLS.filter((t) => t.stage === s.id).map((t) => h("li", null, toolLink(t.id, projectId, t.name))))))));
+        h("ul", { class: "stage__tools" }, ...W.TOOLS.filter((t) => t.stage === s.id).map((t) => h("li", null, withIcon(toolLink(t.id, projectId, t.name), t.id, 18))))))));
   }
 
   function renderCard(c) {
@@ -397,12 +402,22 @@
   function renderStage(c, s) {
     const id = `card-${c.id}-${s.id}`;
     return h("section", { class: `stage${s.hasWork ? " stage--work" : ""}`, "aria-labelledby": id },
-      h("h4", { id, class: "stage__title" }, s.label),
+      h("h4", { id, class: "stage__title" }, icon(s.id, 20), s.label),
       h("p", { class: "stage__hint" }, s.hint),
       s.work.length ? h("ul", { class: "stage__work" }, ...s.work.map((w) => renderWork(c, w))) : null,
       s.notStarted.length ? h("p", { class: "stage__todo" },
         s.work.length ? "Not started: " : "Not started yet: ",
         ...s.notStarted.flatMap((t, i) => [i ? ", " : "", toolLink(t.id, c.id, t.name)])) : null);
+  }
+
+  function workToolLink(w, c) {
+    return withIcon(toolLink(w.id, c.id, w.name, "work__tool"), w.id, 18);
+  }
+
+  function withIcon(link, id, size) {
+    const svg = icon(id, size);
+    if (svg) link.prepend(svg);
+    return link;
   }
 
   function renderWork(c, w) {
@@ -413,7 +428,7 @@
     else if (w.comments) meta.push(`${P.plural(w.comments, "comment")}, all resolved`);
     if (w.from) meta.push(`Came from ${w.from.name}`);
     return h("li", { class: "work" },
-      toolLink(w.id, c.id, w.name, "work__tool"),
+      workToolLink(w, c),
       w.title ? h("span", { class: "work__title" }, w.title) : null,
       w.summary ? h("span", { class: "work__summary" }, w.summary) : null,
       meta.length ? h("span", { class: "work__meta" }, meta.join(" · ")) : null);

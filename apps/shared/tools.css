@@ -72,6 +72,13 @@
   color: #B23A30;
 }
 
+.site-header .brand .icon {
+  flex: none;
+  vertical-align: -0.2em;
+  margin-right: 0.45rem;
+  color: #3567B8;
+}
+
 .site-header h1 {
   font-family: var(--serif);
   font-weight: 700;
@@ -251,7 +258,10 @@
 }
 
 .more-tools__list a {
-  display: block;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: 0.65rem;
+  align-items: start;
   height: 100%;
   padding: 0.8rem 1rem 0.9rem;
   border: 1px solid var(--line);
@@ -268,6 +278,12 @@
 
 .more-tools__list a:hover .more-tools__name {
   text-decoration: underline;
+}
+
+.more-tools__list .icon {
+  grid-row: span 2;
+  margin-top: 0.1rem;
+  color: #3567B8;
 }
 
 .more-tools__name {

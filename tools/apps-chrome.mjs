@@ -7,17 +7,23 @@
 //   - the bar at the top linking back to the site, plus a note on phones for
 //     tools marked `wide`
 //   - the feedback box and the "More free tools" list above the footer
+//   - the tool's icon beside its name at the top (.brand), and an icon for
+//     each tool in the More free tools list. The icons come from
+//     _includes/tool-icon.html, the same ones the site uses
 //   - the place for the project bar (workspace-bar), right after the bar at
 //     the top, and the script that fills it (workspace-script), before the
 //     tool's own scripts so its storage key follows the page's project
 //
 // My workspace (apps/workspace/index.html) isn't a tool: it gets only the font
-// preloads and the bar at the top (fonts, site-bar). It has no share tags
+// preloads, the bar at the top (fonts, site-bar) and the icons script
+// (icons-script), which loads apps/shared/icons.js for its project cards. It has no share tags
 // (it isn't indexed), no More free tools list and no project bar.
 //
 //   node tools/apps-chrome.mjs                 every tool page and My workspace
 //   node tools/apps-chrome.mjs --only <id>     one page, for example --only story-map
 //   node tools/apps-chrome.mjs --only workspace
+//
+// It also writes apps/shared/icons.js from _includes/tool-icon.html.
 //
 // Each part sits between <!-- name:start --> and <!-- name:end --> comments
 // and is replaced on every run. Everything else in the pages is left alone.
@@ -64,6 +70,10 @@ const FONT_PRELOADS = [
 const WORKSPACE_BAR = `<div class="ws-bar" id="ws-bar" hidden></div>`;
 const WORKSPACE_SCRIPT = `<script src="../shared/workspace.js"></script>`;
 
+// Icons: the shapes inside each {% when "id" %} of the site's icon include.
+const ICONS = parseIcons(readFileSync(join(root, "_includes", "tool-icon.html"), "utf8"));
+const ICONS_SCRIPT = `<script src="../shared/icons.js"></script>`;
+
 const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const unesc = (s) => s.replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
 const abs = (u) => (u.startsWith("/") ? site + u : u);
@@ -98,6 +108,8 @@ for (const tool of pages) {
     h.replace(/(<link rel="stylesheet" href="styles.css">\n)/, `${b}\n$1`));
   html = block(html, "site-bar", siteBar(tool), (h, b) =>
     h.replace(/(<a class="skip-link"[^>]*>[^<]*<\/a>\n)/, `$1${b}\n`));
+  // The tool's icon before its name at the top.
+  html = html.replace(/<p class="brand">(?:<svg[^>]*>[\s\S]*?<\/svg>)?/, `<p class="brand">${svg(tool.id, 18)}`);
   html = block(html, "more-tools", moreTools(tool), (h, b) =>
     h.replace(/(<footer class="site-footer">)/, `${b}\n\n$1`));
   html = block(html, "workspace-bar", WORKSPACE_BAR, (h, b) =>
@@ -123,6 +135,8 @@ if (withWorkspace) {
       h.replace(/(<link rel="stylesheet" href="styles.css">\n)/, `${b}\n$1`));
     html = block(html, "site-bar", siteBar(WORKSPACE), (h, b) =>
       h.replace(/(<a class="skip-link"[^>]*>[^<]*<\/a>\n)/, `$1${b}\n`));
+    html = block(html, "icons-script", ICONS_SCRIPT, (h, b) =>
+      h.replace(/(<script src="src\/app\.js"><\/script>)/, `${b}\n$1`));
     if (html !== before) {
       writeFileSync(file, html);
       changed++;
@@ -130,7 +144,74 @@ if (withWorkspace) {
     }
   }
 }
-console.log(changed ? `${changed} page(s) updated.` : "Every page is up to date.");
+// apps/shared/icons.js: the same icons for pages that draw them with script.
+if (!only) {
+  const file = join(root, "apps", "shared", "icons.js");
+  const js = iconsScript();
+  if (!existsSync(file) || readFileSync(file, "utf8") !== js) {
+    writeFileSync(file, js);
+    changed++;
+    console.log("Updated apps/shared/icons.js");
+  }
+}
+console.log(changed ? `${changed} file(s) updated.` : "Every page is up to date.");
+
+// Reads each {%- when "id" -%}<shapes> line of the icon include into
+// { id: [[tag, { attr: value }], ...] }.
+function parseIcons(source) {
+  const icons = {};
+  for (const m of source.matchAll(/\{%-? when "([^"]+)" -?%\}(.*)$/gm)) {
+    icons[m[1]] = [...m[2].matchAll(/<(\w+)([^>]*?)\/>/g)].map(([, tag, attrs]) =>
+      [tag, Object.fromEntries([...attrs.matchAll(/([\w-]+)="([^"]*)"/g)].map(([, k, v]) => [k, v]))]);
+  }
+  if (!icons["story-checker"]) throw new Error("No icons found in _includes/tool-icon.html");
+  return icons;
+}
+
+// An inline icon, drawn with the text colour and hidden from screen readers.
+function svg(id, size) {
+  const shapes = ICONS[id] || [];
+  const inner = shapes.map(([tag, a]) => `<${tag}${Object.entries(a).map(([k, v]) => ` ${k}="${v}"`).join("")}/>`).join("");
+  return `<svg class="icon" viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${inner}</svg>`;
+}
+
+function iconsScript() {
+  const ids = [...hosted.map((t) => t.id), "discover", "define", "plan", "deliver"];
+  const data = Object.fromEntries(ids.filter((id) => ICONS[id]).map((id) => [id, ICONS[id]]));
+  return `/*
+ * Tool and stage icons for pages that draw with script (My workspace).
+ * Written by tools/apps-chrome.mjs from _includes/tool-icon.html: don't edit
+ * by hand, run \`node tools/apps-chrome.mjs\` instead.
+ *
+ *   AvinashIcons.make("story-checker", 18)  an <svg> element, or null
+ */
+(function () {
+  "use strict";
+  const NS = "http://www.w3.org/2000/svg";
+  const ICONS = ${JSON.stringify(data, null, 0).replace(/\],"/g, '],\n    "')};
+
+  function make(id, size) {
+    const shapes = ICONS[id];
+    if (!shapes) return null;
+    const el = document.createElementNS(NS, "svg");
+    const attrs = {
+      class: "icon", viewBox: "0 0 24 24", width: size || 20, height: size || 20, fill: "none",
+      stroke: "currentColor", "stroke-width": "1.75", "stroke-linecap": "round", "stroke-linejoin": "round",
+      "aria-hidden": "true", focusable: "false",
+    };
+    for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, String(v));
+    for (const [tag, a] of shapes) {
+      const shape = document.createElementNS(NS, tag);
+      for (const [k, v] of Object.entries(a)) shape.setAttribute(k, v);
+      el.appendChild(shape);
+    }
+    return el;
+  }
+
+  window.AvinashIcons = Object.freeze({ make });
+})();
+`;
+}
 
 // Puts the block on its own line before the first <script src=…> in the body.
 function beforeFirstScript(html, b) {
@@ -228,7 +309,7 @@ function moreTools(tool) {
   const yes = vote("useful", "What did you use it for? (one line is plenty)");
   const no = vote("not useful", "What were you trying to do, and where did it get in the way?");
   const others = tools.filter((t) => t.id !== tool.id).map((t) => [
-    `      <li><a href="${esc(abs(t.demo))}">`,
+    `      <li><a href="${esc(abs(t.demo))}">${svg(t.id, 22)}`,
     `        <span class="more-tools__name">${esc(t.name)}</span>`,
     `        <span class="more-tools__tagline">${esc(t.tagline)}</span>`,
     `      </a></li>`,

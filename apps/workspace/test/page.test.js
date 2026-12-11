@@ -453,7 +453,7 @@ test("index.html keeps the tools' privacy rules: strict policy, no inline script
   assert.ok(!/ on[a-z]+=/.test(html), "no inline event handlers");
   assert.ok(!/ style=/.test(html), "no inline styles");
   const scripts = [...html.matchAll(/<script src="([^"]+)"><\/script>/g)].map((m) => m[1]);
-  assert.deepEqual(scripts, ["../shared/workspace.js", "../shared/markdown.js", "src/page.js", "src/app.js"]);
+  assert.deepEqual(scripts, ["../shared/workspace.js", "../shared/markdown.js", "src/page.js", "../shared/icons.js", "src/app.js"]);
   for (const block of ["fonts", "site-bar"]) {
     assert.ok(html.includes(`<!-- ${block}:start -->`) && html.includes(`<!-- ${block}:end -->`), block);
   }

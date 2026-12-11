@@ -341,7 +341,8 @@ h1:focus-visible, h2:focus-visible, h3:focus-visible, p:focus-visible { outline:
 }
 .stage--work { background: var(--card); border-color: var(--rule); }
 
-.stage__title { margin: 0; font-size: 1rem; }
+.stage__title { margin: 0; font-size: 1rem; display: flex; align-items: center; gap: 0.4rem; }
+.stage__title .icon { flex: none; color: #B23A30; }
 .stage__hint { margin: 0.1rem 0 0.5rem; color: var(--muted); font-size: 0.85rem; line-height: 1.35; }
 
 .stage__work,
@@ -350,11 +351,13 @@ h1:focus-visible, h2:focus-visible, h3:focus-visible, p:focus-visible { outline:
 .work { margin: 0 0 0.6rem; overflow-wrap: anywhere; }
 .work > span { display: block; font-size: 0.875rem; }
 .work__tool { font-weight: 700; }
+.work__tool .icon { vertical-align: -0.25em; margin-right: 0.35rem; color: #3567B8; }
 .work__title { color: var(--ink); }
 .work__summary { color: var(--ink); }
 .work__meta { color: var(--muted); }
 
 .stage__tools li { margin: 0 0 0.3rem; }
+.stage__tools .icon { vertical-align: -0.25em; margin-right: 0.35rem; color: #3567B8; }
 
 .stage__todo { margin: 0; color: var(--muted); font-size: 0.85rem; }
 
