@@ -1,0 +1,29 @@
+---
+layout: play
+title: Your sticker book
+description: Collect stickers as you explore the site, read articles, play the games and use the free tools. A few of them are secret.
+lede: "Collect stickers as you read, play and use the tools. A few are secret: the hints will help."
+permalink: /play/stickers/
+---
+<div class="sticker-progress">
+  <p class="sticker-progress__count"><span data-sticker-count>0</span> of {{ site.data.stickers.size }} collected</p>
+  <span class="sticker-progress__bar" aria-hidden="true"><span data-sticker-bar></span></span>
+</div>
+
+<ul class="stickers">
+  {%- for s in site.data.stickers %}
+  {%- assign tilt = forloop.index | modulo: 5 | minus: 2 | times: 3 %}
+  <li class="sticker{% if s.secret %} sticker--secret{% endif %}" data-sticker="{{ s.id }}"{% if s.secret %} data-hint="{{ s.hint }}" data-how="{{ s.how }}"{% endif %} style="--c: {{ s.colour }}; --tilt: {{ tilt }}deg">
+    <span class="sticker__badge" aria-hidden="true">
+      <span class="sticker__face">{% include tool-icon.html id=s.icon size=34 %}</span>
+      <span class="sticker__q">?</span>
+    </span>
+    <span class="sticker__name">{% if s.secret %}<span class="sticker__real">{{ s.name }}</span><span class="sticker__hidden">Secret sticker</span>{% else %}{{ s.name }}{% endif %}</span>
+    <span class="sticker__how" data-sticker-how>{% if s.secret %}{{ s.hint }}{% else %}{{ s.how }}{% endif %}</span>
+    <span class="sticker__when" data-sticker-when></span>
+  </li>
+  {%- endfor %}
+</ul>
+
+<p class="play-page__more">Stickers live in this browser only. Clearing your browser data, or using another device, starts a new book. Find more to do on the <a href="{{ '/play/' | relative_url }}">games page</a>.</p>
+<script src="{{ '/assets/js/games.js' | relative_url }}?v={{ site.time | date: '%s' }}" defer></script>

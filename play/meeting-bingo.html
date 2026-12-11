@@ -1,0 +1,39 @@
+---
+layout: play
+title: Meeting bingo
+description: A light-hearted bingo card of phrases heard in most meetings. Open it in your next meeting, mark them as you hear them, and get a line.
+lede: "Open this in your next meeting and mark the phrases as you hear them. Five in a row wins. Please celebrate quietly."
+permalink: /play/meeting-bingo/
+---
+{%- assign bg = site.data.bingo %}
+<section class="bingo play" data-bingo hidden aria-labelledby="bingo-title">
+  <div class="play__head">
+    {% include mascot.html size=64 mood="happy" %}
+    <div>
+      <h2 class="play__title" id="bingo-title">Today’s card</h2>
+      <p class="play__lede">Your card stays the same all day, so you can come back to it. Want a different one? Deal a new card.</p>
+    </div>
+  </div>
+  <p class="bingo__banner" data-bingo-banner hidden role="status">Bingo! Now, back to the agenda.</p>
+  <div class="bingo__grid" data-bingo-grid></div>
+  <div class="bingo__actions">
+    <button type="button" class="prep-card__ghost" data-bingo-new>Deal a new card</button>
+    <button type="button" class="prep-card__ghost" data-bingo-print>Print it</button>
+  </div>
+  <script type="application/json" data-bingo-data>{{ bg | jsonify }}</script>
+</section>
+
+<div class="play-page__notes" data-bingo-fallback>
+  <h2 class="section-title">The phrases</h2>
+  <ul>
+    {%- for p in bg.phrases %}
+    <li>{{ p }}</li>
+    {%- endfor %}
+  </ul>
+</div>
+
+<div class="play-page__notes">
+  <h2 class="section-title">The serious bit</h2>
+  <p>If you hear “Let’s take this offline” and “Who owns this?” in the same meeting, the meeting may be missing a decision-maker or a clear question. A good agenda names the decision first. And if “The requirements are in an email somewhere” comes up, that’s your cue: <a href="{{ '/apps/notes-to-stories/' | relative_url }}">turn the notes into stories</a>.</p>
+</div>
+<script src="{{ '/assets/js/games.js' | relative_url }}?v={{ site.time | date: '%s' }}" defer></script>

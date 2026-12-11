@@ -1,0 +1,39 @@
+---
+layout: play
+title: Five whys
+description: A short root cause game for business analysts. Start from a symptom, pick the next "why", avoid the dead ends and find a cause you can actually fix.
+lede: "Start from a symptom and keep asking why. Some answers are dead ends. Find a cause you can actually fix."
+permalink: /play/five-whys/
+---
+{%- assign wy = site.data.whys %}
+<section class="whys play" data-whys hidden aria-labelledby="whys-title">
+  <div class="play__head">
+    {% include mascot.html size=72 mood="think" %}
+    <div>
+      <h2 class="play__title" id="whys-title">Pick a problem</h2>
+      <div class="whys__tabs" data-whys-tabs role="group" aria-label="Pick a problem"></div>
+    </div>
+  </div>
+  <ol class="whys__chain" data-whys-chain></ol>
+  <div class="whys__choices" data-whys-choices></div>
+  <p class="whys__status" data-whys-status role="status" aria-live="polite"></p>
+  <script type="application/json" data-whys-data>{{ wy | jsonify }}</script>
+</section>
+
+<div class="play-page__notes" data-whys-fallback>
+  {%- for s in wy %}
+  <h2 class="section-title">{{ s.title }}</h2>
+  <p>{{ s.symptom }}</p>
+  <p><strong>Root cause:</strong> {{ s.nodes.root.finding }} {{ s.nodes.root.fix }}</p>
+  {%- endfor %}
+</div>
+
+<div class="play-page__notes">
+  <h2 class="section-title">Tips for real five whys</h2>
+  <ul>
+    <li>Ask about the process, not the person. “Who forgot?” ends the conversation; “what let it happen?” keeps it going.</li>
+    <li>Five is a guide, not a rule. Stop when you reach something you can change.</li>
+    <li>Check each answer with evidence: data, a screen, a person who does the work.</li>
+  </ul>
+</div>
+<script src="{{ '/assets/js/games.js' | relative_url }}?v={{ site.time | date: '%s' }}" defer></script>

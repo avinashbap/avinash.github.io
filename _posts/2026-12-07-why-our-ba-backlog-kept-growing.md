@@ -21,6 +21,8 @@ Trace a handful of stories from idea to development and a different picture tend
 
 Reviews happen when stakeholders have time, and stakeholders rarely have time. So stories sit. Under pressure to keep developers busy, some slip into a sprint half confirmed. Then the questions arrive mid-sprint: what should happen when a price has expired, which users are allowed to change a setting, does this rule apply to orders from every channel? Each question means a pause, a message, a wait, and sometimes rework on code that's already written.
 
+{% include scroll-diagram.html id="backlog-wait" %}
+
 This is expensive. In PMI's Pulse of the Profession research on requirements management, 47% of unsuccessful projects missed their goals because of inaccurate requirements management. Stories that enter development before they're truly agreed are one of the most common ways that happens.
 
 The growing backlog isn't saying the analysts are slow. It's saying decisions are slow.

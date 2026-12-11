@@ -414,8 +414,10 @@
     // For "Welcome back" on the home page
     state.pct = pct;
     state.next = charterFilled() ? (next ? { title: $(".step__title", next.step).firstChild.textContent.trim(), mission: missionTitle[next.mission] || "" } : null) : { title: "Write your charter", mission: "" };
+    state.missions = missionsDone;
     state.updated = new Date().toISOString();
     write(PATH, state);
+    document.dispatchEvent(new CustomEvent("avinashba:progress"));
   }
 
   function celebrate(text) {

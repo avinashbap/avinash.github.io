@@ -46,6 +46,7 @@
     bar.setAttribute("aria-hidden", "true");
     document.body.appendChild(bar);
     var best = 0;
+    var finished = false;
     var queued = false;
     var saveTimer = 0;
 
@@ -77,6 +78,11 @@
         keys.slice(20).forEach(function (k) { delete all[k]; });
         localStorage.setItem(PKEY, JSON.stringify(all));
       } catch (e) { /* storage off: no "Continue reading" */ }
+      if (best >= 90 && !finished) {
+        finished = true;
+        document.dispatchEvent(new CustomEvent("avinashba:progress"));
+        nudge();
+      }
     }
 
     function queue() {
@@ -88,6 +94,49 @@
     window.addEventListener("scroll", queue, { passive: true });
     window.addEventListener("resize", queue);
     measure();
+  }
+
+  // "Up next" (_includes/up-next.html): articles the reader hasn't finished
+  // come first, and Sticky suggests one when the reader reaches the end.
+  var upNext = document.querySelector("[data-up-next]");
+  var nextRead = null;
+  if (upNext) {
+    var progress = {};
+    try { progress = JSON.parse(localStorage.getItem("avinashba.progress.v1") || "{}") || {}; } catch (e) { progress = {}; }
+    var items = Array.prototype.slice.call(upNext.querySelectorAll("[data-up-url]"));
+    var done = function (li) { var p = progress[li.getAttribute("data-up-url")]; return !!(p && p.p >= 90); };
+    var ordered = items.filter(function (li) { return !done(li); }).concat(items.filter(done));
+    ordered.forEach(function (li, i) {
+      li.hidden = i >= 2;
+      li.querySelector(".up-next__done").hidden = !done(li);
+      li.parentNode.appendChild(li);
+    });
+    if (ordered.length && !done(ordered[0])) nextRead = ordered[0];
+  }
+
+  function nudge() {
+    var box = document.querySelector("[data-nudge]");
+    if (!box || !upNext) return;
+    var key = "avinashba.nudged." + (article && article.getAttribute("data-read-url"));
+    try { if (sessionStorage.getItem(key)) return; sessionStorage.setItem(key, "1"); } catch (e) { /* no session storage */ }
+    var link = box.querySelector("[data-nudge-link]");
+    var target = nextRead ? nextRead.querySelector(".up-next__link") : upNext.querySelector("[data-up-game]");
+    if (target) {
+      link.href = target.getAttribute("href");
+      link.textContent = "Up next: " + (nextRead ? target.textContent : upNext.querySelector(".up-next__game-title").textContent);
+    }
+    box.hidden = false;
+    box.classList.add("is-in");
+    var hide = function () { box.hidden = true; };
+    box.querySelector("[data-nudge-close]").addEventListener("click", hide);
+    window.setTimeout(hide, 12000);
+    // No need for the note once the "Up next" section itself is on screen
+    if ("IntersectionObserver" in window) {
+      var io = new IntersectionObserver(function (entries) {
+        if (entries[0].isIntersecting) { hide(); io.disconnect(); }
+      });
+      window.setTimeout(function () { io.observe(upNext); }, 1500);
+    }
   }
 
   var cards = document.querySelectorAll("[data-read-card]");

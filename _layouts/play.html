@@ -1,0 +1,21 @@
+---
+layout: default
+---
+{%- comment -%}
+  The games and activities under /play/. Like a page, but without the prose
+  styles, so each game controls its own spacing. Front matter: title,
+  description, and optionally lede (a line under the title).
+{%- endcomment %}
+<article class="post play-page">
+  <header class="post-header">
+    {%- if page.url != '/play/' %}
+    <p class="breadcrumb"><a href="{{ '/play/' | relative_url }}">Games and activities</a></p>
+    {%- endif %}
+    <h1>{{ page.title }}</h1>
+  </header>
+  {%- if page.lede %}
+  <p class="lede play-page__lede">{{ page.lede }}</p>
+  {%- endif %}
+{{ content }}
+  <p class="play-page__private">Everything here runs in your browser. Your answers, streaks and stickers stay on this device and aren’t sent anywhere.</p>
+</article>

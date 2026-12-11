@@ -1,0 +1,31 @@
+---
+layout: play
+title: Sticky’s comic
+description: Short three-panel comic strips about everyday business analysis, starring Sticky the sticky note. Vague requirements, done or done done, and the meeting about the meeting.
+lede: "Short strips about everyday BA life, starring Sticky. Any resemblance to your last sprint is entirely coincidental."
+permalink: /play/comic/
+---
+<div class="comic" data-comic>
+  {%- for strip in site.data.comics %}
+  <article class="strip" data-strip="{{ strip.id }}" aria-labelledby="strip-{{ strip.id }}">
+    <h2 class="strip__title" id="strip-{{ strip.id }}"><span class="strip__num">{{ forloop.index }}</span> {{ strip.title }}</h2>
+    <div class="strip__panels">
+      {%- for panel in strip.panels %}
+      <div class="panel">
+        <div class="panel__lines">
+          {%- for line in panel.lines %}
+          <p class="bubble bubble--{% if line.who == 'Sticky' %}sticky{% else %}other{% endif %}"><span class="bubble__who">{{ line.who }}</span> {{ line.say }}</p>
+          {%- endfor %}
+        </div>
+        <div class="panel__stage">
+          {%- if panel.sign %}<span class="panel__sign">{{ panel.sign }}</span>{% endif %}
+          {% include mascot.html size=84 mood=panel.mood %}
+        </div>
+      </div>
+      {%- endfor %}
+    </div>
+  </article>
+  {%- endfor %}
+</div>
+<p class="play-page__more">Enjoyed these? The <a href="{{ '/play/five-whys/' | relative_url }}">five whys game</a> and <a href="{{ '/play/prioritise/' | relative_url }}">Prioritise under pressure</a> turn strips 5 and 6 into something you can practise.</p>
+<script src="{{ '/assets/js/games.js' | relative_url }}?v={{ site.time | date: '%s' }}" defer></script>

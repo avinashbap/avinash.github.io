@@ -1,0 +1,94 @@
+# Sticky's comic (/play/comic/): three-panel strips about everyday BA life.
+# Sticky is drawn in each panel (mood: wave, think, happy or wow); everyone
+# else speaks from off-panel, by role. Made-up, light, no real projects.
+#
+#   lines  who says what, top to bottom. who: Sticky, or a role
+#   sign   optional: a card Sticky holds up
+- id: small-change
+  title: Just a small change
+  panels:
+    - mood: happy
+      lines:
+        - { who: Stakeholder, say: "Quick one. Can we make a small change?" }
+        - { who: Sticky, say: "Sure! What is it?" }
+    - mood: think
+      lines:
+        - { who: Stakeholder, say: "Make the new system do everything the old one did. Plus the new things." }
+    - mood: wow
+      lines:
+        - { who: Sticky, say: "So… everything?" }
+        - { who: Stakeholder, say: "A small everything." }
+- id: how-fast
+  title: How fast is fast?
+  panels:
+    - mood: think
+      lines:
+        - { who: Stakeholder, say: "The new screen must be fast." }
+        - { who: Sticky, say: "How fast?" }
+    - mood: think
+      lines:
+        - { who: Stakeholder, say: "Faster than the old one." }
+        - { who: Sticky, say: "How fast is the old one?" }
+    - mood: happy
+      sign: "Results in under 2 seconds"
+      lines:
+        - { who: Stakeholder, say: "…Nobody knows." }
+        - { who: Sticky, say: "Let’s measure it, then write it down." }
+- id: done-done
+  title: Done, or done done?
+  panels:
+    - mood: happy
+      lines:
+        - { who: Developer, say: "It’s done!" }
+        - { who: Sticky, say: "Great!" }
+    - mood: wow
+      lines:
+        - { who: Tester, say: "It breaks with expired coupons." }
+        - { who: Developer, say: "That wasn’t in the story." }
+    - mood: happy
+      sign: "Definition of Done"
+      lines:
+        - { who: Sticky, say: "Let’s agree what done means. Before the next one." }
+- id: meeting
+  title: The meeting about the meeting
+  panels:
+    - mood: think
+      lines:
+        - { who: Organiser, say: "Let’s have a quick meeting to plan the meeting." }
+    - mood: wow
+      lines:
+        - { who: Organiser, say: "Then a follow-up to review the plan." }
+    - mood: happy
+      sign: "1 decision · 15 minutes"
+      lines:
+        - { who: Sticky, say: "How about one meeting, one decision, fifteen minutes?" }
+- id: why-why-why
+  title: Why, why, why
+  panels:
+    - mood: think
+      lines:
+        - { who: Manager, say: "The report is late again!" }
+        - { who: Sticky, say: "Why?" }
+    - mood: think
+      lines:
+        - { who: Manager, say: "The stock numbers are typed in by hand." }
+        - { who: Sticky, say: "Why?" }
+    - mood: happy
+      lines:
+        - { who: Manager, say: "…Because nobody ever asked for an export." }
+        - { who: Sticky, say: "There it is. Root cause found." }
+- id: friday
+  title: Go-live Friday
+  panels:
+    - mood: wow
+      lines:
+        - { who: Project lead, say: "Great news: we go live on Friday!" }
+        - { who: Sticky, say: "This Friday?" }
+    - mood: think
+      lines:
+        - { who: Project lead, say: "Is that a problem?" }
+        - { who: Sticky, say: "Three stories haven’t been tested yet." }
+    - mood: happy
+      sign: "Must · Should · Could"
+      lines:
+        - { who: Sticky, say: "Let’s agree what Friday must have, and what follows next week." }

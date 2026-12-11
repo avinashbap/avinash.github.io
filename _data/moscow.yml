@@ -1,0 +1,77 @@
+# Prioritise under pressure (/play/prioritise/): sort ten requests into
+# Must, Should, Could and Won't for a first release, within a budget.
+# Invented example: no real company or project.
+#
+#   best   the category a good answer uses: M, S, C or W
+#   who    the stakeholder who reacts
+#   low    what they say if it's placed lower than best
+#   high   what they say if it's placed higher than best
+title: A small gym’s first online booking
+intro: "The gym wants members to book classes online. Launch is in six weeks, and the team can deliver about 20 points of work. Sort the ten requests. Keep Musts to about 60% of the budget, so one bad week doesn’t sink the launch."
+budget: 20
+must_share: 60
+requests:
+  - id: book
+    title: Book a class online
+    effort: 4
+    best: M
+    who: Gym manager
+    low: "Without booking there’s no feature. That’s the whole point of the release."
+  - id: cancel
+    title: Cancel a booking
+    effort: 2
+    best: M
+    who: Front desk
+    low: "If members can’t cancel, they hold places they won’t use, and we spend the mornings on the phone."
+  - id: consent
+    title: Record members’ consent to store their details
+    effort: 2
+    best: M
+    who: Data protection lead
+    low: "We can’t go live without this. It’s a legal requirement, not a nice-to-have."
+  - id: today
+    title: Staff list of today’s bookings
+    effort: 2
+    best: M
+    who: Instructor
+    low: "How do I check people in without a list? I’ll be guessing at the door."
+  - id: waitlist
+    title: Waiting list when a class is full
+    effort: 3
+    best: S
+    who: Members’ rep
+    low: "Popular classes fill in minutes. A waiting list would make people much happier."
+    high: "It’s great, but the release works without it for the first few weeks."
+  - id: reminder
+    title: Reminder email the day before
+    effort: 2
+    best: S
+    who: Gym manager
+    low: "Reminders cut no-shows. I’d like it soon, if not on day one."
+    high: "Nice, but the launch doesn’t depend on it."
+  - id: pay
+    title: Pay for single classes online
+    effort: 5
+    best: C
+    who: Finance
+    low: "Most people pay monthly anyway. Fine to leave it out this time."
+    high: "Five points for something most members won’t use yet? That’s a quarter of the budget."
+  - id: profiles
+    title: Instructor profiles with photos
+    effort: 2
+    best: C
+    who: Marketing
+    low: "Shame, but it can wait."
+    high: "It looks nice, but nobody will miss it in week one."
+  - id: dark
+    title: Dark mode
+    effort: 2
+    best: W
+    who: Developer
+    high: "I love dark mode, but not instead of the booking rules."
+  - id: reviews
+    title: Class ratings and reviews
+    effort: 3
+    best: W
+    who: Gym manager
+    high: "Reviews need moderating, and we don’t have anyone for that yet. Later."

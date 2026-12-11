@@ -23,6 +23,7 @@
   }
   function save(list) {
     try { localStorage.setItem(KEY, JSON.stringify(list)); } catch (e) { /* storage off */ }
+    document.dispatchEvent(new CustomEvent("avinashba:progress"));
   }
 
   var $ = function (sel) { return box.querySelector(sel); };

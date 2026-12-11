@@ -1,0 +1,28 @@
+---
+layout: play
+title: What kind of BA are you?
+description: Eight light questions to find your business analyst type, The Detective, The Translator, The Diplomat or The Architect, with your strengths, a watch-out and a card to share.
+lede: "Eight light questions, four types. A bit of fun, not a personality test: most good BAs are a mix of all four."
+permalink: /play/ba-type/
+---
+{%- assign bt = site.data.ba_types %}
+<section class="batype play" data-batype hidden aria-labelledby="batype-title">
+  <div class="play__head">
+    {% include mascot.html size=72 mood="think" %}
+    <div>
+      <h2 class="play__title" id="batype-title">Find your BA type</h2>
+      <div class="batype__dots" data-batype-dots aria-hidden="true"></div>
+    </div>
+  </div>
+  <div class="batype__stage" data-batype-stage aria-live="polite"></div>
+  <script type="application/json" data-batype-data>{{ bt | jsonify }}</script>
+</section>
+
+<div class="play-page__notes" data-batype-fallback>
+  <h2 class="section-title">The four types</h2>
+  {%- for t in bt.types %}
+  <h3>{{ t.name }}</h3>
+  <p>{{ t.line }} <strong>Strengths:</strong> {{ t.strengths }} <strong>Watch out for:</strong> {{ t.watch }}</p>
+  {%- endfor %}
+</div>
+<script src="{{ '/assets/js/games.js' | relative_url }}?v={{ site.time | date: '%s' }}" defer></script>

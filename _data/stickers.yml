@@ -1,0 +1,128 @@
+# The sticker book (/play/stickers/). assets/js/site.js checks the rules on
+# every page, from what the site already keeps in this browser, and says
+# when a new sticker is earned. The rule for each id lives in site.js
+# ("Stickers"), so add a rule there when you add a sticker here.
+#
+#   id      matches the rule in site.js
+#   name    shown on the sticker
+#   how     how to earn it
+#   icon    an id from _includes/tool-icon.html
+#   colour  the sticker's background
+#   secret  true: shows "?" and the hint until it's found
+#   hint    for secret stickers, shown instead of "how"
+- id: first-steps
+  name: First steps
+  how: Visit three pages.
+  icon: arrow
+  colour: "#3567B8"
+- id: explorer
+  name: Explorer
+  how: Visit fifteen different pages.
+  icon: discover
+  colour: "#2E8B57"
+- id: bookworm
+  name: Bookworm
+  how: Read an article to the end.
+  icon: book
+  colour: "#B44A9A"
+- id: scholar
+  name: Scholar
+  how: Read three articles to the end.
+  icon: glossary
+  colour: "#23508A"
+- id: quiz-whiz
+  name: Quiz whiz
+  how: Answer three quick checks in articles.
+  icon: check
+  colour: "#E0574B"
+- id: vague-hunter
+  name: Vague hunter
+  how: Finish Spot the vague words.
+  icon: story-checker
+  colour: "#C27C0E"
+- id: day-one
+  name: Day one
+  how: Answer a daily challenge.
+  icon: gantt-chart
+  colour: "#3567B8"
+- id: on-a-roll
+  name: On a roll
+  how: Answer the daily challenge three days in a row.
+  icon: deliver
+  colour: "#E0574B"
+- id: week-of-wins
+  name: Week of wins
+  how: Answer the daily challenge seven days in a row.
+  icon: roadmap
+  colour: "#B44A9A"
+- id: inbox-zero
+  name: Inbox zero
+  how: Reply to every message in Stakeholder inbox.
+  icon: stakeholder-map
+  colour: "#2E8B57"
+- id: prioritiser
+  name: Prioritiser
+  how: Finish Prioritise under pressure.
+  icon: prioritization
+  colour: "#23508A"
+- id: root-finder
+  name: Root finder
+  how: Reach a root cause in Five whys.
+  icon: ai-accuracy-explainer
+  colour: "#C27C0E"
+- id: bingo
+  name: Bingo!
+  how: Complete a line in Meeting bingo.
+  icon: raci-chart
+  colour: "#E0574B"
+- id: know-yourself
+  name: Know yourself
+  how: Find out what kind of BA you are.
+  icon: persona
+  colour: "#B44A9A"
+- id: comic-fan
+  name: Comic fan
+  how: Read all of Sticky’s comic strips.
+  icon: notes-to-stories
+  colour: "#3567B8"
+- id: toolsmith
+  name: Toolsmith
+  how: Use three of the free tools.
+  icon: decision-table-builder
+  colour: "#2E8B57"
+- id: chartered
+  name: Chartered
+  how: Write your charter on the BA path.
+  icon: define
+  colour: "#23508A"
+- id: mission-done
+  name: Mission done
+  how: Complete a mission on the BA path.
+  icon: story-map
+  colour: "#C27C0E"
+- id: interview-ready
+  name: Interview ready
+  how: Tick ten interview questions you can answer.
+  icon: interview-questions
+  colour: "#E0574B"
+- id: secret-handshake
+  name: Secret handshake
+  how: You poked Sticky five times. It didn’t mind.
+  hint: Sticky doesn’t mind a poke or five.
+  icon: sun
+  colour: "#F2BC3A"
+  secret: true
+- id: peekaboo
+  name: Peekaboo
+  how: You typed Sticky’s name and it came to say hello.
+  hint: Type Sticky’s name anywhere on the site.
+  icon: moon
+  colour: "#B44A9A"
+  secret: true
+- id: approved
+  name: Approved!
+  how: You found the old cheat code. It ends in B, A, after all.
+  hint: Old gamers know the code. It even ends in B, A.
+  icon: check
+  colour: "#2E8B57"
+  secret: true

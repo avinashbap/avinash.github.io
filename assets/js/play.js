@@ -36,8 +36,21 @@
     window.setTimeout(function () { burst.remove(); }, 900);
   }
 
+  // What the reader finished, for the BA path and the sticker book
+  // (avinashba.play.v1). Other keys in it belong to assets/js/games.js.
+  function remember(change) {
+    try {
+      var p = JSON.parse(localStorage.getItem("avinashba.play.v1") || "{}");
+      if (!p || typeof p !== "object" || Array.isArray(p)) p = {};
+      change(p);
+      p.at = Date.now();
+      localStorage.setItem("avinashba.play.v1", JSON.stringify(p));
+    } catch (e) { /* storage off */ }
+    document.dispatchEvent(new CustomEvent("avinashba:progress"));
+  }
+
   // --- Quizzes ---------------------------------------------------------------
-  each("[data-quiz]", function (quiz) {
+  each("[data-quiz]", function (quiz, n) {
     var answer = quiz.getAttribute("data-answer");
     var result = quiz.querySelector(".quiz__result");
     var why = quiz.querySelector(".quiz__why");
@@ -57,6 +70,11 @@
           Array.prototype.forEach.call(buttons, function (o) { o.disabled = true; });
           result.textContent = "Right.";
           react(quiz, "happy");
+          remember(function (p) {
+            var id = window.location.pathname + "#" + n;
+            p.quizzes = Array.isArray(p.quizzes) ? p.quizzes : [];
+            if (p.quizzes.indexOf(id) < 0) p.quizzes.push(id);
+          });
         } else {
           b.classList.add("is-wrong");
           b.disabled = true;
@@ -164,7 +182,7 @@
       next.hidden = false;
       round = rounds.length;
       // For the BA path's "Play" step (assets/js/path.js)
-      try { localStorage.setItem("avinashba.play.v1", JSON.stringify({ hunt: true, at: Date.now() })); } catch (e) { /* storage off */ }
+      remember(function (p) { p.hunt = true; });
     }
 
     next.addEventListener("click", function () {

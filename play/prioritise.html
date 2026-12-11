@@ -1,0 +1,49 @@
+---
+layout: play
+title: Prioritise under pressure
+description: A short MoSCoW prioritisation game. Sort ten requests for a first release into Must, Should, Could and Won't within a budget, then hear what the stakeholders think.
+lede: "Ten requests, twenty points, one launch. Sort each one into Must, Should, Could or Won’t, then hear what the stakeholders think."
+permalink: /play/prioritise/
+---
+{%- assign mo = site.data.moscow %}
+{%- assign cats = "M:Must,S:Should,C:Could,W:Won’t" | split: "," %}
+<section class="moscow play" data-moscow aria-labelledby="moscow-title">
+  <div class="play__head">
+    {% include mascot.html size=72 mood="think" %}
+    <div>
+      <h2 class="play__title" id="moscow-title">{{ mo.title }}</h2>
+      <p class="play__lede">{{ mo.intro }}</p>
+    </div>
+  </div>
+  <ul class="moscow__cards">
+    {%- for r in mo.requests %}
+    <li class="moscow__card" data-request="{{ r.id }}">
+      <span class="moscow__effort">{{ r.effort }} pts</span>
+      <span class="moscow__name">{{ r.title }}</span>
+      <span class="moscow__picks" role="group" aria-label="Priority for {{ r.title }}">
+        {%- for c in cats %}{% assign kv = c | split: ":" %}
+        <button type="button" class="moscow__pick moscow__pick--{{ kv.first }}" data-pick="{{ kv.first }}" aria-pressed="false" disabled><span aria-hidden="true">{{ kv.first }}</span><span class="visually-hidden">{{ kv.last }}</span></button>
+        {%- endfor %}
+      </span>
+    </li>
+    {%- endfor %}
+  </ul>
+  <div class="moscow__budget">
+    <div class="moscow__bar" data-moscow-bar aria-hidden="true">
+      <span class="moscow__seg moscow__seg--M" data-seg="M"></span><span class="moscow__seg moscow__seg--S" data-seg="S"></span><span class="moscow__seg moscow__seg--C" data-seg="C"></span>
+      <i class="moscow__cap" style="left: {{ mo.must_share }}%"></i>
+    </div>
+    <p class="moscow__totals" data-moscow-totals role="status" aria-live="polite">Budget: {{ mo.budget }} points</p>
+    <p class="moscow__legend"><span class="moscow__key moscow__key--M"></span>Must <span class="moscow__key moscow__key--S"></span>Should <span class="moscow__key moscow__key--C"></span>Could <span class="moscow__key moscow__key--cap"></span>{{ mo.must_share }}% line</p>
+    <button type="button" class="play__button" data-moscow-check disabled>Place all {{ mo.requests.size }} requests</button>
+  </div>
+  <div class="moscow__out" data-moscow-out hidden role="status"></div>
+  <script type="application/json" data-moscow-data>{{ mo | jsonify }}</script>
+</section>
+
+<div class="play-page__notes">
+  <h2 class="section-title">About MoSCoW</h2>
+  <p>MoSCoW sorts work into <strong>Must have</strong> (the release fails without it), <strong>Should have</strong> (important, but there’s a workaround), <strong>Could have</strong> (nice if there’s time) and <strong>Won’t have this time</strong>. A common rule of thumb is to keep Musts to about 60% of the effort, so the release survives a bad week.</p>
+  <p>Want to try it on your own backlog? The <a href="{{ '/apps/prioritization/' | relative_url }}">Prioritization tool</a> does MoSCoW and more.</p>
+</div>
+<script src="{{ '/assets/js/games.js' | relative_url }}?v={{ site.time | date: '%s' }}" defer></script>

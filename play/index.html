@@ -1,0 +1,37 @@
+---
+layout: play
+title: Games and activities
+description: Short, free games for business analysts and anyone learning the role. A daily challenge, a stakeholder inbox, prioritising under pressure, five whys, meeting bingo, a comic and a sticker book.
+lede: "Short games about the everyday work of a business analyst. Light, but every one teaches something you can use on Monday."
+permalink: /play/
+---
+<div class="play-stats">
+  <a class="play-stat" href="{{ '/play/daily/' | relative_url }}" data-game-key="daily">
+    <span class="play-stat__icon">{% include tool-icon.html id="gantt-chart" size=24 %}</span>
+    <span class="play-stat__label">Daily challenge</span>
+    <span class="play-stat__value" data-game-status hidden></span>
+  </a>
+  <a class="play-stat" href="{{ '/play/stickers/' | relative_url }}" data-game-key="stickers">
+    <span class="play-stat__icon">{% include tool-icon.html id="check" size=24 %}</span>
+    <span class="play-stat__label">Your sticker book</span>
+    <span class="play-stat__value"><span data-sticker-count>0</span> of {{ site.data.stickers.size }} collected</span>
+  </a>
+</div>
+
+{% include daily-card.html %}
+
+<h2 class="section-title">All the games</h2>
+<ul class="game-grid">
+  {%- for g in site.data.games %}{% if g.id != "daily" %}
+  <li>
+    <a class="game-card" href="{{ g.url | relative_url }}" data-game-key="{{ g.key }}">
+      <span class="game-card__icon">{% include tool-icon.html id=g.icon size=28 %}</span>
+      <span class="game-card__title">{{ g.title }}</span>
+      <span class="game-card__line">{{ g.line }}</span>
+      <span class="game-card__meta">{{ g.time }}<span class="game-card__status" data-game-status hidden></span></span>
+    </a>
+  </li>
+  {%- endif %}{% endfor %}
+</ul>
+
+<p class="play-page__more">Want something more structured? <a href="{{ '/ba-path/' | relative_url }}">Follow the BA path</a>, or practise with <a href="{{ '/ba-interview-prep/' | relative_url }}">BA interview prep</a>.</p>

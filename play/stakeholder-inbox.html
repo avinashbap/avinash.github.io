@@ -1,0 +1,35 @@
+---
+layout: play
+title: Stakeholder inbox
+description: A short game for business analysts. Seven messages from stakeholders on a made-up project arrive one at a time. Pick how you'd reply, and see what a good BA would do.
+lede: "Seven messages from a made-up project. Pick how you’d reply to each, and see what a good BA would do."
+permalink: /play/stakeholder-inbox/
+---
+{%- assign ib = site.data.inbox %}
+<section class="inbox play" data-inbox hidden aria-labelledby="inbox-title">
+  <div class="play__head">
+    {% include mascot.html size=72 mood="think" %}
+    <div>
+      <h2 class="play__title" id="inbox-title">{{ ib.title }}</h2>
+      <p class="play__lede">{{ ib.intro }}</p>
+    </div>
+  </div>
+  <p class="inbox__score" data-inbox-score></p>
+  <div class="inbox__layout">
+    <ol class="inbox__list" data-inbox-list aria-label="Messages"></ol>
+    <div class="inbox__pane" data-inbox-pane></div>
+  </div>
+  <script type="application/json" data-inbox-data>{{ ib | jsonify }}</script>
+</section>
+
+<div class="play-page__notes" data-inbox-fallback>
+  <h2 class="section-title">{{ ib.title }}</h2>
+  <p>{{ ib.intro }}</p>
+  {%- for m in ib.messages %}
+  {%- assign best = m.replies | where: "score", 2 | first %}
+  <h3>{{ m.from }}: {{ m.subject }}</h3>
+  <p>{{ m.text }}</p>
+  <p><strong>A good reply:</strong> {{ best.text }} {{ best.feedback }}</p>
+  {%- endfor %}
+</div>
+<script src="{{ '/assets/js/games.js' | relative_url }}?v={{ site.time | date: '%s' }}" defer></script>

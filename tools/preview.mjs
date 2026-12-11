@@ -96,6 +96,9 @@ for (const term of site.glossary) await writePage(term, term.content);
 
 // Pages: every top-level .md or .html file with front matter, plus templates/*.md
 const pageFiles = readdirSync(root).filter((n) => /\.(md|html|json)$/.test(n) && n !== "README.md");
+for (const dir of ["play"]) {
+  if (existsSync(join(root, dir))) pageFiles.push(...readdirSync(join(root, dir)).filter((n) => /\.(md|html)$/.test(n)).map((n) => `${dir}/${n}`));
+}
 if (existsSync(join(root, "templates"))) {
   pageFiles.push(...readdirSync(join(root, "templates")).filter((n) => n.endsWith(".md")).map((n) => `templates/${n}`));
 }

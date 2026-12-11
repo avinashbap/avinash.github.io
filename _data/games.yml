@@ -1,0 +1,78 @@
+# The games and activities on /play/, and the activity suggested at the end
+# of an article (_includes/up-next.html).
+#
+#   key      where its "done" mark lives: a key in avinashba.play.v1, or
+#            "daily" (avinashba.daily.v1) or "stickers" (avinashba.stickers.v1)
+#   topics   article topics it suits (the first match is suggested)
+- id: daily
+  title: Daily BA challenge
+  url: /play/daily/
+  icon: gantt-chart
+  time: 1 minute
+  line: One question a day, the same for everyone. Keep your streak going.
+  key: daily
+  topics: []
+- id: inbox
+  title: Stakeholder inbox
+  url: /play/stakeholder-inbox/
+  icon: stakeholder-map
+  time: 6 minutes
+  line: Seven messages from a made-up project. How would you reply?
+  key: inbox
+  topics: ["Product ownership", "Business analysis"]
+- id: prioritise
+  title: Prioritise under pressure
+  url: /play/prioritise/
+  icon: prioritization
+  time: 5 minutes
+  line: Ten requests, twenty points, one launch. Must, should, could or won’t?
+  key: moscow
+  topics: ["Agile"]
+- id: whys
+  title: Five whys
+  url: /play/five-whys/
+  icon: ai-accuracy-explainer
+  time: 4 minutes
+  line: Dig from the symptom to a root cause you can fix.
+  key: whys
+  topics: ["Legacy modernization", "AI in delivery"]
+- id: vague
+  title: Spot the vague words
+  url: /#play
+  icon: story-checker
+  time: 3 minutes
+  line: Tap the words a tester couldn’t check.
+  key: hunt
+  topics: ["User stories"]
+- id: ba-type
+  title: What kind of BA are you?
+  url: /play/ba-type/
+  icon: persona
+  time: 3 minutes
+  line: Eight light questions, four types, and a card to share.
+  key: type
+  topics: []
+- id: bingo
+  title: Meeting bingo
+  url: /play/meeting-bingo/
+  icon: raci-chart
+  time: Your next meeting
+  line: Mark the phrases as you hear them. Shout quietly.
+  key: bingo
+  topics: []
+- id: comic
+  title: Sticky’s comic
+  url: /play/comic/
+  icon: notes-to-stories
+  time: 3 minutes
+  line: Six short strips about everyday BA life.
+  key: comic
+  topics: []
+- id: stickers
+  title: Sticker book
+  url: /play/stickers/
+  icon: check
+  time: As you go
+  line: Collect stickers as you read, play and use the tools.
+  key: stickers
+  topics: []

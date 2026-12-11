@@ -1,0 +1,236 @@
+# The daily BA challenge (/play/daily/, and the card on the home page).
+# Everyone sees the same challenge on the same day: assets/js/games.js picks
+# entry number (days since 1 December 2026) modulo the length of this list,
+# so add new ones at the end. Keep the kinds mixed.
+#
+#   kind     a short label: Vague word, Better criterion, Edge case,
+#            Technique, Term or Scenario
+#   q        the question
+#   options  three answers
+#   answer   the right one, counted from 0
+#   why      one or two sentences shown after answering
+#   link     optional: a page on this site to learn more, and its label
+- kind: Vague word
+  q: "Which word in this requirement can’t be tested? “The search page should load quickly for all users.”"
+  options: ["search", "quickly", "users"]
+  answer: 1
+  why: "“Quickly” means something different to everyone. Say how fast: for example, results within 2 seconds for 95% of searches."
+- kind: Better criterion
+  q: "Which acceptance criterion is easier to test?"
+  options: ["The form is user-friendly.", "Given a required field is empty, when I submit, then I see which field to fill in.", "Errors are handled properly."]
+  answer: 1
+  why: "It names the situation, the action and the result, so a tester knows exactly what to check."
+  link: { url: "/how-to-write-acceptance-criteria/", label: "How to write acceptance criteria" }
+- kind: Edge case
+  q: "A story says: “A customer can apply one discount code at checkout.” Which question finds a missing case?"
+  options: ["What colour is the button?", "What happens if the code has expired?", "Who designed the checkout?"]
+  answer: 1
+  why: "Expired, already-used and mistyped codes are the cases that get missed, then argued about mid-sprint."
+- kind: Technique
+  q: "A discount depends on the customer type and the order size. Which technique captures the rule best?"
+  options: ["A decision table", "A Gantt chart", "A RACI chart"]
+  answer: 0
+  why: "A decision table lists every combination of conditions and its outcome, so gaps and contradictions show up."
+  link: { url: "/apps/decision-table-builder/", label: "Try the Decision Table Builder" }
+- kind: Term
+  q: "What does INVEST describe?"
+  options: ["The qualities of a good user story", "A way to estimate budgets", "A stakeholder analysis grid"]
+  answer: 0
+  why: "Independent, Negotiable, Valuable, Estimable, Small and Testable: a quick checklist for stories."
+- kind: Scenario
+  q: "A stakeholder asks for “a report with every field”. What’s the best first move?"
+  options: ["Build it: they asked for it", "Ask what decision the report helps them make", "Say no: it’s too big"]
+  answer: 1
+  why: "Start from the question the report answers. It usually needs far fewer fields, and better defaults."
+- kind: Vague word
+  q: "“The system should handle large files efficiently.” Which words need numbers?"
+  options: ["system, should", "large, efficiently", "handle, files"]
+  answer: 1
+  why: "How large, and how efficient? For example: files up to 50 MB upload in under 10 seconds."
+- kind: Term
+  q: "In MoSCoW prioritisation, what does the W stand for?"
+  options: ["Want to have", "Won’t have this time", "Wait and see"]
+  answer: 1
+  why: "“Won’t have this time” makes the edge of the scope visible. It’s often the most useful decision of all."
+  link: { url: "/play/prioritise/", label: "Play Prioritise under pressure" }
+- kind: Technique
+  q: "Which helps most to find the root cause of a problem that keeps coming back?"
+  options: ["Five whys", "A burndown chart", "Planning poker"]
+  answer: 0
+  why: "Asking “why” several times moves you from the symptom to a cause you can fix. Stop when you reach something you can act on."
+  link: { url: "/play/five-whys/", label: "Play Five whys" }
+- kind: Better criterion
+  q: "Which version of this criterion can a tester check?"
+  options: ["The total updates correctly.", "When I change the quantity from 1 to 3, the total changes from 10.00 to 30.00.", "The basket works as expected."]
+  answer: 1
+  why: "A concrete example with real numbers leaves nothing to interpret."
+- kind: Edge case
+  q: "“Users can book a meeting room for any time slot.” Which case is most likely missing?"
+  options: ["Two people booking the same slot at the same moment", "Booking a room on a Tuesday", "The room’s name"]
+  answer: 0
+  why: "Clashes and double bookings are where booking rules break. Agree what should happen before it’s built."
+- kind: Scenario
+  q: "Mid-sprint, a developer asks what happens when a price has expired. Nobody knows. What does this usually point to?"
+  options: ["The developer should have guessed", "The story entered the sprint before its rules were agreed", "The sprint was too long"]
+  answer: 1
+  why: "Questions mid-sprint usually mean a story wasn’t ready. A Definition of Ready catches this earlier."
+  link: { url: "/templates/definition-of-ready/", label: "Definition of Ready template" }
+- kind: Term
+  q: "What is a Definition of Ready?"
+  options: ["An agreed checklist a story meets before development starts", "The date a release goes live", "A list of finished features"]
+  answer: 0
+  why: "It stops half-agreed stories slipping into a sprint, where every open question costs more."
+- kind: Technique
+  q: "You want to see which stakeholders have high influence and high interest. Which tool fits?"
+  options: ["A stakeholder map", "A sequence diagram", "A test plan"]
+  answer: 0
+  why: "Plotting influence against interest shows who to work with closely and who to keep informed."
+  link: { url: "/apps/stakeholder-map/", label: "Try the Stakeholder Map" }
+- kind: Vague word
+  q: "“Reports should be available in a timely manner.” What’s the vague part?"
+  options: ["Reports", "available", "in a timely manner"]
+  answer: 2
+  why: "Timely for whom? Say when: for example, by 9 am on the first working day of the month."
+- kind: Edge case
+  q: "“A customer can cancel an order.” Which question matters most?"
+  options: ["Until when? For example, after it has shipped?", "What font is the cancel button?", "How many orders are there today?"]
+  answer: 0
+  why: "The cut-off point decides refunds, stock and who has to stop the parcel. It’s a business rule, not a detail."
+- kind: Scenario
+  q: "Two senior stakeholders want opposite things for the same screen. What’s a good move?"
+  options: ["Go with the more senior one", "Bring them together with the trade-offs and the goal it serves", "Build both versions"]
+  answer: 1
+  why: "Make the conflict visible early, with options tied to the shared goal. Deciding for them in private rarely sticks."
+  link: { url: "/play/stakeholder-inbox/", label: "Play Stakeholder inbox" }
+- kind: Term
+  q: "What is a non-functional requirement?"
+  options: ["A requirement nobody needs", "A quality the system must have, like speed, security or availability", "A requirement that failed testing"]
+  answer: 1
+  why: "It describes how well the system works rather than what it does, and it needs numbers just as much."
+- kind: Better criterion
+  q: "Which is the better criterion for a password reset?"
+  options: ["Password reset is secure.", "The reset link stops working after 30 minutes, or once it has been used.", "Users can reset passwords easily."]
+  answer: 1
+  why: "“Secure” and “easily” can’t be tested. A time limit and single use can."
+- kind: Technique
+  q: "What is a story map mainly for?"
+  options: ["Laying stories out along the user’s journey, then slicing releases", "Tracking bugs", "Estimating in hours"]
+  answer: 0
+  why: "It shows the whole journey at once, so you can pick a first release that works end to end."
+  link: { url: "/apps/story-map/", label: "Try the Story Map" }
+- kind: Scenario
+  q: "In a workshop, one person does most of the talking. What helps most?"
+  options: ["Let them: they know the most", "Have everyone write ideas alone first, then share round the room", "End the workshop early"]
+  answer: 1
+  why: "Writing alone before discussing gives quieter people an equal voice and avoids anchoring on the loudest view."
+- kind: Edge case
+  q: "“Show the customer’s orders from the last 12 months.” What’s easy to forget?"
+  options: ["What to show when there are no orders", "The page title", "The logo"]
+  answer: 0
+  why: "Empty states, first-time users and very long lists are easy to forget and confusing when they go wrong."
+- kind: Vague word
+  q: "“The app should be easy to use for new staff.” Which version is testable?"
+  options: ["The app should be very easy to use.", "New staff complete a first order without help in under 5 minutes.", "The app should look modern."]
+  answer: 1
+  why: "A task, a group of people and a time limit turn “easy” into something you can watch and measure."
+- kind: Term
+  q: "What is scope creep?"
+  options: ["Planned growth of a product", "Requirements growing during a project without agreeing the impact", "A page that loads slowly"]
+  answer: 1
+  why: "Change is normal. Change without agreeing what it costs in time, money or other features is the creep."
+- kind: Technique
+  q: "When is a process map most useful?"
+  options: ["When work passes between people or teams and things get lost", "When choosing colours", "When writing release notes"]
+  answer: 0
+  why: "Hand-offs are where delays and errors hide. Drawing them makes them visible."
+  link: { url: "/apps/text-diagram/", label: "Try Text to Diagram" }
+- kind: Scenario
+  q: "A stakeholder says: “Just make it work like the old system.” What’s the risk?"
+  options: ["None: it saves time", "You rebuild old workarounds and features nobody uses", "The new system will be too fast"]
+  answer: 1
+  why: "Old systems carry workarounds and unused features. A usage review shows what to migrate, redesign, automate or retire."
+  link: { url: "/legacy-modernization-usage-review/", label: "Read about usage reviews" }
+- kind: Better criterion
+  q: "Which is a measurable goal?"
+  options: ["Improve customer satisfaction", "Cut average call time from 8 to 6 minutes by June", "Make support better"]
+  answer: 1
+  why: "A starting point, a target and a date tell everyone what success looks like."
+- kind: Edge case
+  q: "“Send a reminder email two days before the appointment.” What’s missing?"
+  options: ["What if the appointment is booked less than two days ahead?", "The email’s font", "Who wrote the email"]
+  answer: 0
+  why: "Short-notice bookings, cancellations and changed times all need a rule, or customers get odd reminders."
+- kind: Term
+  q: "What does a RACI chart show?"
+  options: ["Who is Responsible, Accountable, Consulted and Informed for each task", "Risks and how likely they are", "The release calendar"]
+  answer: 0
+  why: "It settles “who decides?” before it becomes an argument."
+  link: { url: "/apps/raci-chart/", label: "Try the RACI Chart" }
+- kind: Scenario
+  q: "The backlog of stories waiting for analysis grows every sprint. What should you measure first?"
+  options: ["How many analysts you have", "Where stories spend their time, such as in analysis or waiting for review", "How many meetings you attend"]
+  answer: 1
+  why: "Often the analysis is done and the stories are waiting for a decision. More analysts won’t fix that."
+  link: { url: "/why-our-ba-backlog-kept-growing/", label: "Read why backlogs keep growing" }
+- kind: Vague word
+  q: "“The dashboard should show relevant data.” What’s the problem?"
+  options: ["“Relevant” to whom, and for what decision?", "Dashboards can’t show data", "“Should” is too strong"]
+  answer: 0
+  why: "Name the person and the decision, and the right data usually picks itself."
+- kind: Technique
+  q: "Everything feels important. What helps decide what to build first?"
+  options: ["A prioritisation method with agreed criteria, like MoSCoW", "Building everything at once", "Asking the loudest person"]
+  answer: 0
+  why: "Agreed criteria turn a debate about opinions into a decision everyone can follow."
+- kind: Term
+  q: "In Given/When/Then, what does “Given” describe?"
+  options: ["The starting situation", "The user’s action", "The expected result"]
+  answer: 0
+  why: "Given sets the scene, When is the action, Then is what should happen."
+- kind: Scenario
+  q: "An AI feature recommends refunds. Who should decide on large ones?"
+  options: ["The AI: it’s faster", "A person, with the AI’s recommendation and its reasons", "Nobody: refunds should be automatic"]
+  answer: 1
+  why: "For decisions with real cost or risk, keep a person in the loop and show them why the AI recommends it."
+  link: { url: "/ai-features-around-decisions/", label: "Read about AI and decisions" }
+- kind: Edge case
+  q: "“Users can upload a profile photo.” Which question finds the edge cases?"
+  options: ["Which file types and sizes are allowed, and what happens with others?", "Which users like photos?", "What colour is the frame?"]
+  answer: 0
+  why: "Huge files, odd formats and failed uploads all need a clear message, or support gets the calls."
+- kind: Better criterion
+  q: "Which is a testable criterion for search?"
+  options: ["Search returns good results.", "Searching “blue mug” lists items with both words in the name first.", "Search is smart."]
+  answer: 1
+  why: "A real search term and the expected order of results can be checked in a minute."
+- kind: Term
+  q: "Who counts as a stakeholder?"
+  options: ["Anyone affected by the change, or able to affect it", "Only the project sponsor", "Only the people paying"]
+  answer: 0
+  why: "Forgotten stakeholders, like the support team or an auditor, are a classic source of late surprises."
+- kind: Scenario
+  q: "The developer says a story is done; the tester says it isn’t. What helps most next time?"
+  options: ["A shared Definition of Done and clear acceptance criteria", "A longer sprint", "Fewer testers"]
+  answer: 0
+  why: "When “done” is written down before the work starts, there’s nothing to argue about at the end."
+- kind: Technique
+  q: "You need to show how a user, an app and a payment service exchange messages, in order. Which diagram fits?"
+  options: ["A sequence diagram", "A pie chart", "An organisation chart"]
+  answer: 0
+  why: "Sequence diagrams show who sends what to whom, and when, which is where integration problems hide."
+- kind: Vague word
+  q: "“Notify the manager as soon as possible.” What should it say instead?"
+  options: ["Notify the manager urgently.", "Notify the manager within 15 minutes, by email and in the app.", "Notify the manager properly."]
+  answer: 1
+  why: "A time limit and a channel make the rule testable, and tell the developer what to build."
+- kind: Scenario
+  q: "In a demo, users keep asking for features nobody planned. What’s a good response?"
+  options: ["Add them all to this sprint", "Note them, thank them, and prioritise them with the product owner later", "Tell them it’s too late"]
+  answer: 1
+  why: "Feedback in a demo is gold. Capture it without promising it, then decide with the product owner."
+- kind: Term
+  q: "What is a user persona?"
+  options: ["A realistic profile of a type of user: their goals and frustrations", "A user’s password", "A login screen"]
+  answer: 0
+  why: "Personas keep real people in the room when the team makes design decisions."
+  link: { url: "/apps/persona/", label: "Try the Persona tool" }

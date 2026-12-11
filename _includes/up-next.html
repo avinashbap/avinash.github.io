@@ -1,0 +1,68 @@
+{%- comment -%}
+  "Up next" at the end of an article: up to four related articles (the ones
+  sharing the most topics first, then the newest) and one game that suits
+  the article's topics. assets/js/reading.js shows the first two the reader
+  hasn't finished, and when the reader reaches the end of the article, Sticky
+  suggests the next one in a small note at the bottom of the screen.
+  Without JavaScript the first two articles show.
+{%- endcomment -%}
+{%- assign max_shared = page.tags | size -%}
+{%- assign shown = 0 -%}
+{%- capture up_items -%}
+{%- for score in (0..max_shared) reversed -%}
+  {%- for post in site.posts -%}
+    {%- if post.url == page.url or shown >= 4 -%}{%- continue -%}{%- endif -%}
+    {%- assign shared = 0 -%}
+    {%- for tag in post.tags -%}
+      {%- if page.tags contains tag -%}{%- assign shared = shared | plus: 1 -%}{%- endif -%}
+    {%- endfor -%}
+    {%- if shared == score %}
+    <li class="up-next__read" data-up-url="{{ post.url | relative_url }}"{% if shown >= 2 %} hidden{% endif %}>
+      <span class="up-next__icon">{% include topic-icon.html topic=post.tags.first size=22 %}</span>
+      <span class="up-next__body">
+        <a class="up-next__link" href="{{ post.url | relative_url }}">{{ post.title | smartify }}</a>
+        <span class="up-next__meta">{% include reading-time.html content=post.content %}<span class="up-next__done" hidden> · You’ve read this</span></span>
+      </span>
+    </li>
+    {%- assign shown = shown | plus: 1 -%}
+    {%- endif -%}
+  {%- endfor -%}
+{%- endfor -%}
+{%- endcapture -%}
+{%- assign up_game_id = "" -%}
+{%- assign up_order = "vague,prioritise,whys,inbox" | split: "," -%}
+{%- for gid in up_order -%}
+  {%- if up_game_id == "" -%}
+    {%- assign g = site.data.games | where: "id", gid | first -%}
+    {%- for t in g.topics -%}{%- if page.tags contains t -%}{%- assign up_game_id = gid -%}{%- endif -%}{%- endfor -%}
+  {%- endif -%}
+{%- endfor -%}
+{%- if up_game_id == "" %}{% assign up_game_id = "daily" %}{% endif -%}
+{%- assign up_game = site.data.games | where: "id", up_game_id | first %}
+<section class="up-next" data-up-next aria-labelledby="up-next-title">
+  <h2 class="up-next__title" id="up-next-title">Up next</h2>
+  <div class="up-next__grid">
+    {%- if shown > 0 %}
+    <ul class="up-next__reads">
+      {{ up_items }}
+    </ul>
+    {%- endif %}
+    <a class="up-next__game" href="{{ up_game.url | relative_url }}" data-up-game>
+      <span class="up-next__game-icon">{% include tool-icon.html id=up_game.icon size=26 %}</span>
+      <span class="up-next__kicker">Take a short break</span>
+      <span class="up-next__game-title">{{ up_game.title }}</span>
+      <span class="up-next__game-line">{{ up_game.line }}</span>
+      <span class="up-next__meta">{{ up_game.time }}</span>
+    </a>
+  </div>
+  <p class="up-next__more"><a href="{{ '/play/' | relative_url }}">See all the games and activities</a></p>
+</section>
+
+<div class="nudge" data-nudge hidden>
+  {% include mascot.html size=52 mood="happy" %}
+  <div class="nudge__body">
+    <p class="nudge__text">Nice, you made it to the end.</p>
+    <a class="nudge__link" href="#up-next-title" data-nudge-link>See what’s next</a>
+  </div>
+  <button type="button" class="nudge__close" data-nudge-close aria-label="Close">&times;</button>
+</div>

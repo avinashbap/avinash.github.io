@@ -1,0 +1,42 @@
+{%- comment -%}
+  Today's BA challenge, from _data/daily.yml. The same question for everyone
+  on the same day, picked in assets/js/games.js, with a streak kept in this
+  browser. Without JavaScript it shows a sample question with its answer.
+
+    {% include daily-card.html %}                the full card
+    {% include daily-card.html more=true %}      plus a link to all the games
+{%- endcomment -%}
+{%- assign daily_sample = site.data.daily.first -%}
+<section class="daily play" data-daily aria-labelledby="daily-title">
+  <div class="play__head">
+    {% include mascot.html size=64 mood="think" %}
+    <div>
+      <p class="daily__kicker">Today’s BA challenge</p>
+      <h2 class="play__title" id="daily-title">One question a day</h2>
+      <p class="daily__streak"><svg class="daily__flame" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path d="M12 2.5c.6 3.2 4.8 5.4 4.8 10.1A4.8 4.8 0 0 1 12 17.4a4.8 4.8 0 0 1-4.8-4.8c0-1.9.9-3.3 2-4.3.1 1.6.9 2.7 2.1 3 0-3.4-.4-6 .7-8.8z"/><path d="M12 21.5a5.5 5.5 0 0 1-5.5-5.5" fill="none"/></svg><span data-daily-streak>Start a streak today</span></p>
+    </div>
+  </div>
+  <div class="play__board">
+    <div data-daily-game hidden>
+      <p class="play__progress" data-daily-kind></p>
+      <p class="daily__q" data-daily-q></p>
+      <div class="daily__options" data-daily-options></div>
+      <p class="daily__result" data-daily-result role="status" aria-live="polite"></p>
+      <p class="daily__why" data-daily-why hidden></p>
+      <p class="daily__after">
+        <a class="play__link" data-daily-link href="#" hidden></a>
+        <span class="daily__next" data-daily-next hidden></span>
+      </p>
+    </div>
+    <div data-daily-fallback>
+      <p class="play__progress">{{ daily_sample.kind }}</p>
+      <p class="daily__q">{{ daily_sample.q }}</p>
+      <p class="daily__why"><strong>Answer:</strong> {{ daily_sample.options[daily_sample.answer] }}. {{ daily_sample.why }}</p>
+    </div>
+  </div>
+  {%- if include.more %}
+  <p class="daily__more"><a class="play__link" href="{{ '/play/' | relative_url }}">More games and activities <span aria-hidden="true">&rarr;</span></a></p>
+  {%- endif %}
+  <script type="application/json" data-daily-list>{{ site.data.daily | jsonify }}</script>
+</section>
+<script src="{{ '/assets/js/games.js' | relative_url }}?v={{ site.time | date: '%s' }}" defer></script>

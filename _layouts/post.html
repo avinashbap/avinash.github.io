@@ -29,6 +29,8 @@ layout: default
 
   {% include next-step.html %}
 
+  {% include up-next.html %}
+
   {% include ad-article.html %}
 
   <footer class="post-footer">
@@ -62,7 +64,5 @@ layout: default
   {% include subscribe.html %}
 
   {% include comments.html %}
-
-  {% include related-posts.html %}
 </article>
 <script src="{{ '/assets/js/reading.js' | relative_url }}?v={{ site.time | date: '%s' }}" defer></script>

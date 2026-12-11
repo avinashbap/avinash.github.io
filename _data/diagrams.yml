@@ -1,0 +1,47 @@
+# Diagrams that build as you scroll (_includes/scroll-diagram.html), used in
+# articles: {% include scroll-diagram.html id="usage-review" %}.
+#
+#   steps   title, text, and optionally:
+#             days + label: a bar, as long as the days (tone: work or wait)
+#             chips: short labels in a row (tone: last marks the last one)
+#             tone: wait, to colour the whole step as waiting
+#   end     the line the diagram builds up to
+#   note    small print under it
+backlog-wait:
+  title: Where one story’s time goes
+  steps:
+    - title: Idea
+      text: A request arrives and becomes a story.
+    - title: In analysis
+      text: Acceptance criteria, edge cases and mockups.
+      days: 2
+      label: 2 days
+      tone: work
+    - title: Waiting for review
+      text: The analysis is done. Nobody with authority has said yes yet.
+      days: 9
+      label: 9 days
+      tone: wait
+    - title: Into the sprint, half agreed
+      text: "A question arrives mid-sprint: what happens when a price has expired? The story waits again."
+      days: 3
+      label: 3 more days
+      tone: wait
+    - title: Ready, at last
+      text: The rule is confirmed and the developers can finish without guessing.
+  end: "Two days of analysis, twelve days of waiting. The slow step is the decision."
+  note: An illustrative example.
+usage-review:
+  title: A usage review, step by step
+  steps:
+    - title: List everything
+      text: Every screen, report and automated job in the old system.
+    - title: Ask four questions about each
+      chips: ["Who uses it?", "How often?", "For what decision?", "What if it disappeared?"]
+    - title: Combine your sources
+      text: Each one misses something on its own.
+      chips: ["Usage logs", "AI code analysis", "Interviews and watching", "A full business cycle"]
+    - title: Sort into four groups
+      chips: ["Migrate as is", "Redesign", "Automate", "Retire"]
+      tone: last
+  end: "Plan the new system from this list, not from the old feature list."

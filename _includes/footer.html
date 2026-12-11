@@ -11,9 +11,18 @@
     <li><a href="{{ '/tools/' | relative_url }}">Tools</a></li>
     <li><a href="{{ '/ba-path/' | relative_url }}">BA path</a></li>
     <li><a href="{{ '/ba-interview-prep/' | relative_url }}">BA interview prep</a></li>
+    <li><a href="{{ '/play/' | relative_url }}">Games</a></li>
     <li><a href="{{ '/search/' | relative_url }}">Search</a></li>
     <li><a href="{{ '/feed.xml' | relative_url }}">RSS feed</a></li>
     <li><a href="{{ '/contact/' | relative_url }}">Contact</a></li>
     <li><a href="{{ '/privacy/' | relative_url }}">Privacy</a></li>
   </ul>
 </footer>
+
+{%- comment -%}
+  For assets/js/site.js: sticker names (_data/stickers.yml) and tool ids, so
+  any page can say when a sticker is earned, and Sticky for its messages
+  and easter eggs.
+{%- endcomment %}
+<script type="application/json" id="fun-data">{"stickers":{ {%- for s in site.data.stickers -%}{{ s.id | jsonify }}:{{ s.name | jsonify }}{% unless forloop.last %},{% endunless %}{%- endfor -%} },"tools":{{ site.data.tools | map: "id" | jsonify }},"book":{{ '/play/stickers/' | relative_url | jsonify }}}</script>
+<template id="sticky-template">{% include mascot.html size=72 mood="wave" %}</template>

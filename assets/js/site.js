@@ -10,7 +10,11 @@
 //  4. Cards fade up as they scroll into view.
 //  5. Quick search from the header's search button: results as you type,
 //     from /search.json, matched by assets/js/search.js (loaded on first use).
-// Motion (3 and 4) stays off when the device asks for reduced motion.
+//  6. Stickers: earned from what the site keeps in this browser, with a
+//     short message from Sticky when a new one is earned.
+//  7. Three easter eggs, for the curious.
+// Motion (3, 4 and the diagrams in 4b) stays off when the device asks for
+// reduced motion.
 (function () {
   "use strict";
 
@@ -152,6 +156,304 @@
       seen.observe(el);
     });
   }
+
+  // --- 4b. Diagrams that build as you scroll (_includes/scroll-diagram.html)
+  // Each step appears, and its bar grows, as it reaches the middle of the
+  // screen. Without JavaScript, or with reduced motion, the whole diagram
+  // simply shows.
+  if (!still && "IntersectionObserver" in window) {
+    Array.prototype.forEach.call(document.querySelectorAll("[data-flow]"), function (flow) {
+      var steps = flow.querySelectorAll(".flow__step, .flow__end");
+      flow.classList.add("flow--build");
+      var io = new IntersectionObserver(function (entries) {
+        entries.forEach(function (e) {
+          if (!e.isIntersecting) return;
+          e.target.classList.add("is-in");
+          io.unobserve(e.target);
+        });
+      }, { rootMargin: "0px 0px -35% 0px" });
+      Array.prototype.forEach.call(steps, function (s) { io.observe(s); });
+    });
+  }
+
+  // --- 6. Stickers (/play/stickers/) -----------------------------------------
+  // Earned from what the site already keeps in this browser. The names come
+  // from _data/stickers.yml, through the footer (#fun-data).
+  var FUN = "avinashba.fun.v1";       // { paths: [...], eggs: { poke, name, konami } }
+  var STICKERS = "avinashba.stickers.v1"; // { id: "YYYY-MM-DD" }
+  var funData = {};
+  try { funData = JSON.parse(document.getElementById("fun-data").textContent) || {}; } catch (e) { funData = {}; }
+
+  function readJSON(key, fallback) {
+    try {
+      var v = JSON.parse(localStorage.getItem(key) || "null");
+      return v === null || typeof v !== "object" ? fallback : v;
+    } catch (e) { return fallback; }
+  }
+  function writeJSON(key, value) {
+    try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) { /* storage off */ }
+  }
+
+  var fun = readJSON(FUN, {});
+  if (!Array.isArray(fun.paths)) fun.paths = [];
+  if (!fun.eggs || typeof fun.eggs !== "object") fun.eggs = {};
+  var here = window.location.pathname.replace(/index\.html$/, "");
+  if (fun.paths.indexOf(here) < 0) {
+    fun.paths.push(here);
+    if (fun.paths.length > 200) fun.paths = fun.paths.slice(-200);
+    writeJSON(FUN, fun);
+  }
+
+  function facts() {
+    var f = {};
+    var progress = readJSON("avinashba.progress.v1", {});
+    f.finished = Object.keys(progress).filter(function (k) { return progress[k] && progress[k].p >= 90; }).length;
+    var play = readJSON("avinashba.play.v1", {});
+    f.play = play;
+    f.quizzes = Array.isArray(play.quizzes) ? play.quizzes.length : 0;
+    var daily = readJSON("avinashba.daily.v1", {});
+    f.dailyDays = daily.days ? Object.keys(daily.days).length : 0;
+    f.dailyBest = Number(daily.best) || 0;
+    var charter = readJSON("avinashba.charter.v1", {});
+    f.charter = ["now", "why", "goal", "pitch", "project", "success"].some(function (k) { return charter[k] && String(charter[k]).trim(); });
+    var path = readJSON("avinashba.path.v1", {});
+    f.missions = Number(path.missions) || 0;
+    var known = [];
+    try { known = JSON.parse(localStorage.getItem("avinashba.interview.v1") || "[]"); } catch (e) { known = []; }
+    f.interview = Array.isArray(known) ? known.length : 0;
+    var tools = Array.isArray(funData.tools) ? funData.tools : [];
+    var used = {};
+    try {
+      for (var i = 0; i < localStorage.length; i++) {
+        var m = /^avinashba\.([a-z0-9-]+)\.v1/.exec(localStorage.key(i) || "");
+        if (m && tools.indexOf(m[1]) >= 0) used[m[1]] = true;
+      }
+    } catch (e) { /* storage off */ }
+    f.tools = Object.keys(used).length;
+    return f;
+  }
+
+  var RULES = {
+    "first-steps": function (f) { return fun.paths.length >= 3; },
+    "explorer": function (f) { return fun.paths.length >= 15; },
+    "bookworm": function (f) { return f.finished >= 1; },
+    "scholar": function (f) { return f.finished >= 3; },
+    "quiz-whiz": function (f) { return f.quizzes >= 3; },
+    "vague-hunter": function (f) { return !!f.play.hunt; },
+    "day-one": function (f) { return f.dailyDays >= 1; },
+    "on-a-roll": function (f) { return f.dailyBest >= 3; },
+    "week-of-wins": function (f) { return f.dailyBest >= 7; },
+    "inbox-zero": function (f) { return !!f.play.inbox; },
+    "prioritiser": function (f) { return !!f.play.moscow; },
+    "root-finder": function (f) { return !!f.play.whys; },
+    "bingo": function (f) { return !!f.play.bingo; },
+    "know-yourself": function (f) { return !!f.play.type; },
+    "comic-fan": function (f) { return !!f.play.comic; },
+    "toolsmith": function (f) { return f.tools >= 3; },
+    "chartered": function (f) { return f.charter; },
+    "mission-done": function (f) { return f.missions >= 1; },
+    "interview-ready": function (f) { return f.interview >= 10; },
+    "secret-handshake": function () { return !!fun.eggs.poke; },
+    "peekaboo": function () { return !!fun.eggs.name; },
+    "approved": function () { return !!fun.eggs.konami; }
+  };
+
+  function checkStickers() {
+    var names = funData.stickers || {};
+    var earned = readJSON(STICKERS, {});
+    var f = facts();
+    var fresh = [];
+    Object.keys(RULES).forEach(function (id) {
+      if (earned[id] || !names[id]) return;
+      var ok = false;
+      try { ok = RULES[id](f); } catch (e) { ok = false; }
+      if (ok) {
+        earned[id] = today();
+        fresh.push(names[id]);
+      }
+    });
+    if (!fresh.length) return;
+    writeJSON(STICKERS, earned);
+    var bang = function (t) { return /!$/.test(t) ? t : t + "!"; };
+    var text = fresh.length === 1
+      ? "New sticker: " + bang(fresh[0])
+      : fresh.length + " new stickers: " + fresh.slice(0, -1).join(", ") + " and " + bang(fresh[fresh.length - 1]);
+    toast(text, { href: funData.book, label: "Open your sticker book" });
+    document.dispatchEvent(new CustomEvent("avinashba:stickers"));
+  }
+
+  // A small message from Sticky at the bottom of the screen
+  var toastBox = null;
+  var toastTimer = 0;
+  function sticky(size, mood) {
+    var tpl = document.getElementById("sticky-template");
+    if (!tpl || !tpl.content) return null;
+    var svg = tpl.content.firstElementChild.cloneNode(true);
+    svg.setAttribute("width", size);
+    svg.setAttribute("height", size);
+    svg.setAttribute("class", "mascot mascot--" + (mood || "wave"));
+    return svg;
+  }
+  function toast(text, link) {
+    if (!toastBox) {
+      toastBox = document.createElement("div");
+      toastBox.className = "fun-toast";
+      toastBox.setAttribute("role", "status");
+      toastBox.setAttribute("aria-live", "polite");
+      document.body.appendChild(toastBox);
+    }
+    while (toastBox.firstChild) toastBox.removeChild(toastBox.firstChild);
+    var buddy = sticky(52, "happy");
+    if (buddy) {
+      if (!still) buddy.classList.add("mascot--hop");
+      toastBox.appendChild(buddy);
+    }
+    var body = document.createElement("div");
+    body.className = "fun-toast__body";
+    var p = document.createElement("p");
+    p.className = "fun-toast__text";
+    p.textContent = text;
+    body.appendChild(p);
+    if (link && link.href) {
+      var a = document.createElement("a");
+      a.className = "fun-toast__link";
+      a.href = link.href;
+      a.textContent = link.label;
+      body.appendChild(a);
+    }
+    toastBox.appendChild(body);
+    var close = document.createElement("button");
+    close.type = "button";
+    close.className = "fun-toast__close";
+    close.setAttribute("aria-label", "Close");
+    close.textContent = "×";
+    close.addEventListener("click", function () { toastBox.hidden = true; });
+    toastBox.appendChild(close);
+    toastBox.hidden = false;
+    toastBox.classList.remove("is-in");
+    void toastBox.offsetWidth;
+    toastBox.classList.add("is-in");
+    window.clearTimeout(toastTimer);
+    toastTimer = window.setTimeout(function () { toastBox.hidden = true; }, 8000);
+  }
+
+  // Games, the path, interview prep and the articles say when something changes
+  document.addEventListener("avinashba:progress", function () { window.setTimeout(checkStickers, 300); });
+  window.setTimeout(checkStickers, 1200);
+
+  // --- 7. Easter eggs ----------------------------------------------------------
+  function found(egg) {
+    if (fun.eggs[egg]) return false;
+    fun.eggs[egg] = true;
+    writeJSON(FUN, fun);
+    return true;
+  }
+
+  // a. Poke Sticky five times
+  var SECRETS = [
+    "When a meeting goes in circles, ask: “What would we need to know to decide today?”",
+    "Write the acceptance criteria before you polish the story title. The title gets easier.",
+    "If two people use the same word differently, start a glossary. Today.",
+    "One of the best requirement questions: “What happens if it doesn’t?”",
+    "Read your story out loud to someone outside the team. Wherever they frown, add an example."
+  ];
+  var pokes = [];
+  document.addEventListener("click", function (e) {
+    var m = e.target && e.target.closest ? e.target.closest(".mascot") : null;
+    if (!m) return;
+    var now = Date.now();
+    pokes = pokes.filter(function (t) { return now - t < 3000; });
+    pokes.push(now);
+    if (pokes.length < 5) return;
+    pokes = [];
+    if (!still) {
+      m.classList.remove("mascot--spin");
+      void m.getBoundingClientRect();
+      m.classList.add("mascot--spin");
+    }
+    var first = found("poke");
+    toast((first ? "Secret handshake! " : "") + "Sticky’s secret tip: " + SECRETS[Math.floor(Math.random() * SECRETS.length)], first ? { href: funData.book, label: "See your sticker book" } : null);
+    if (first) window.setTimeout(checkStickers, 2500);
+  });
+
+  // b. Type "sticky", and Sticky peeks in from the corner
+  var JOKES = [
+    "Why did the BA bring a ladder? To reach the higher-level requirements.",
+    "I’m not just a sticky note. I’m a requirement with feelings.",
+    "How many BAs does it take to change a light bulb? Depends. What does “change” mean to you?",
+    "My favourite exercise? Running workshops.",
+    "I asked “why” five times. Now I know far too much."
+  ];
+  var typed = "";
+  var peeking = false;
+  function peek() {
+    if (peeking) return;
+    peeking = true;
+    var box = document.createElement("div");
+    box.className = "peek";
+    box.setAttribute("role", "status");
+    var bubble = document.createElement("p");
+    bubble.className = "peek__bubble";
+    bubble.textContent = "You called? " + JOKES[Math.floor(Math.random() * JOKES.length)];
+    box.appendChild(bubble);
+    var buddy = sticky(110, "wave");
+    if (buddy) box.appendChild(buddy);
+    document.body.appendChild(box);
+    void box.offsetWidth;
+    box.classList.add("is-in");
+    window.setTimeout(function () {
+      box.classList.remove("is-in");
+      window.setTimeout(function () { box.remove(); peeking = false; }, still ? 0 : 500);
+    }, 6500);
+    if (found("name")) window.setTimeout(checkStickers, 7000);
+  }
+
+  // c. The old cheat code, which happens to end in B, A
+  var CODE = ["arrowup", "arrowup", "arrowdown", "arrowdown", "arrowleft", "arrowright", "arrowleft", "arrowright", "b", "a"];
+  var codeAt = 0;
+  function approved() {
+    var stamp = document.createElement("div");
+    stamp.className = "stamp";
+    stamp.setAttribute("role", "status");
+    stamp.textContent = "Approved";
+    document.body.appendChild(stamp);
+    if (!still) {
+      var rain = document.createElement("div");
+      rain.className = "confetti";
+      rain.setAttribute("aria-hidden", "true");
+      for (var i = 0; i < 40; i++) {
+        var bit = document.createElement("span");
+        bit.style.left = Math.random() * 100 + "%";
+        bit.style.setProperty("--d", (0.6 + Math.random() * 1.4).toFixed(2) + "s");
+        bit.style.setProperty("--r", Math.round(Math.random() * 720 - 360) + "deg");
+        rain.appendChild(bit);
+      }
+      document.body.appendChild(rain);
+      window.setTimeout(function () { rain.remove(); }, 2600);
+    }
+    window.setTimeout(function () { stamp.classList.add("is-out"); }, 1800);
+    window.setTimeout(function () { stamp.remove(); }, 2400);
+    if (found("konami")) window.setTimeout(checkStickers, 2500);
+  }
+
+  document.addEventListener("keydown", function (e) {
+    var t = e.target;
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (t && (t.isContentEditable || /^(input|textarea|select)$/i.test(t.tagName))) return;
+    var key = (e.key || "").toLowerCase();
+    codeAt = key === CODE[codeAt] ? codeAt + 1 : (key === CODE[0] ? 1 : 0);
+    if (codeAt === CODE.length) {
+      codeAt = 0;
+      approved();
+    }
+    if (key.length === 1) {
+      typed = (typed + key).slice(-6);
+      if (typed === "sticky") {
+        typed = "";
+        peek();
+      }
+    }
+  });
 
   // --- 5. Quick search -----------------------------------------------------
   var link = document.querySelector(".site-nav__search");

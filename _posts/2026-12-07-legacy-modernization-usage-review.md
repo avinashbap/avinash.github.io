@@ -58,6 +58,8 @@ Then sort everything into four groups:
 
 The retire group is the easiest to skip and the most valuable. Every feature you don't carry over is one nobody has to build, test, secure or maintain.
 
+{% include scroll-diagram.html id="usage-review" %}
+
 {% include quiz.html question="Every Friday, someone copies a stock total from one screen into a spreadsheet and emails it to the buying team. Which group does it go in?" a="Migrate as is" b="Redesign" c="Automate" d="Retire" answer="c" why="A person is doing work the system could do. The new system can send that total itself, on a schedule." %}
 
 ## Where AI helps, and where it doesn't

@@ -20,6 +20,12 @@
   text: The root causes, and the requirements that prevent them.
 - date: 2026-12-11
   kind: site
+  title: "Games: a daily challenge, a stakeholder inbox and more"
+  text: Eight short games about everyday BA work, a comic, and a sticker book to fill as you explore.
+  url: /play/
+  icon: gantt-chart
+- date: 2026-12-11
+  kind: site
   title: The BA path
   text: Write your own BA charter, then work through eight missions with the articles, tools and videos here.
   url: /ba-path/

@@ -1,0 +1,39 @@
+{%- comment -%}
+  A diagram that builds as you scroll, from _data/diagrams.yml:
+
+    {% include scroll-diagram.html id="usage-review" %}
+
+  Steps appear one by one, and their bars grow, as they reach the middle of
+  the screen (assets/js/site.js, "Diagrams that build as you scroll").
+  Without JavaScript, or with reduced motion, the whole diagram shows.
+{%- endcomment -%}
+{%- assign dg = site.data.diagrams[include.id] -%}
+{%- assign dg_max = 1 -%}
+{%- for s in dg.steps %}{% if s.days > dg_max %}{% assign dg_max = s.days %}{% endif %}{% endfor -%}
+{%- if dg %}
+<figure class="flow" data-flow aria-label="{{ dg.title }}">
+  <figcaption class="flow__title">{{ dg.title }}</figcaption>
+  <ol class="flow__steps">
+    {%- for s in dg.steps %}
+    <li class="flow__step{% if s.tone == 'wait' %} flow__step--wait{% endif %}">
+      <span class="flow__dot" aria-hidden="true">{{ forloop.index }}</span>
+      <span class="flow__body">
+        <span class="flow__name">{{ s.title }}</span>
+        {%- if s.text %}<span class="flow__text">{{ s.text }}</span>{% endif %}
+        {%- if s.days %}
+        {%- assign w = s.days | times: 100 | divided_by: dg_max %}
+        <span class="flow__bar flow__bar--{{ s.tone | default: 'work' }}"><span style="--w: {{ w }}%"></span><em>{{ s.label }}</em></span>
+        {%- endif %}
+        {%- if s.chips %}
+        <span class="flow__chips">
+          {%- for c in s.chips %}<span class="flow__chip{% if forloop.last and s.tone == 'last' %} flow__chip--key{% endif %}" style="--i: {{ forloop.index0 }}">{{ c }}</span>{% endfor %}
+        </span>
+        {%- endif %}
+      </span>
+    </li>
+    {%- endfor %}
+  </ol>
+  <p class="flow__end">{{ dg.end }}</p>
+  {%- if dg.note %}<p class="flow__note">{{ dg.note }}</p>{% endif %}
+</figure>
+{%- endif -%}

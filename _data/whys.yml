@@ -1,0 +1,79 @@
+# Five whys (/play/five-whys/): pick the next "why" until you reach a root
+# cause. Dead ends explain why that answer stops the analysis. Invented
+# examples.
+#
+# Each scenario has nodes; each node has the current finding and choices.
+# A choice goes to another node (next) or is a dead end (dead: feedback).
+# The node with root: true ends the game and shows fix.
+- id: checkout
+  title: Customers leave at checkout
+  symptom: "Many customers leave the shop’s website at the last step of checkout."
+  nodes:
+    start:
+      finding: "Many customers leave at the last step of checkout."
+      choices:
+        - text: "Because customers change their minds."
+          dead: "Some do, but that’s a guess about people, not a cause you can fix. Look at what happens on the page."
+        - text: "Because the delivery cost first appears at the last step."
+          next: late-cost
+    late-cost:
+      finding: "The delivery cost first appears at the last step."
+      choices:
+        - text: "Because the designer forgot to show it earlier."
+          dead: "Blaming a person stops the analysis. Ask why the way of working let it happen."
+        - text: "Because the cost is only worked out once the full address is entered."
+          next: address
+    address:
+      finding: "The cost is only worked out once the full address is entered."
+      choices:
+        - text: "Because delivery prices depend on the region, and the rules sit in a spreadsheet the website can’t read."
+          next: spreadsheet
+        - text: "Because the internet is slow."
+          dead: "The page is quick. Stay with the evidence you have."
+    spreadsheet:
+      finding: "The region rules sit in a spreadsheet only the delivery team updates."
+      choices:
+        - text: "Because spreadsheets are bad."
+          dead: "A tool isn’t a cause on its own. Ask what’s missing in how the work is owned."
+        - text: "Because nobody owns publishing the delivery rules to the website."
+          next: root
+    root:
+      root: true
+      finding: "Nobody owns the delivery pricing rules from end to end, so the website can’t show them early."
+      fix: "Give the rules an owner, publish a simple price table, and show “delivery from 3.99” on the product page. Then measure how many customers leave at checkout again."
+- id: report
+  title: The monthly report is always late
+  symptom: "The monthly sales report should arrive on the 1st. It arrives on the 6th."
+  nodes:
+    start:
+      finding: "The monthly sales report arrives on the 6th, not the 1st."
+      choices:
+        - text: "Because it can’t start until the stock figures arrive."
+          next: stock
+        - text: "Because the analyst who writes it is slow."
+          dead: "Blame again. The analyst may be the only person who sees the whole delay. Ask what they’re waiting for."
+    stock:
+      finding: "The stock figures arrive on the 4th."
+      choices:
+        - text: "Because the warehouse doesn’t care about reports."
+          dead: "That’s a judgement, not a cause. What actually happens in the warehouse at month end?"
+        - text: "Because the warehouse counts stock on the last day, then types the totals into a spreadsheet."
+          next: typing
+    typing:
+      finding: "The totals are typed in by hand and checked twice."
+      choices:
+        - text: "Because the warehouse system can’t send stock figures to the reporting tool."
+          next: export
+        - text: "Because people like spreadsheets."
+          dead: "Maybe, but people use spreadsheets when the system doesn’t help. Ask what the system can’t do."
+    export:
+      finding: "There’s no export from the warehouse system to the reporting tool."
+      choices:
+        - text: "Because IT said no."
+          dead: "Even if they did, that’s still a symptom. What was never asked for, or never decided?"
+        - text: "Because the report was added years later, and nobody agreed what data it needed from other systems."
+          next: root
+    root:
+      root: true
+      finding: "The report’s data needs were never agreed with the systems that produce the data."
+      fix: "Agree the data the report needs, automate the stock export, and run the old and new way side by side for one month before switching."

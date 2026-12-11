@@ -1,0 +1,89 @@
+# What kind of BA are you? (/play/ba-type/). Eight light questions; each
+# answer counts towards one type. A bit of fun, not a psychometric test:
+# the page says so too.
+types:
+  - id: detective
+    name: The Detective
+    colour: "#E0574B"
+    line: "You can’t leave a “why” alone. You find the real problem behind the request."
+    strengths: "Root causes, edge cases, spotting the assumption nobody said out loud."
+    watch: "Not every question needs an answer before work starts. Know when good enough is enough."
+    grow:
+      - { label: "Play Five whys", url: "/play/five-whys/" }
+      - { label: "Decision Table Builder", url: "/apps/decision-table-builder/" }
+  - id: translator
+    name: The Translator
+    colour: "#3567B8"
+    line: "You turn business talk into something developers can build, and technical talk back into plain words."
+    strengths: "Clear stories, testable acceptance criteria, demos people understand."
+    watch: "Translate the need, not only the words. Check you’ve understood before you write."
+    grow:
+      - { label: "Story Checker", url: "/apps/story-checker/" }
+      - { label: "Notes to Stories", url: "/apps/notes-to-stories/" }
+  - id: diplomat
+    name: The Diplomat
+    colour: "#B44A9A"
+    line: "You read the room. People trust you, and you help them agree."
+    strengths: "Workshops, awkward conversations, getting buy-in for a change."
+    watch: "Agreement isn’t the goal; the right decision is. Don’t smooth over a real disagreement."
+    grow:
+      - { label: "Play Stakeholder inbox", url: "/play/stakeholder-inbox/" }
+      - { label: "Stakeholder Map", url: "/apps/stakeholder-map/" }
+  - id: architect
+    name: The Architect
+    colour: "#2E8B57"
+    line: "You see the system: the processes, the data and how the pieces connect."
+    strengths: "Process maps, data flows, structure when things get complicated."
+    watch: "Not everyone thinks in diagrams. Pair every model with a story or an example."
+    grow:
+      - { label: "Text to Diagram", url: "/apps/text-diagram/" }
+      - { label: "Story Map", url: "/apps/story-map/" }
+questions:
+  - q: "A stakeholder asks for a new report. Your first thought?"
+    answers:
+      - { type: detective, text: "What problem is this really solving?" }
+      - { type: translator, text: "How will I explain this to the developers?" }
+      - { type: diplomat, text: "Who else will want a say in this?" }
+      - { type: architect, text: "Where does the data come from, and where does it go?" }
+  - q: "Your favourite moment in a workshop?"
+    answers:
+      - { type: architect, text: "Drawing the process on the whiteboard" }
+      - { type: detective, text: "When the real problem finally surfaces" }
+      - { type: translator, text: "Turning sticky notes into clear stories" }
+      - { type: diplomat, text: "Getting a quiet room talking" }
+  - q: "A developer says a story is unclear. You…"
+    answers:
+      - { type: translator, text: "Rewrite it in plainer words, with an example" }
+      - { type: diplomat, text: "Get the developer and the stakeholder in one room" }
+      - { type: architect, text: "Sketch how it fits the rest of the system" }
+      - { type: detective, text: "Ask which case they’re unsure about, then dig" }
+  - q: "Your notebook is full of…"
+    answers:
+      - { type: diplomat, text: "Names, and notes on who thinks what" }
+      - { type: architect, text: "Boxes and arrows" }
+      - { type: detective, text: "Questions, with lots of question marks" }
+      - { type: translator, text: "Drafts of stories and criteria" }
+  - q: "Two stakeholders disagree. You…"
+    answers:
+      - { type: detective, text: "Find out what each one needs underneath" }
+      - { type: architect, text: "Model both options to show the knock-on effects" }
+      - { type: translator, text: "Write both options so the difference is obvious" }
+      - { type: diplomat, text: "Bring them together and look for common ground" }
+  - q: "What annoys you most at work?"
+    answers:
+      - { type: architect, text: "Tangled processes nobody can draw" }
+      - { type: translator, text: "Jargon nobody explains" }
+      - { type: diplomat, text: "Decisions made without the people affected" }
+      - { type: detective, text: "Solutions looking for a problem" }
+  - q: "Your superpower in a meeting?"
+    answers:
+      - { type: diplomat, text: "Noticing who hasn’t spoken yet" }
+      - { type: detective, text: "Asking the question nobody asked" }
+      - { type: architect, text: "Seeing how it all connects" }
+      - { type: translator, text: "Summing up so everyone nods" }
+  - q: "A free afternoon. You’d rather…"
+    answers:
+      - { type: translator, text: "Learn a few words of a new language" }
+      - { type: architect, text: "Build or fix something" }
+      - { type: detective, text: "Read a good mystery" }
+      - { type: diplomat, text: "Catch up with friends" }

@@ -1,0 +1,103 @@
+# Stakeholder inbox (/play/stakeholder-inbox/): a made-up project, with
+# messages that arrive one at a time. Each reply scores 2 (what a good BA
+# would do), 1 (fine, but there's a better move) or 0, with feedback.
+# Everything here is invented: no real people, companies or projects.
+title: Click and collect at a small bookshop chain
+intro: "It’s your first week as the business analyst on a new feature: customers order a book online and collect it in one of six shops. Seven messages are waiting. Pick how you’d reply to each."
+lessons:
+  - "Be curious first: go and see how the work happens."
+  - "Take business decisions to the people who own them, then write the answer into the acceptance criteria."
+  - "Bring a recommendation and your reasons, and let the decision-maker decide."
+  - "Turn vague words into numbers a tester can check."
+messages:
+  - from: Shop manager
+    subject: Quick one
+    text: "Hi! Can we just add “collect in store” as a delivery option? Should be a five-minute job."
+    replies:
+      - text: "Happy to help. Before we size it, can I spend half an hour with you on how collection would work in the shop?"
+        score: 2
+        feedback: "Good. You’re curious, not dismissive, and you go to where the work happens: who picks the book, where it waits, what happens if nobody comes."
+      - text: "Sure, I’ll write a story for it today."
+        score: 1
+        feedback: "Quick, but you’d be writing it on assumptions. Most of the real rules live in the shop."
+      - text: "Nothing is a five-minute job. Please raise a formal request."
+        score: 0
+        feedback: "Maybe true, but you’ve just taught them not to come to you."
+  - from: Developer
+    subject: Holding stock?
+    text: "Do we hold the book when someone orders for collection, or only when they pick it up?"
+    replies:
+      - text: "Whatever’s easiest to build."
+        score: 0
+        feedback: "That’s a business rule with real impact: hold it too late and the book is gone when the customer arrives."
+      - text: "Let’s hold it when they order. That seems right."
+        score: 1
+        feedback: "Probably right, but you’ve decided a business rule alone. Confirm it with the people who own it, or it gets reopened."
+      - text: "Good question. I’ll take it to the shop managers and the product owner today, and put the answer in the acceptance criteria."
+        score: 2
+        feedback: "The decision goes to the people who own it, and the answer ends up where everyone can test it."
+  - from: Finance
+    subject: Uncollected orders
+    text: "If a customer never collects, when do we refund? And who pays for the book that sat on the shelf?"
+    replies:
+      - text: "I’ll note it as an open question."
+        score: 1
+        feedback: "A start, but an open question without an owner or a date tends to stay open until it bites."
+      - text: "Let’s agree a collection window, say seven days, and what happens after it. I’ll bring options to Thursday’s review."
+        score: 2
+        feedback: "You turn a worry into a decision with options and a date."
+      - text: "That’s an edge case. We’ll deal with it later."
+        score: 0
+        feedback: "Uncollected orders aren’t rare. Edge cases like this are where most rework comes from."
+  - from: Sales director
+    subject: App?
+    text: "My nephew says we need an app for this. Can we build one?"
+    replies:
+      - text: "An app is out of scope."
+        score: 1
+        feedback: "Correct, but blunt. Explain why, and offer what would answer the real need."
+      - text: "Of course, I’ll add it to the sprint."
+        score: 0
+        feedback: "The most senior opinion in the room isn’t a requirement. And there goes the sprint."
+      - text: "Let’s look at what customers need first. If most of them already order on their phones, the website may do the job. I’ll bring the numbers."
+        score: 2
+        feedback: "Respectful, and it moves the decision from opinion to evidence."
+  - from: Customer service lead
+    subject: So many calls
+    text: "Customers keep calling to ask if their order is ready. Can the system tell them?"
+    replies:
+      - text: "Yes, good idea. Can we look at the calls together? Then I’ll write a story for a “ready to collect” message, with criteria for when it’s sent."
+        score: 2
+        feedback: "You learn how big the problem is before you size the fix, and you spot a quick win."
+      - text: "Customers should check the website."
+        score: 0
+        feedback: "If they’re calling, the website isn’t telling them. That’s the requirement."
+      - text: "I’ll add it to the backlog."
+        score: 1
+        feedback: "It’s captured, but you missed the chance to learn how many calls this costs each week."
+  - from: Product owner
+    subject: Room for three
+    text: "We have room for three of the five stories this sprint. Which ones?"
+    replies:
+      - text: "All five are must-haves."
+        score: 0
+        feedback: "If everything is a must, nothing is. Prioritising means choosing."
+      - text: "You choose. You’re the product owner."
+        score: 1
+        feedback: "It is their call, but a BA who brings a reasoned recommendation is far more useful."
+      - text: "Let’s rank them by value and risk together. I’d start with holding stock and the ready message: without them the feature doesn’t work."
+        score: 2
+        feedback: "A clear recommendation with reasons, and the product owner still decides."
+  - from: Tester
+    subject: “Promptly”?
+    text: "The story says “notify the customer promptly”. What does promptly mean?"
+    replies:
+      - text: "I’ll check with the business and get back to you."
+        score: 1
+        feedback: "Better than guessing, but proposing a number to confirm is faster for everyone."
+      - text: "Fair point. It should say within five minutes of the order being marked ready, by email and text. I’ll update the criteria and confirm with the shops."
+        score: 2
+        feedback: "A vague word becomes something a tester can check."
+      - text: "You know: quickly."
+        score: 0
+        feedback: "“Quickly” is just as vague. The tester still can’t write a test."

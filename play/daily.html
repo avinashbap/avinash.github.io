@@ -1,0 +1,17 @@
+---
+layout: play
+title: Daily BA challenge
+description: One business analysis question a day, the same for everyone. Answer it in a minute, read why, and keep your streak going.
+lede: "One question a day, the same for everyone. It takes a minute. Come back tomorrow to keep your streak."
+permalink: /play/daily/
+---
+{% include daily-card.html more=true %}
+
+<div class="play-page__notes">
+  <h2 class="section-title">How it works</h2>
+  <ul>
+    <li>A new question appears at midnight, your time. There are {{ site.data.daily.size }} in the set, from vague words to tricky stakeholder moments.</li>
+    <li>Your streak counts the days in a row you answer, right or wrong. Showing up is what counts.</li>
+    <li>Three days in a row and seven days in a row each earn a sticker for <a href="{{ '/play/stickers/' | relative_url }}">your sticker book</a>.</li>
+  </ul>
+</div>
