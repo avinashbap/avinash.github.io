@@ -25,6 +25,8 @@ Here's a way to write criteria that answer those questions, with examples you ca
 
 If your criteria don't do the second job, they won't do the first one either.
 
+{% include before-after.html before="The order should work correctly." after="Given an order total of $501, when the customer places the order, then the order waits for approval and the customer sees “Awaiting approval”." label_before="Can’t be tested" label_after="Can be tested" caption="A tester can turn the second one into a test without asking anyone." %}
+
 ## Start with the rules, not the format
 
 Before writing a single Given/When/Then, list the rules in plain words, one per line. Take a simple story:

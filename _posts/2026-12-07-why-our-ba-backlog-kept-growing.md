@@ -32,6 +32,8 @@ Before changing anything, measure where stories spend their time. Track each sto
 - If most of the time is spent **in analysis**, capacity or skills may genuinely be the constraint.
 - If most of the time is spent **waiting for review**, more analysts will only produce more stories waiting for the same people. Queues grow when work arrives faster than it can be finished, and here the slow step is the decision, not the analysis.
 
+{% include before-after.html before="The backlog has 120 stories waiting. We need more analysts." after="Stories spend 2 days in analysis and 9 days waiting for a business decision. Sign-off is the bottleneck, not analysis." label_before="Assumed" label_after="Measured" caption="An illustrative example: measuring where stories wait points to a different fix." %}
+
 ### A quick check with Little's Law
 
 [Little's Law](/glossary/littles-law/), proved by John Little in 1961, links how many items are waiting, how fast they leave and how long each one waits. For a backlog:

@@ -41,6 +41,8 @@ For each candidate feature, write down:
 
 If you can't fill this in, the feature isn't ready for the backlog, however impressive the demo.
 
+{% include before-after.html before="Add an AI chat assistant to the order screen." after="Help planners decide each morning which late orders to expedite, using delivery dates, customer priority and stock, with the reason shown for every suggestion." label_before="Feature first" label_after="Decision first" caption="The second says who decides, what they decide and what they need to see." %}
+
 ## Match the decision to the kind of AI
 
 "AI" covers several quite different kinds of algorithm. Naming the kind early tells you what data the feature needs, what a good result looks like and how to test it.

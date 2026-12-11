@@ -52,6 +52,8 @@ That last one deserves its own acceptance criterion:
 
 > Given the agent can't complete the task with its allowed tools, when it has tried for an agreed number of steps, then it stops, explains what blocked it, and takes no further action.
 
+{% include before-after.html before="The agent resolves the customer’s support ticket." after="The agent resolves the customer’s support ticket using only the help-desk tools. It must not issue refunds or change account settings. If it can’t resolve the ticket within 10 steps, it stops and hands the ticket to a person." label_before="A goal without limits" label_after="The same goal with limits" caption="The goal is the same. The second version says what the agent may use, what it must never do and when to stop." %}
+
 ## 2. One wall instead of several
 
 Containment that depends on a single control, such as one network rule, one gateway or one approval, is a single slice of cheese. If that control has a flaw nobody knew about, there's nothing behind it.
