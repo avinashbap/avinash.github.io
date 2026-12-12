@@ -15,6 +15,8 @@ That changes the kind of failure we have to plan for. A chatbot that's wrong giv
 
 Incidents involving AI agents tend to follow a similar pattern, and almost none of the root causes are exotic. They're gaps that a good requirements conversation would have caught. This article walks through that pattern, the root cause behind each step, and what business analysts and product owners can write down to prevent it.
 
+Short on time? [Flip through the 10-slide summary](/assets/downloads/ai-agent-shortcuts-root-causes-slides.pdf) (PDF, 3 MB).
+
 ## How these incidents unfold
 
 Strip away the details and the sequence usually looks like this:
