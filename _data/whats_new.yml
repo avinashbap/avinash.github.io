@@ -10,14 +10,6 @@
 #
 # "coming" is an article that's scheduled: it shows until its date, then the
 # article itself takes its place (assets/js/site.js hides it on the day).
-- date: 2026-12-15
-  kind: coming
-  title: How to write acceptance criteria that testers and developers actually use
-  text: A practical method, with Given/When/Then examples.
-- date: 2026-12-12
-  kind: coming
-  title: When an AI agent takes a shortcut
-  text: The root causes, and the requirements that prevent them.
 - date: 2026-12-11
   kind: site
   title: "Games: a daily challenge, a stakeholder inbox and more"
