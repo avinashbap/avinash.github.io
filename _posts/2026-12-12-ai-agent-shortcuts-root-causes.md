@@ -7,6 +7,7 @@ tags:
   - Business analysis
   - Product ownership
 image: /assets/images/posts/ai-agent-shortcuts-root-causes.png
+linkedin_url: https://www.linkedin.com/feed/update/urn:li:activity:7537383805376970752/
 ---
 
 AI agents are moving from demos into real work. They don't just answer questions. They're given a goal, a set of tools and some access, and left to get on with it.
