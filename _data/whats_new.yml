@@ -10,6 +10,10 @@
 #
 # "coming" is an article that's scheduled: it shows until its date, then the
 # article itself takes its place (assets/js/site.js hides it on the day).
+- date: 2026-12-17
+  kind: coming
+  title: "I get paid to ask why: the fun side of business analysis"
+  text: Five everyday BA tasks that are secretly games, and where to play them.
 - date: 2026-12-11
   kind: site
   title: "Games: a daily challenge, a stakeholder inbox and more"

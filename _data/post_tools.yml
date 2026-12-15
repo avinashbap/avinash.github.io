@@ -41,3 +41,10 @@ how-to-write-acceptance-criteria:
   - id: story-checker
     sample: online-shop
     line: Check a story and its criteria for vague words, size and missing pieces.
+fun-side-of-business-analysis:
+  - id: decision-table-builder
+    sample: free-shipping
+    line: Free-shipping rules like the quiz, plus one more condition. See every combination laid out.
+  - id: story-splitter
+    sample: manage-customer-accounts
+    line: Slice "manage customer accounts" into stories you can finish this week.
