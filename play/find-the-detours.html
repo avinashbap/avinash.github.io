@@ -1,0 +1,17 @@
+---
+layout: play
+title: Find the detours
+description: A short process mining game for business analysts. Eight orders from an event log, one documented route. Spot the rework, skipped steps, unmapped steps and long waits.
+lede: "Your process map shows how work should flow. The event log shows how it really flows. Eight orders, one documented route: which ones took a detour?"
+permalink: /play/find-the-detours/
+---
+{% include detour-hunt.html %}
+
+<div class="play-page__notes">
+  <h2 class="section-title">Try it on your own process</h2>
+  <ul>
+    <li>Ask for an export with three columns: a case id (an order, a claim, a ticket), the step, and when it happened. Most systems already keep this.</li>
+    <li>Count how many cases follow the documented route. It’s usually fewer than anyone expects.</li>
+    <li>Treat each common detour as a question for the business: is it a workaround, a control gap or a rule nobody wrote down?</li>
+  </ul>
+</div>

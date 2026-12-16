@@ -1,0 +1,85 @@
+{%- comment -%}
+  "Find the detours": a short process mining game. Each round is one order's
+  history from a made-up event log (_data/detours.yml); compare it with the
+  documented route and name the detour. Runs in assets/js/games.js, which
+  works out the highlights and the end counts from the data. Without
+  JavaScript it lists every order with its answer.
+  On /play/find-the-detours/. In an article, include it with inline=true so
+  its title is a paragraph, not a section in the "On this page" list:
+    {% include detour-hunt.html inline=true %}
+  The end screen links to the process mining article once it's published.
+{%- endcomment -%}
+{%- assign dt = site.data.detours -%}
+{%- assign dt_post = false -%}
+{%- for post in site.posts -%}
+  {%- if post.url contains "process-mining-as-documented-vs-as-is" and post.url != page.url -%}{%- assign dt_post = post -%}{%- endif -%}
+{%- endfor %}
+<section class="play detours" id="detours" aria-labelledby="detours-title" data-detours hidden>
+  <div class="play__head">
+    {% include mascot.html size=72 mood="think" %}
+    <div>
+      {%- if include.inline %}
+      <p class="play__title" id="detours-title">Find the detours</p>
+      {%- else %}
+      <h2 class="play__title" id="detours-title">Find the detours</h2>
+      {%- endif %}
+      <p class="play__lede">The event log shows the process that really runs. Compare {{ dt.orders.size }} orders with the documented route and name each detour.</p>
+      <p class="detours__best" data-detours-best hidden></p>
+    </div>
+  </div>
+  <div class="detours__map">
+    <p class="detours__map-label"><span class="detours__map-tag">The documented route</span> What the process map says</p>
+    <ol class="detours__line detours__line--route" aria-label="The documented route: {{ dt.route | join: ', then ' }}">
+      {%- for s in dt.route %}
+      <li class="detours__stop"><span class="detours__dot" aria-hidden="true"></span><span class="detours__label"><span class="detours__name">{{ s }}</span></span></li>
+      {%- endfor %}
+    </ol>
+    <p class="detours__fine">An illustration, not real data.</p>
+  </div>
+  <div class="play__board detours__board" data-detours-board>
+    <div class="detours__top">
+      <p class="play__progress detours__progress" data-detours-progress tabindex="-1">Order 1 of {{ dt.orders.size }}</p>
+      <p class="detours__case"><span class="detours__case-tag">Event log</span> Order <span data-detours-id>{{ dt.orders.first.id }}</span></p>
+    </div>
+    <ol class="detours__line detours__line--order" data-detours-line></ol>
+    <div class="detours__choices" role="group" aria-labelledby="detours-ask">
+      <p class="detours__ask" id="detours-ask">What happened to this order?<span class="detours__keys"> Press 1 to 5 to answer.</span></p>
+      <div class="detours__picks">
+        {%- for k in dt.kinds %}
+        <button type="button" class="detours__pick" data-detours-pick="{{ k.id }}"><span class="detours__key" aria-hidden="true">{{ forloop.index }}</span><span class="detours__swatch detours__swatch--{{ k.id }}" aria-hidden="true"></span><span class="detours__pick-label">{{ k.label }}</span></button>
+        {%- endfor %}
+      </div>
+    </div>
+    <p class="play__status detours__status" data-detours-status role="status" aria-live="polite"></p>
+    <dl class="detours__explain" data-detours-explain hidden>
+      <div><dt>What the log shows</dt><dd data-detours-shows></dd></div>
+      <div><dt>What it might mean</dt><dd data-detours-means></dd></div>
+      <div><dt>What to write</dt><dd data-detours-write></dd></div>
+    </dl>
+    <div class="play__actions">
+      <button type="button" class="play__button" data-detours-next hidden>Next order</button>
+    </div>
+  </div>
+  <div class="detours__end" data-detours-end hidden>
+    <div data-detours-result></div>
+    <p class="detours__takeaway">Every detour is a requirement nobody wrote down. Process mining finds them in your real event log, at scale.</p>
+    <div class="play__actions">
+      <button type="button" class="play__button" data-detours-again>Play again</button>
+      {%- if dt_post %}
+      <a class="play__link" href="{{ dt_post.url | relative_url }}">Read the article: {{ dt_post.title | smartify }} <span aria-hidden="true">&rarr;</span></a>
+      {%- endif %}
+    </div>
+  </div>
+  <script type="application/json" data-detours-data>{{ dt | jsonify }}</script>
+</section>
+<div class="detours-fallback" data-detours-fallback>
+  <p><strong>Find the detours.</strong> The documented route is {{ dt.route | join: " → " }}. Here are {{ dt.orders.size }} orders from a made-up event log, each with its answer. An illustration, not real data.</p>
+  <ol>
+    {%- for o in dt.orders %}
+    {%- assign k = dt.kinds | where: "id", o.answer | first %}
+    <li><p><strong>Order {{ o.id }}: {{ k.label }}.</strong> {% for s in o.steps %}{{ s[0] }} ({{ s[1] }}{% if s[2] %}, {{ s[2] }}{% endif %}){% unless forloop.last %} → {% endunless %}{% endfor %}</p><p>What the log shows: {{ o.shows }} What it might mean: {{ o.means }} What to write: {{ o.write }}</p></li>
+    {%- endfor %}
+  </ol>
+  <p>Every detour is a requirement nobody wrote down. Process mining finds them in your real event log, at scale.</p>
+</div>
+<script src="{{ '/assets/js/games.js' | relative_url }}?v={{ site.time | date: '%s' }}" defer></script>

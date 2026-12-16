@@ -5837,3 +5837,474 @@ a.whats-new__title { color: var(--link); }
   .prep-page .prose > .prep-hero,
   .prep-page .prose > .prep-callout { max-width: var(--measure); }
 }
+
+/* --- Find the detours (_includes/detour-hunt.html) ------------------------
+   A metro map: the documented route on top, each order's real route below.
+   Every detour type has its own colour and its own shape, and a word on the
+   stop, so colour is never the only clue:
+     rework     amber, a double ring, "Repeat"
+     skipped    teal, a dashed empty stop, "Skipped"
+     unmapped   green, a diamond, "Not on the map"
+     long wait  orange, a dashed line, "Waited 9 days"
+   Blue for everything else (no pink). The order's stops sit in a row with
+   the names above and below the line, like a metro map; on narrow screens
+   they run down the page instead. */
+
+.detours {
+  --d-line: #3567B8;
+  --d-blue: #23508A;
+  --d-rework: #B7770B;
+  --d-rework-ink: #6E4D00;
+  --d-rework-bg: #FCF0D2;
+  --d-skip: #0E7C86;
+  --d-skip-ink: #0A5A62;
+  --d-skip-bg: #E0F2F3;
+  --d-unmapped: #2E8B57;
+  --d-unmapped-ink: #1F6640;
+  --d-unmapped-bg: #E2F3E8;
+  --d-wait: #D2601A;
+  --d-wait-ink: #8F3C07;
+  --d-wait-bg: #FCE9DC;
+  --d-dash: 90deg;
+}
+
+:root[data-theme="dark"] .detours {
+  --d-line: #6F9BE0;
+  --d-blue: #3567B8;
+  --d-rework: #F2BC3A;
+  --d-rework-ink: #F6D27C;
+  --d-rework-bg: #3A3220;
+  --d-skip: #4FC3CF;
+  --d-skip-ink: #8ADDE4;
+  --d-skip-bg: #183A44;
+  --d-unmapped: #5CC98A;
+  --d-unmapped-ink: #91DDB1;
+  --d-unmapped-bg: #1B3A30;
+  --d-wait: #F28C4B;
+  --d-wait-ink: #F8B48A;
+  --d-wait-bg: #3D2A22;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .detours {
+    --d-line: #6F9BE0;
+    --d-blue: #3567B8;
+    --d-rework: #F2BC3A;
+    --d-rework-ink: #F6D27C;
+    --d-rework-bg: #3A3220;
+    --d-skip: #4FC3CF;
+    --d-skip-ink: #8ADDE4;
+    --d-skip-bg: #183A44;
+    --d-unmapped: #5CC98A;
+    --d-unmapped-ink: #91DDB1;
+    --d-unmapped-bg: #1B3A30;
+    --d-wait: #F28C4B;
+    --d-wait-ink: #F8B48A;
+    --d-wait-bg: #3D2A22;
+  }
+}
+
+.detours .play__button { background: var(--d-blue); }
+.detours .play__button:hover { background: var(--action-hover); }
+.detours .detours__best { margin: 0.3rem 0 0; font-size: 0.875rem; font-weight: 700; color: var(--link); }
+
+/* The documented route: a small map card */
+.detours .detours__map {
+  margin: 0 0 0.9rem;
+  padding: 0.7rem 0.85rem 0.55rem;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background-color: var(--card);
+  background-image:
+    linear-gradient(color-mix(in srgb, var(--line) 45%, transparent) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in srgb, var(--line) 45%, transparent) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+
+.detours .detours__map-label { margin: 0 0 0.35rem; font-size: 0.875rem; color: var(--muted); }
+
+.detours__map-tag {
+  display: inline-block;
+  margin-right: 0.35rem;
+  padding: 0.1rem 0.5rem;
+  border-radius: 6px;
+  background: var(--d-blue);
+  color: #FFFFFF;
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.detours .detours__fine { margin: 0.35rem 0 0; font-size: 0.8125rem; font-style: italic; color: var(--muted); text-align: right; }
+
+/* The order card */
+.detours__board { container: detour-board / inline-size; }
+
+.detours .detours__top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+  margin-bottom: 0.5rem;
+}
+
+.detours .detours__progress { margin: 0; color: var(--link); scroll-margin-top: 6rem; }
+.detours .detours__case { margin: 0; font-family: var(--mono); font-size: 0.8125rem; color: var(--muted); }
+
+.detours__case-tag {
+  margin-right: 0.3rem;
+  padding: 0.05rem 0.4rem;
+  border-radius: 6px;
+  background: var(--ink);
+  color: var(--card);
+}
+
+/* A line of stops: the documented route, and each order */
+.detours .detours__line { margin: 0; padding: 0; list-style: none; --n: 6; }
+.detours .detours__stop { position: relative; margin: 0; }
+.detours .detours__line--order {
+  padding: 0.85rem 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+}
+
+.detours__dot { position: relative; display: block; --seg: var(--d-line); }
+
+.detours__dot::before {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  top: 50%;
+  left: 50%;
+  width: 0.95rem;
+  height: 0.95rem;
+  margin: -0.475rem 0 0 -0.475rem;
+  box-sizing: border-box;
+  border: 3px solid var(--d-line);
+  border-radius: 50%;
+  background: var(--card);
+}
+
+.detours__label { display: flex; flex-direction: column; align-items: center; gap: 0.05rem; text-align: center; line-height: 1.25; }
+.detours__name { font-size: 0.8125rem; font-weight: 700; color: var(--ink); }
+.detours__line--route .detours__name { font-size: 0.75rem; }
+.detours__time { font-family: var(--mono); font-size: 0.6875rem; color: var(--muted); white-space: nowrap; }
+.detours__note { font-size: 0.75rem; font-style: italic; color: var(--muted); }
+
+.detours__flag {
+  margin-top: 0.2rem;
+  padding: 0.05rem 0.45rem;
+  border: 1px solid var(--flag-line, var(--rule));
+  border-radius: 99px;
+  background: var(--flag-bg, var(--tag));
+  color: var(--flag-ink, var(--ink));
+  font-size: 0.6875rem;
+  font-weight: 700;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+/* In a row: names take turns above and below the line, like a metro map */
+@supports (grid-template-rows: subgrid) {
+  .detours .detours__line {
+    display: grid;
+    grid-template-columns: repeat(var(--n), minmax(0, 1fr));
+    grid-template-rows: auto 1.4rem auto;
+    row-gap: 0.3rem;
+  }
+
+  .detours .detours__stop { display: grid; grid-row: 1 / 4; grid-template-rows: subgrid; }
+  .detours__dot { grid-row: 2; height: 1.4rem; }
+
+  /* the line into each stop, from the one before */
+  .detours__stop + .detours__stop > .detours__dot::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    right: 50%;
+    width: calc(100% - 0.475rem); /* stops at the edge of the stop before */
+    height: 5px;
+    margin-top: -2.5px;
+    background: var(--seg);
+  }
+
+  .detours__stop:nth-child(odd) > .detours__label { grid-row: 1; align-self: end; }
+  .detours__stop:nth-child(even) > .detours__label { grid-row: 3; align-self: start; }
+  .detours .detours__label { margin: 0 -50%; }
+  .detours .detours__stop:first-child > .detours__label { margin: 0 -50% 0 0; align-items: flex-start; text-align: left; }
+  .detours .detours__stop:last-child > .detours__label { margin: 0 0 0 -50%; align-items: flex-end; text-align: right; }
+}
+
+/* The detours, once answered (the line into a stop takes its colour) */
+.detours .is-rework > .detours__dot { --seg: var(--d-rework); }
+.detours .is-unmapped > .detours__dot,
+.detours .is-unmapped + .detours__stop > .detours__dot { --seg: var(--d-unmapped); }
+.detours .is-skip > .detours__dot,
+.detours .is-skip + .detours__stop > .detours__dot { --seg: repeating-linear-gradient(var(--d-dash), var(--d-skip) 0 5px, transparent 5px 9px); }
+.detours .is-wait > .detours__dot { --seg: repeating-linear-gradient(var(--d-dash), var(--d-wait) 0 7px, transparent 7px 11px); }
+
+.detours .is-rework > .detours__dot::before {
+  border-color: var(--d-rework);
+  background: var(--d-rework);
+  box-shadow: 0 0 0 2.5px var(--card), 0 0 0 4.5px var(--d-rework);
+}
+
+.detours .is-skip > .detours__dot::before { border: 2.5px dashed var(--d-skip); background: var(--card); }
+.detours .is-skip .detours__name { color: var(--d-skip-ink); text-decoration: line-through; }
+
+.detours .is-unmapped > .detours__dot::before {
+  border-color: var(--d-unmapped);
+  border-radius: 2px;
+  background: var(--d-unmapped);
+  transform: rotate(45deg) scale(0.9);
+}
+
+.detours .is-wait > .detours__dot::before { border-color: var(--d-wait); }
+
+.detours .is-rework { --flag-bg: var(--d-rework-bg); --flag-ink: var(--d-rework-ink); --flag-line: var(--d-rework); }
+.detours .is-skip { --flag-bg: var(--d-skip-bg); --flag-ink: var(--d-skip-ink); --flag-line: var(--d-skip); }
+.detours .is-unmapped { --flag-bg: var(--d-unmapped-bg); --flag-ink: var(--d-unmapped-ink); --flag-line: var(--d-unmapped); }
+.detours .is-wait { --flag-bg: var(--d-wait-bg); --flag-ink: var(--d-wait-ink); --flag-line: var(--d-wait); }
+
+/* Narrow screens: the order runs down the page (the line out of each stop) */
+@container detour-board (max-width: 31.99rem) {
+  .detours .detours__line--order { display: flex; flex-direction: column; padding: 0.75rem 0.85rem 0.35rem 0.6rem; --d-dash: 180deg; }
+  .detours .detours__picks { grid-template-columns: repeat(auto-fill, minmax(min(7.25rem, 100%), 1fr)); }
+  .detours .detours__line--order .detours__stop { display: flex; gap: 0.6rem; }
+
+  .detours .detours__line--order .detours__stop > .detours__dot { flex: none; width: 1.4rem; height: auto; --seg: var(--d-line); }
+  .detours .detours__line--order .detours__dot::before { top: 0.6rem; }
+
+  .detours .detours__line--order .detours__stop > .detours__dot::after {
+    content: "";
+    position: absolute;
+    top: 0.6rem;
+    bottom: -0.6rem;
+    left: 50%;
+    right: auto;
+    width: 5px;
+    height: auto;
+    margin: 0 0 0 -2.5px;
+    background: var(--seg);
+  }
+
+  .detours .detours__line--order .detours__stop:last-child > .detours__dot::after { content: none; }
+
+  .detours .detours__line--order .detours__stop:has(+ .is-rework) > .detours__dot { --seg: var(--d-rework); }
+  .detours .detours__line--order .is-unmapped > .detours__dot,
+  .detours .detours__line--order .detours__stop:has(+ .is-unmapped) > .detours__dot { --seg: var(--d-unmapped); }
+  .detours .detours__line--order .is-skip > .detours__dot,
+  .detours .detours__line--order .detours__stop:has(+ .is-skip) > .detours__dot { --seg: repeating-linear-gradient(var(--d-dash), var(--d-skip) 0 5px, transparent 5px 9px); }
+  .detours .detours__line--order .is-wait-next > .detours__dot { --seg: repeating-linear-gradient(var(--d-dash), var(--d-wait) 0 7px, transparent 7px 11px); }
+
+  .detours .detours__line--order .detours__stop > .detours__label {
+    display: block;
+    margin: 0;
+    padding: 0.2rem 0 0.75rem;
+    text-align: left;
+  }
+
+  .detours .detours__line--order .detours__name { margin-right: 0.5rem; font-size: 0.9375rem; }
+  .detours .detours__line--order .detours__time { font-size: 0.75rem; }
+  .detours .detours__line--order .detours__note { display: block; margin-top: 0.1rem; }
+  .detours .detours__line--order .detours__flag { display: inline-block; margin: 0.25rem 0 0; }
+}
+
+/* The five answers, each with its mark from the map */
+.detours .detours__choices { margin-top: 0.9rem; }
+.detours .detours__ask { margin: 0 0 0.5rem; font-weight: 700; }
+.detours__keys { display: none; margin-left: 0.35rem; font-size: 0.875rem; font-weight: 400; color: var(--muted); }
+
+.detours__picks {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(9.75rem, 100%), 1fr));
+  gap: 0.5rem;
+}
+
+.detours__pick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.2rem 0.5rem;
+  min-height: 44px;
+  padding: 0.45rem 0.7rem;
+  border: 1.5px solid var(--rule);
+  border-radius: 12px;
+  background: var(--card);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.15s ease, border-color 0.15s ease;
+}
+
+.detours__pick:hover:not(:disabled) { border-color: var(--link); transform: translateY(-2px); }
+.detours__pick:disabled { cursor: default; }
+.detours__pick:disabled:not(.is-right):not(.is-wrong) { opacity: 0.55; }
+.detours__pick.is-right { border-color: var(--ink); background: var(--tag); box-shadow: inset 0 0 0 1px var(--ink); }
+.detours__pick-label { flex: 1 1 0; min-width: 0; }
+.detours__pick.is-wrong { border-style: dashed; color: var(--muted); }
+.detours__verdict { flex-basis: 100%; padding-left: 1.6rem; font-size: 0.75rem; font-weight: 700; color: var(--ink); }
+.detours__pick.is-wrong .detours__verdict { color: var(--muted); }
+
+.detours__key {
+  display: none;
+  place-items: center;
+  width: 1.3rem;
+  height: 1.3rem;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  font-family: var(--mono);
+  font-size: 0.6875rem;
+  color: var(--muted);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .detours__keys { display: inline; }
+  .detours__key { display: inline-grid; }
+  .detours__verdict { padding-left: 3.4rem; }
+}
+
+.detours__swatch { position: relative; flex: none; width: 1.1rem; height: 1.1rem; }
+.detours__swatch::before { content: ""; position: absolute; inset: 0.1rem; box-sizing: border-box; border-radius: 50%; }
+.detours__swatch--route::before { border: 3px solid var(--d-line); background: var(--card); }
+.detours__swatch--rework::before { inset: 0.27rem; background: var(--d-rework); box-shadow: 0 0 0 2px var(--card), 0 0 0 3.5px var(--d-rework); }
+.detours__swatch--skip::before { border: 2px dashed var(--d-skip); }
+.detours__swatch--unmapped::before { inset: 0.22rem; border-radius: 2px; background: var(--d-unmapped); transform: rotate(45deg); }
+.detours__swatch--wait::before {
+  inset: 0.42rem -0.05rem;
+  border-radius: 0;
+  background: repeating-linear-gradient(90deg, var(--d-wait) 0 5px, transparent 5px 8px);
+}
+
+/* After each answer */
+.detours .detours__status { color: var(--ink); font-weight: 700; }
+
+.detours .detours__explain {
+  display: grid;
+  gap: 0.55rem;
+  margin: 0.6rem 0 0;
+  padding: 0.8rem 0.95rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: linear-gradient(90deg, #3567B8, #23508A) left top / 100% 4px no-repeat, var(--card);
+}
+
+.detours .detours__explain dt { font-size: 0.75rem; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--link); }
+.detours .detours__explain dd { margin: 0.1rem 0 0; line-height: 1.5; }
+.detours .detours__explain > div:last-child { padding: 0.45rem 0.65rem; border-left: 4px solid var(--d-line); border-radius: 4px; background: var(--tag); }
+
+/* The end */
+.detours .detours__end {
+  padding: 1rem 1.1rem 1.1rem;
+  border-radius: 14px;
+  background: var(--paper);
+  background-image: radial-gradient(var(--line) 1px, transparent 1px);
+  background-size: 14px 14px;
+}
+
+.detours .detours__score { margin: 0; font-size: 2.25rem; font-weight: 800; line-height: 1.1; color: var(--link); }
+.detours .detours__score:focus { outline: none; }
+.detours .detours__verdict-line { margin: 0.2rem 0 0; font-weight: 700; }
+
+.detours__stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr));
+  gap: 0.6rem;
+  margin: 0.9rem 0;
+}
+
+.detours .detours__stat {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0.65rem 0.85rem;
+  border: 1.5px solid var(--ink);
+  border-radius: 14px;
+  background: var(--card);
+  box-shadow: 4px 4px 0 var(--rule);
+}
+
+.detours__stat-num { font-size: 1.625rem; font-weight: 800; line-height: 1.15; color: var(--link); }
+.detours__stat-text { font-size: 0.9375rem; color: var(--muted); line-height: 1.4; }
+
+.detours .detours__variants-title { margin: 0 0 0.4rem; font-size: 0.8125rem; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--link); }
+.detours .detours__variants { display: grid; gap: 0.35rem; margin: 0; padding: 0; list-style: none; }
+
+.detours .detours__variant {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem 0.75rem;
+  margin: 0;
+  padding: 0.45rem 0.7rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+}
+
+.detours__variant-name { flex: 1 1 11rem; font-size: 0.9375rem; font-weight: 700; }
+.detours__variant-count { font-family: var(--mono); font-size: 0.8125rem; color: var(--muted); }
+
+.detours__mini {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  background: linear-gradient(var(--d-line), var(--d-line)) center / 100% 2px no-repeat;
+}
+
+.detours__mini-dot {
+  flex: none;
+  box-sizing: border-box;
+  width: 0.65rem;
+  height: 0.65rem;
+  border: 2px solid var(--d-line);
+  border-radius: 50%;
+  background: var(--card);
+}
+
+.detours__mini-dot.is-rework { border-color: var(--d-rework); background: var(--d-rework); box-shadow: 0 0 0 1.5px var(--card), 0 0 0 3px var(--d-rework); }
+.detours__mini-dot.is-skip { border: 2px dashed var(--d-skip); }
+.detours__mini-dot.is-unmapped { border-color: var(--d-unmapped); border-radius: 1px; background: var(--d-unmapped); transform: rotate(45deg) scale(0.85); }
+
+.detours .detours__variants-note { margin: 0.5rem 0 0; font-size: 0.875rem; color: var(--muted); }
+
+.detours .detours__takeaway {
+  margin: 1rem 0 0;
+  padding: 0.7rem 0.9rem;
+  border-left: 4px solid var(--d-line);
+  border-radius: 4px;
+  background: var(--card);
+  font-family: var(--serif);
+  font-size: 1.0625rem;
+  line-height: 1.55;
+}
+
+/* Without JavaScript: the list of orders */
+.play-page .detours-fallback { max-width: var(--measure); margin: 0 0 2rem; line-height: 1.6; }
+.play-page .detours-fallback ol { padding-left: 1.4rem; }
+.play-page .detours-fallback li p { margin: 0 0 0.35rem; }
+.play-page .detours-fallback li + li { margin-top: 0.75rem; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .detours .detours__line--order:not(.is-revealed) .detours__stop { animation: detour-in 0.35s ease-out backwards; animation-delay: calc(var(--i, 0) * 55ms); }
+  .detours .detours__line--order.is-revealed .is-skip,
+  .detours .detours__line--order.is-revealed .detours__flag { animation: badge-pop 0.4s cubic-bezier(0.3, 1.6, 0.5, 1) backwards; }
+  .detours .detours__explain:not([hidden]),
+  .detours .detours__end:not([hidden]) { animation: tip-in 0.45s ease-out; }
+}
+
+@keyframes detour-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* The "New" tag on a game card */
+.game-card__title .new-badge { vertical-align: 0.15em; }
+.detours .detours__status:empty { min-height: 0; margin: 0; }
+.detours .play__actions:has(> [hidden]:only-child) { display: none; }

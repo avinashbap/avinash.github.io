@@ -1,0 +1,77 @@
+# "Find the detours" (/play/find-the-detours/ and _includes/detour-hunt.html).
+# A made-up event log: no real companies, products or projects. The rounds
+# play in this order. assets/js/games.js works out the highlights, the
+# number of orders on the documented route and the number of different
+# routes from the steps, so nothing else needs updating when an order
+# changes.
+#
+#   route    the documented process, in order
+#   kinds    the answers: id (as used in "answer"), the button label, and the
+#            word shown on a highlighted stop
+#   orders   id, answer, steps ([step, "Day N HH:MM", optional note]),
+#            and the three lines shown after answering
+route: [Order received, Credit check, Approve, Ship, Invoice, Paid]
+kinds:
+  - id: route
+    label: On route
+  - id: rework
+    label: Rework
+    flag: Repeat
+  - id: skip
+    label: Skipped step
+    flag: Skipped
+  - id: unmapped
+    label: Unmapped step
+    flag: Not on the map
+  - id: wait
+    label: Long wait
+    flag: Waited
+orders:
+  - id: "1041"
+    answer: route
+    steps: [[Order received, Day 1 09:10], [Credit check, Day 1 09:40], [Approve, Day 1 11:05], [Ship, Day 2 14:00], [Invoice, Day 2 14:30], [Paid, Day 9 10:00]]
+    shows: Every step, in order, with no long gaps.
+    means: This is the documented route.
+    write: Nothing to change. Count how many orders really look like this.
+  - id: "1042"
+    answer: rework
+    steps: [[Order received, Day 1 10:02], [Credit check, Day 1 10:30], [Credit check, Day 1 15:12], [Credit check, Day 2 09:45], [Approve, Day 2 11:00], [Ship, Day 3 13:20], [Invoice, Day 3 13:45], [Paid, Day 10 09:30]]
+    shows: The credit check ran three times on one order.
+    means: The first check fails or is missing data.
+    write: A data-completeness rule at order entry, so the check has what it needs the first time.
+  - id: "1043"
+    answer: skip
+    steps: [[Order received, Day 1 08:55], [Credit check, Day 1 09:20], [Ship, Day 1 16:40], [Invoice, Day 1 17:00], [Paid, Day 8 11:15]]
+    shows: The order shipped without an approval.
+    means: A control gap, or an unofficial fast track.
+    write: A control that blocks shipping until approval, or a formal fast-track rule with limits.
+  - id: "1045"
+    answer: wait
+    steps: [[Order received, Day 1 11:00], [Credit check, Day 1 11:20], [Approve, Day 1 13:00], [Ship, Day 10 15:30], [Invoice, Day 10 16:00], [Paid, Day 17 10:00]]
+    shows: Nine days between Approve and Ship. Most orders take one.
+    means: A hand-off queue nobody can see.
+    write: A service-level target for that step, and a visible queue.
+  - id: "1044"
+    answer: unmapped
+    steps: [[Order received, Day 1 09:30], [Credit check, Day 1 10:00], [Approve, Day 1 12:10], [Ship, Day 2 10:00], [Re-typed into a spreadsheet, Day 2 16:30], [Email to finance, Day 3 09:15], [Invoice, Day 4 11:00], [Paid, Day 11 14:00]]
+    shows: Two steps that aren't in the documented process.
+    means: A workaround for something the system can't do. Here, invoicing needs data the shipping screen doesn't pass on.
+    write: A requirement for the missing hand-over of data, or a decision to retire the workaround.
+  - id: "1047"
+    answer: rework
+    steps: [[Order received, Day 1 14:10], [Credit check, Day 1 14:40], [Approve, Day 2 09:00, "Sent back: missing PO number"], [Approve, Day 3 10:30], [Ship, Day 3 15:00], [Invoice, Day 3 15:20], [Paid, Day 10 12:00]]
+    shows: The order was approved twice. The first time it was sent back.
+    means: The request reached the approver incomplete.
+    write: Make the PO number required before an order can go to approval.
+  - id: "1048"
+    answer: skip
+    steps: [[Order received, Day 1 10:45], [Approve, Day 1 11:30], [Ship, Day 2 09:00], [Invoice, Day 2 09:20], [Paid, Day 9 16:00]]
+    shows: No credit check at all.
+    means: Maybe an unwritten rule for repeat customers, or a control gap.
+    write: If it's a policy, write it down as a rule (for example, customers with 12 months of on-time payments skip the check). If not, add a control.
+  - id: "1046"
+    answer: route
+    steps: [[Order received, Day 1 13:15], [Credit check, Day 1 13:50], [Approve, Day 1 15:00], [Ship, Day 2 11:30], [Invoice, Day 2 11:50], [Paid, Day 8 09:40]]
+    shows: Every step, in order, with no long gaps.
+    means: This is the documented route.
+    write: Nothing to change.

@@ -1,7 +1,7 @@
 ---
 layout: play
 title: Games and activities
-description: Short, free games for business analysts and anyone learning the role. A daily challenge, a stakeholder inbox, prioritising under pressure, five whys, meeting bingo, a comic and a sticker book.
+description: Short, free games for business analysts and anyone learning the role. A daily challenge, finding process detours, a stakeholder inbox, prioritising under pressure, five whys, meeting bingo, a comic and a sticker book.
 lede: "Short games about the everyday work of a business analyst. Light, but every one teaches something you can use on Monday."
 permalink: /play/
 # Laptops: the daily challenge beside your progress, and the games four to a row
@@ -31,12 +31,13 @@ wide: true
 </div>
 
 <h2 class="section-title">All the games</h2>
+{%- assign build_day = site.time | date: "%Y-%m-%d" %}
 <ul class="game-grid">
   {%- for g in site.data.games %}{% if g.id != "daily" %}
   <li>
     <a class="game-card" href="{{ g.url | relative_url }}" data-game-key="{{ g.key }}">
       <span class="game-card__icon">{% include tool-icon.html id=g.icon size=28 %}</span>
-      <span class="game-card__title">{{ g.title }}</span>
+      <span class="game-card__title">{{ g.title }}{% if g.new_until and g.new_until > build_day %} <span class="new-badge" data-until="{{ g.new_until }}">New</span>{% endif %}</span>
       <span class="game-card__line">{{ g.line }}</span>
       <span class="game-card__meta">{{ g.time }}<span class="game-card__status" data-game-status hidden></span></span>
     </a>

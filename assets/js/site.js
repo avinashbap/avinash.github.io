@@ -287,6 +287,7 @@
     "inbox-zero": function (f) { return !!f.play.inbox; },
     "prioritiser": function (f) { return !!f.play.moscow; },
     "root-finder": function (f) { return !!f.play.whys; },
+    "detour-spotter": function (f) { return !!f.play.detours; },
     "bingo": function (f) { return !!f.play.bingo; },
     "know-yourself": function (f) { return !!f.play.type; },
     "comic-fan": function (f) { return !!f.play.comic; },

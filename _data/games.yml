@@ -4,6 +4,9 @@
 #   key      where its "done" mark lives: a key in avinashba.play.v1, or
 #            "daily" (avinashba.daily.v1) or "stickers" (avinashba.stickers.v1)
 #   topics   article topics it suits (the first match is suggested)
+#   embed    for a game that can sit inside an article: a marker in its HTML,
+#            so "Up next" doesn't suggest the game the reader just played
+#   new_until  optional YYYY-MM-DD: the card shows a "New" tag until then
 - id: daily
   title: Daily BA challenge
   url: /play/daily/
@@ -12,6 +15,16 @@
   line: One question a day, the same for everyone. Keep your streak going.
   key: daily
   topics: []
+- id: detours
+  title: Find the detours
+  url: /play/find-the-detours/
+  icon: story-splitter
+  time: 4 minutes
+  line: Eight orders, one documented route. Which ones took a detour?
+  key: detours
+  topics: ["Legacy modernization"]
+  embed: data-detours
+  new_until: "2027-01-16"
 - id: inbox
   title: Stakeholder inbox
   url: /play/stakeholder-inbox/
@@ -44,6 +57,7 @@
   line: Tap the words a tester couldn’t check.
   key: hunt
   topics: ["User stories"]
+  embed: data-hunt
 - id: ba-type
   title: What kind of BA are you?
   url: /play/ba-type/

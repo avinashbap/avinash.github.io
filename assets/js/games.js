@@ -1,6 +1,7 @@
 // The games on /play/ and the daily challenge on the home page. Each part
 // starts only when its box is on the page. Everything stays in this browser:
-//   avinashba.play.v1    what's finished: { inbox, moscow, whys, type, bingo, comic, ... }
+//   avinashba.play.v1    what's finished: { inbox, moscow, whys, detours, type, bingo, comic, ... }
+//                        (moscow and detours keep the best score)
 //   avinashba.daily.v1   { days: { "YYYY-MM-DD": { pick, right } }, last, streak, best }
 //   avinashba.bingo.v1   today's bingo card
 // assets/js/site.js turns these into stickers (avinashba:progress).
@@ -736,6 +737,295 @@
       });
     }, { threshold: 0.6 });
     strips.forEach(function (s) { io.observe(s); });
+  });
+
+  // --- Find the detours (_includes/detour-hunt.html) ---------------------------------
+  // Each round is one order from a made-up event log. Everything shown is
+  // worked out here from the steps: a step that isn't on the documented
+  // route, a step that runs again, a step that's missing, a hand-over that
+  // took far longer than it usually does, and on the end screen, how many
+  // orders followed the route and how many different routes they took.
+  $$("[data-detours]").forEach(function (box) {
+    var d = data(box, "[data-detours-data]");
+    if (!d || !d.route || !d.orders || !d.orders.length) return;
+    var route = d.route;
+    var orders = d.orders;
+    var kinds = {};
+    (d.kinds || []).forEach(function (k) { kinds[k.id] = k; });
+    var board = $("[data-detours-board]", box);
+    var progress = $("[data-detours-progress]", box);
+    var idEl = $("[data-detours-id]", box);
+    var line = $("[data-detours-line]", box);
+    var picks = $$("[data-detours-pick]", box);
+    var status = $("[data-detours-status]", box);
+    var explain = $("[data-detours-explain]", box);
+    var next = $("[data-detours-next]", box);
+    var end = $("[data-detours-end]", box);
+    var result = $("[data-detours-result]", box);
+    var again = $("[data-detours-again]", box);
+    var best = $("[data-detours-best]", box);
+    var at = 0;
+    var score = 0;
+    var answered = false;
+    box.hidden = false;
+    var fallback = $("[data-detours-fallback]");
+    if (fallback) fallback.hidden = true;
+
+    function label(id) { return (kinds[id] && kinds[id].label) || id; }
+    function flag(id, fallbackText) { return (kinds[id] && kinds[id].flag) || fallbackText; }
+    function hours(t) {
+      var m = /Day\s+(\d+)\s+(\d{1,2}):(\d{2})/.exec(t || "");
+      return m ? (Number(m[1]) - 1) * 24 + Number(m[2]) + Number(m[3]) / 60 : NaN;
+    }
+    function days(h) { var n = Math.round(h / 24); return n + (n === 1 ? " day" : " days"); }
+    function arrow(a, b) { return a + "→" + b; }
+
+    // How long each hand-over (one step to the next) usually takes
+    var spans = {};
+    var usual = {};
+    orders.forEach(function (o) {
+      for (var i = 1; i < o.steps.length; i++) {
+        var k = arrow(o.steps[i - 1][0], o.steps[i][0]);
+        (spans[k] = spans[k] || []).push(hours(o.steps[i][1]) - hours(o.steps[i - 1][1]));
+      }
+    });
+    Object.keys(spans).forEach(function (k) {
+      var a = spans[k].slice().sort(function (x, y) { return x - y; });
+      usual[k] = { median: a[Math.floor((a.length - 1) / 2)], n: a.length };
+    });
+
+    // What's off the documented route in one order
+    function read(o) {
+      var seq = o.steps.map(function (s) { return s[0]; });
+      var seen = {};
+      var marks = seq.map(function (n) {
+        var m = route.indexOf(n) < 0 ? "unmapped" : seen[n] ? "rework" : "";
+        seen[n] = true;
+        return m;
+      });
+      // a long wait: at least two days, and three times what most orders take
+      var waits = seq.map(function (n, i) {
+        if (!i) return 0;
+        var h = hours(o.steps[i][1]) - hours(o.steps[i - 1][1]);
+        var u = usual[arrow(seq[i - 1], n)];
+        return u && u.n >= 3 && h >= 48 && h >= 3 * u.median ? h : 0;
+      });
+      var missing = route.filter(function (n) { return seq.indexOf(n) < 0; });
+      return { seq: seq, marks: marks, waits: waits, missing: missing };
+    }
+
+    // The stops to draw: the order's steps, with any missing step put back
+    // (as a ghost) where the documented route expects it
+    function stopsOf(o, r) {
+      var ghosts = {};
+      r.missing.forEach(function (n) {
+        var want = route.indexOf(n);
+        var i = 0;
+        while (i < r.seq.length && route.indexOf(r.seq[i]) < want) i++;
+        (ghosts[i] = ghosts[i] || []).push(n);
+      });
+      var list = [];
+      for (var i = 0; i <= r.seq.length; i++) {
+        (ghosts[i] || []).forEach(function (n) { list.push({ name: n, kind: "skip" }); });
+        if (i < r.seq.length) list.push({ name: r.seq[i], step: o.steps[i], kind: r.marks[i], wait: r.waits[i], waitNext: r.waits[i + 1] });
+      }
+      return list;
+    }
+
+    function stop(name, time, note, cls, flagText) {
+      var li = el("li", "detours__stop" + (cls ? " " + cls : ""));
+      var dot = el("span", "detours__dot");
+      dot.setAttribute("aria-hidden", "true");
+      li.appendChild(dot);
+      var lab = el("span", "detours__label");
+      lab.appendChild(el("span", "detours__name", name));
+      if (time) lab.appendChild(el("span", "detours__time", time));
+      if (note) lab.appendChild(el("span", "detours__note", note));
+      if (flagText) lab.appendChild(el("span", "detours__flag", flagText));
+      li.appendChild(lab);
+      return li;
+    }
+
+    function draw(o, reveal) {
+      var r = read(o);
+      var list = reveal ? stopsOf(o, r) : o.steps.map(function (s) { return { name: s[0], step: s }; });
+      clear(line);
+      list.forEach(function (s, i) {
+        var cls = [];
+        var text = "";
+        if (reveal) {
+          if (s.kind === "skip") { cls.push("is-skip"); text = flag("skip", "Skipped"); }
+          if (s.kind === "rework") { cls.push("is-rework"); text = flag("rework", "Repeat"); }
+          if (s.kind === "unmapped") { cls.push("is-unmapped"); text = flag("unmapped", "Not on the map"); }
+          if (s.wait) { cls.push("is-wait"); text = text || flag("wait", "Waited") + " " + days(s.wait); }
+          if (s.waitNext) cls.push("is-wait-next");
+        }
+        var li = stop(s.name, s.step ? s.step[1] : "", s.step ? s.step[2] : "", cls.join(" "), text);
+        li.style.setProperty("--i", i);
+        line.appendChild(li);
+      });
+      line.style.setProperty("--n", list.length);
+      line.classList.toggle("is-revealed", !!reveal);
+      line.setAttribute("aria-label", "Order " + o.id + " in the event log: " + list.map(function (s) {
+        return s.kind === "skip" ? s.name + " (missing)" : s.name + (s.step ? ", " + s.step[1] : "");
+      }).join("; "));
+    }
+
+    function round(i) {
+      at = i;
+      answered = false;
+      var o = orders[at];
+      progress.textContent = "Order " + (at + 1) + " of " + orders.length;
+      idEl.textContent = o.id;
+      draw(o, false);
+      picks.forEach(function (b) {
+        b.disabled = false;
+        b.classList.remove("is-right", "is-wrong");
+        var v = $(".detours__verdict", b);
+        if (v) v.remove();
+      });
+      status.textContent = "";
+      explain.hidden = true;
+      next.hidden = true;
+    }
+
+    function answer(id) {
+      if (answered) return;
+      answered = true;
+      var o = orders[at];
+      var right = id === o.answer;
+      if (right) score++;
+      draw(o, true);
+      picks.forEach(function (b) {
+        var k = b.getAttribute("data-detours-pick");
+        b.disabled = true;
+        if (k === o.answer) {
+          b.classList.add("is-right");
+          b.appendChild(el("span", "detours__verdict", right ? "✓ Your answer" : "✓ Answer"));
+        } else if (k === id) {
+          b.classList.add("is-wrong");
+          b.appendChild(el("span", "detours__verdict", "✕ Your pick"));
+        }
+      });
+      status.textContent = (right ? "Right: " : "Not quite. The answer is ") + label(o.answer) + ". " + o.shows;
+      $("[data-detours-shows]", explain).textContent = o.shows;
+      $("[data-detours-means]", explain).textContent = o.means;
+      $("[data-detours-write]", explain).textContent = o.write;
+      explain.hidden = false;
+      next.textContent = at + 1 < orders.length ? "Next order" : "See how you did";
+      next.hidden = false;
+      next.focus({ preventScroll: true });
+      react(box, right ? "happy" : "think");
+      explain.scrollIntoView({ behavior: still ? "auto" : "smooth", block: "nearest" });
+    }
+
+    // The end: the score, and what the whole log says
+    function describe(r) {
+      var parts = [];
+      var count = {};
+      r.seq.forEach(function (n) { count[n] = (count[n] || 0) + 1; });
+      route.forEach(function (n) {
+        if (count[n] > 1) parts.push(n + " ran " + (count[n] === 2 ? "twice" : count[n] + " times"));
+        if (!count[n]) parts.push(n + " skipped");
+      });
+      var extra = r.marks.filter(function (m) { return m === "unmapped"; }).length;
+      if (extra) parts.push(extra + (extra === 1 ? " step" : " steps") + " not on the map");
+      return parts.length ? parts.join(", ") : "The documented route";
+    }
+
+    function stat(num, text) {
+      var s = el("p", "detours__stat");
+      s.appendChild(el("span", "detours__stat-num", num));
+      s.appendChild(el("span", "detours__stat-text", text));
+      return s;
+    }
+
+    function finish() {
+      var variants = [];
+      var byRoute = {};
+      orders.forEach(function (o) {
+        var r = read(o);
+        var key = r.seq.join("›");
+        if (!byRoute[key]) { byRoute[key] = { o: o, r: r, n: 0 }; variants.push(byRoute[key]); }
+        byRoute[key].n++;
+      });
+      var onRoute = (byRoute[route.join("›")] || { n: 0 }).n;
+      variants.sort(function (a, b) { return b.n - a.n; });
+      var total = orders.length;
+      clear(result);
+      var head = el("p", "detours__score", score + " of " + total);
+      head.tabIndex = -1;
+      result.appendChild(head);
+      result.appendChild(el("p", "detours__verdict-line",
+        score === total ? "Every detour found. You read an event log like a process miner." :
+        score >= total - 2 ? "Sharp eyes. Only a detour or two slipped past." :
+        score >= total / 2 ? "A good start. Look again at the ones you missed." :
+        "Event logs take practice. Try another round."));
+      var stats = el("div", "detours__stats");
+      stats.appendChild(stat(onRoute + " of " + total, "orders followed the documented route"));
+      stats.appendChild(stat(String(variants.length), "different routes for one process"));
+      result.appendChild(stats);
+      result.appendChild(el("p", "detours__variants-title", "The routes these orders really took"));
+      var list = el("ol", "detours__variants");
+      variants.forEach(function (v) {
+        var li = el("li", "detours__variant");
+        var mini = el("span", "detours__mini");
+        mini.setAttribute("aria-hidden", "true");
+        stopsOf(v.o, v.r).forEach(function (s) { mini.appendChild(el("span", "detours__mini-dot" + (s.kind ? " is-" + s.kind : ""))); });
+        li.appendChild(mini);
+        li.appendChild(el("span", "detours__variant-name", describe(v.r)));
+        li.appendChild(el("span", "detours__variant-count", v.n + (v.n === 1 ? " order" : " orders")));
+        list.appendChild(li);
+      });
+      result.appendChild(list);
+      result.appendChild(el("p", "detours__variants-note", "A route is the order of the steps. A long wait slows an order down, but doesn’t change its route."));
+      board.hidden = true;
+      end.hidden = false;
+      remember(function (p) { p.detours = Math.max(typeof p.detours === "number" ? p.detours : 0, score) || true; });
+      showBest();
+      react(box, score >= total - 2 ? "happy" : "think");
+      head.focus({ preventScroll: true });
+      end.scrollIntoView({ behavior: still ? "auto" : "smooth", block: "nearest" });
+    }
+
+    function showBest() {
+      var p = readJSON("avinashba.play.v1", {});
+      if (typeof p.detours !== "number") return;
+      best.textContent = "Your best so far: " + p.detours + " of " + orders.length + ".";
+      best.hidden = false;
+    }
+
+    picks.forEach(function (b) {
+      b.addEventListener("click", function () { answer(b.getAttribute("data-detours-pick")); });
+    });
+
+    next.addEventListener("click", function () {
+      if (at + 1 >= orders.length) { finish(); return; }
+      round(at + 1);
+      progress.focus({ preventScroll: true });
+      progress.scrollIntoView({ behavior: still ? "auto" : "smooth", block: "nearest" });
+    });
+
+    again.addEventListener("click", function () {
+      score = 0;
+      end.hidden = true;
+      board.hidden = false;
+      round(0);
+      progress.focus({ preventScroll: true });
+      progress.scrollIntoView({ behavior: still ? "auto" : "smooth", block: "nearest" });
+    });
+
+    // Keyboard: 1 to 5 answer, while the game has focus
+    box.addEventListener("keydown", function (e) {
+      if (answered || board.hidden || e.altKey || e.ctrlKey || e.metaKey) return;
+      var n = Number(e.key);
+      if (!(n >= 1 && n <= picks.length)) return;
+      e.preventDefault();
+      answer(picks[n - 1].getAttribute("data-detours-pick"));
+    });
+
+    round(0);
+    showBest();
   });
 
   // --- Sticker book and the /play/ hub -----------------------------------------------------

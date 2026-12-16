@@ -70,6 +70,11 @@
   how: Reach a root cause in Five whys.
   icon: ai-accuracy-explainer
   colour: "#C27C0E"
+- id: detour-spotter
+  name: Detour spotter
+  how: Finish Find the detours.
+  icon: story-splitter
+  colour: "#1D6F8A"
 - id: bingo
   name: Bingo!
   how: Complete a line in Meeting bingo.

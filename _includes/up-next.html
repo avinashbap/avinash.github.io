@@ -4,7 +4,8 @@
   the article's topics. assets/js/reading.js shows the first two the reader
   hasn't finished, and when the reader reaches the end of the article, Sticky
   suggests the next one in a small note at the bottom of the screen.
-  Without JavaScript the first two articles show.
+  Without JavaScript the first two articles show. A game that's already
+  inside the article (its "embed" marker is in the content) isn't suggested.
 {%- endcomment -%}
 {%- assign max_shared = page.tags | size -%}
 {%- assign shown = 0 -%}
@@ -30,11 +31,15 @@
 {%- endfor -%}
 {%- endcapture -%}
 {%- assign up_game_id = "" -%}
-{%- assign up_order = "vague,prioritise,whys,inbox" | split: "," -%}
+{%- assign up_order = "vague,prioritise,detours,whys,inbox" | split: "," -%}
 {%- for gid in up_order -%}
   {%- if up_game_id == "" -%}
     {%- assign g = site.data.games | where: "id", gid | first -%}
+    {%- assign g_inside = false -%}
+    {%- if g.embed and content contains g.embed -%}{%- assign g_inside = true -%}{%- endif -%}
+    {%- unless g_inside -%}
     {%- for t in g.topics -%}{%- if page.tags contains t -%}{%- assign up_game_id = gid -%}{%- endif -%}{%- endfor -%}
+    {%- endunless -%}
   {%- endif -%}
 {%- endfor -%}
 {%- if up_game_id == "" %}{% assign up_game_id = "daily" %}{% endif -%}
