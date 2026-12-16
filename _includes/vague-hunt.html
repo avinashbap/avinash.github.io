@@ -3,13 +3,19 @@
   requirement from _data/vague_hunt.yml; tap the words a tester couldn't
   check, then see a testable version. Runs in assets/js/play.js. Without
   JavaScript it shows the first round with the vague words marked.
+  In an article, include it with inline=true so its title isn't a section
+  heading in the "On this page" list.
 {%- endcomment -%}
 {%- assign rounds = site.data.vague_hunt -%}
 <section class="play" id="play" aria-labelledby="play-title" data-hunt>
   <div class="play__head">
     {% include mascot.html size=72 mood="think" %}
     <div>
+      {%- if include.inline %}
+      <p class="play__title" id="play-title">Spot the vague words</p>
+      {%- else %}
       <h2 class="play__title" id="play-title">Spot the vague words</h2>
+      {%- endif %}
       <p class="play__lede">Requirements fail on words nobody can test. Tap the ones a tester couldn't check. {{ rounds.size }} short rounds.</p>
     </div>
   </div>

@@ -42,6 +42,10 @@ GitHub's own description of coding agents is "literal-minded pair programmers": 
 
 That moves what I'd call the ambiguity tax. When people built from our requirements, a vague sentence cost a conversation. When an agent builds from them, a vague sentence gets built, at machine speed, and the cost shows up later in review, in rework, or in production.
 
+Want to feel the ambiguity tax for yourself? Each round below is a requirement an agent would have to guess at. Tap the words it would take literally.
+
+{% include vague-hunt.html inline=true %}
+
 The skills that make a spec work for an agent aren't new. They're the core of business analysis: separating what from how, naming the edge cases, writing criteria someone can test, and controlling change. Spec-driven development just stops anyone from quietly compensating when those skills are missing.
 
 ## What an agent-ready spec needs
