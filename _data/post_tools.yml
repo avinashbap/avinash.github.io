@@ -41,3 +41,10 @@ how-to-write-acceptance-criteria:
   - id: story-checker
     sample: online-shop
     line: Check a story and its criteria for vague words, size and missing pieces.
+spec-driven-development-business-analysts:
+  - id: acceptance-criteria-generator
+    sample: online-order
+    line: Turn a requirement into Given/When/Then scenarios an agent can check its work against.
+  - id: story-checker
+    sample: online-shop
+    line: Catch the vague words before an AI agent builds them literally.
