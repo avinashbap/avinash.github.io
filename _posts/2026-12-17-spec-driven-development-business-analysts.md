@@ -7,6 +7,7 @@ tags:
   - Business analysis
   - Product ownership
 image: /assets/images/posts/spec-driven-development-business-analysts.png
+linkedin_url: https://www.linkedin.com/feed/update/urn:li:activity:7539188889316470785/
 ---
 
 For as long as I've been a business analyst, developers have been quietly fixing my requirements. They'd read "make the submit button pop," walk over to my desk, ask what I meant, and build something sensible.
