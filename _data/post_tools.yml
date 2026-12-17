@@ -48,3 +48,10 @@ spec-driven-development-business-analysts:
   - id: story-checker
     sample: online-shop
     line: Catch the vague words before an AI agent builds them literally.
+process-mining-as-documented-vs-as-is:
+  - id: text-diagram
+    sample: online-order
+    line: Draw the documented process in a few lines of text, so you have something to compare the log with.
+  - id: backlog-wait
+    sample: invoices
+    line: See how a hand-off queue turns into days of waiting, and what shortens it.

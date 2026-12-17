@@ -16,10 +16,10 @@
   text: Eight orders from an event log, one documented route. Spot the rework, skipped steps and workarounds, the way process mining does.
   url: /play/find-the-detours/
   icon: story-splitter
-- date: 2026-12-17
+- date: 2026-12-19
   kind: coming
-  title: "Spec-driven development: the AI builds exactly what you wrote"
-  text: Why AI coding agents make business analysis matter more, and what an agent-ready spec needs.
+  title: "Lasagna on paper, spaghetti in production: process mining for business analysts"
+  text: How the event log shows the process that really runs, and how to turn the gap into requirements.
 - date: 2026-12-11
   kind: site
   title: "Games: a daily challenge, a stakeholder inbox and more"
