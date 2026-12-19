@@ -6,6 +6,7 @@ tags:
   - Business analysis
   - Legacy modernization
 image: /assets/images/posts/process-mining-as-documented-vs-as-is.png
+linkedin_url: https://www.linkedin.com/feed/update/urn:li:share:7539364047549521920/
 ---
 
 Every process I've ever documented was lasagna: neat layers, one clear path, signed off in a workshop. Then someone pulled the event log, and it served spaghetti.
